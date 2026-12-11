@@ -2840,7 +2840,7 @@ namespace ModernVoicesConfig
             OutLine.Margin = new Padding(0, OutLine.Margin.Top, PauseFrame.Margin.Right, 0);
             // "Preview says:" starts where the box does (its words, NameInset inside the label, on the box's edge).
             previewLabel.Margin = new Padding(Math.Max(0, PauseFrame.Margin.Left - NameInset - previewLine.Margin.Left), 0, previewLabel.Margin.Right, 0);
-            PreviewBox.Margin = new Padding(PauseFrame.Margin.Left, room - previewGap, PauseFrame.Margin.Right, PreviewBox.Margin.Bottom);
+            PreviewBox.Margin = new Padding(PauseFrame.Margin.Left, room - previewGap, PauseFrame.Margin.Right, Px(16));      // (room under it, before the frames: 0.18.17)
             Row(PauseFrame, OwnBox);
             Row(PauseFrame, gapGrid);
             Row(page, PauseFrame);
@@ -6233,7 +6233,9 @@ namespace ModernVoicesConfig
                     "the voice list's sides are on the frames' lines (" + vlLeft + "-" + vlRight + ", frames " + frameLeft + "-" + frameRight +
                     "); Windows Speech Settings beside the tabs, " + (sbLeft - lastTabRight) + " px after the last; the tabs read " + ui.TabButtons[0].Text + ", " + ui.TabButtons[1].Text + ", " +
                     ui.TabButtons[2].Text + ", " + ui.TabButtons[3].Text);
-                Check(Math.Abs(labelWords - boxLeft) <= 1, "\"Preview says:\" starts where the preview box does (" + labelWords + ", " + boxLeft + ")");
+                int boxBottom = ui.PreviewBox.Parent.PointToScreen(new Point(0, ui.PreviewBox.Bottom)).Y, soundTop = ui.SoundFrame.Parent.PointToScreen(ui.SoundFrame.Location).Y;
+                Check(Math.Abs(labelWords - boxLeft) <= 1 && soundTop - boxBottom >= 10, "\"Preview says:\" starts where the preview box does (" + labelWords + ", " + boxLeft +
+                    "); a gap of " + (soundTop - boxBottom) + " px under the box, before the frames");
                 Check(Math.Abs((labelTop - buttonBottom) - (boxTop - labelBottom)) <= 1 && tabLeft == listLeft,
                     "\"Preview says:\" is half-way between the default voice's line and the box (" + (labelTop - buttonBottom) + " and " + (boxTop - labelBottom) +
                     " px); the first tab starts where the list does (" + tabLeft + ", " + listLeft + ")");
