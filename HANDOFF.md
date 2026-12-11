@@ -1,7 +1,7 @@
 # Handoff: Modern Voices for Windows
 
 For a fresh Claude session continuing this project. Read this first, then the code it points to.
-Last updated at version 0.18.15 (19 Nov 2026). Model rule: say which model a batch suits BEFORE
+Last updated at version 0.18.16 (11 Dec 2026). Model rule: say which model a batch suits BEFORE
 starting; Opus-level work while he is on Fable: recommend switching and wait (he often answers
 "build on Fable": then go ahead).
 
@@ -29,6 +29,42 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.18.16 (11 Dec 2026), Voice manager list reworked (Opus 5.5)
+
+His batch, built on Opus 5.5. Config only (no engine, installer or stored-settings change).
+1. **Columns** (constants `IconColumn`=0 .. `SizeColumn`=7, headings in `ConfigForm.InstalledHeadings`): speaker
+   icon (no heading), Voice, Speaker, Nickname, Gender, Accent, Windows default, Size (was "On disk"). Folder
+   column gone: right-click "Open file location" (`MenuFolder`, `OpenVoiceFolder`, explorer.exe; test hook
+   `OpenFolders` off + `FolderOpened`). The icon column is pinned: ColumnReordered cancels a move of it or
+   to place 0; ColumnWidthChanging cancels its resize; it doesn't sort. `RestoreColumnOrder` ignores a
+   saved order that doesn't name exactly the other 7 headings (so every 0.18.15 order, which has Folder,
+   is let go: his new order shows). A saved VoiceSort "On disk|..." reads as unsorted.
+2. **The list is always owner-drawn now** (light too: `ApplyTheme` sets OwnerDraw for InstalledList;
+   `DrawHeading` uses `e.DrawDefault` in light). `DrawCell` draws the icon (`DrawSpeaker`: MDL2 E767 speaker,
+   E71A stop square while `RowSpeaking(row)`) and the default dot (`DrawDot`, like the Reader's). Light
+   selection: Highlight while focused, Control grey without (invalidated on Got/LostFocus).
+   The default cell's text is still "yes"/"" (sorting, tests); only the dot is drawn.
+3. **Clicks** (`InstalledClicked` on MouseClick; `ColumnAt` works out the column from the display order):
+   icon = `PlayRow` (selects the row, `TogglePreview` by `SpokenName(row)`); dot = `DefaultRow`; Nickname
+   cell of the ALREADY selected row (selection older than DoubleClickTime, `rowSelectedAt`) or a
+   double-click = `BeginNickEdit`. Enter on a row plays it, F2 edits. Hand cursor + tooltips per cell
+   (`InstalledPointer`). Busy blocks all three.
+4. **Nickname in its cell**: `NickBox` is now a borderless-ish TextBox child of the ListView laid over the
+   cell (`CellBounds`), followed by a 100 ms timer (`nickFollow`, `PlaceNickBox`; the row gone = cancel).
+   Enter or losing focus saves (`EndNickEdit(true)` -> BeginInvoke -> `SetNickname(typed)`), Esc cancels
+   (PreviewKeyDown makes Enter/Esc the box's, not the window's Close). Set nickname / Make default /
+   Preview buttons are gone.
+5. **Layout**: list font 12 pt (`voiceListFont`; Add or remove voices' list unchanged at 10), preview box
+   11 pt and four of those lines tall. The list's sides are on the frames' lines (like the preview box).
+   "Windows speech settings" (`SpeechButton`) on its own row under the list, right edge on the list's
+   (`AlignStatus` measures and corrects). "Preview says:" half-way between that button and the box. The
+   first tab still lines up with Add or remove voices' list (`ListEdgeOnScreen`), not the narrower one.
+   The saved-changes note says "click the speaker beside a voice".
+6. Self-test: columns, owner draw, speakers (start/stop/swap/selects, ends by itself), dot, nickname
+   typed (Esc, save, clear, box over the cell), menu (Open file location), old column order ignored,
+   picture voice-manager-typing-nickname.png. kit/README.txt rewritten for all of it.
+Not covered by CI: real clicks on the icon / dot / nickname cell, real typing, focus loss saving, real sound.
 
 ## Texts only (24 Nov 2026, commit [skip ci], no build)
 
@@ -400,7 +436,7 @@ right-click (the test drives the menu's items), the UAC prompt for a gender.
 
 **Version numbers (his rule, 18 Nov 2026):** the middle number (0.18 -> 0.19) goes up only for a major
 new feature or change; everything else is 0.18.1, 0.18.2, ... Engine Cargo.toml, both AssemblyVersions
-(0.18.15.0), Install.ps1 $Version and kit/README.txt's first line carry it.
+(0.18.16.0), Install.ps1 $Version and kit/README.txt's first line carry it.
 
 ## 0.18.1 (18 Nov 2026), delivered, not yet confirmed by him: the Opus half of his 18 Nov batch
 

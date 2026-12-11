@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.18.15.0")]
+[assembly: System.Reflection.AssemblyVersion("0.18.16.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1669,7 +1669,7 @@ namespace ModernVoicesConfig
         bool nameClick;
         bool tickByHand;      // (a voice's box in Add or remove voices clicked, or Space pressed on it, just now)
         float scale = 1f;
-        Font boldFont, listFont, listBold, speakerFont;
+        Font boldFont, listFont, listBold, speakerFont, voiceListFont, symbolFont;
         Panel headerLine;
         public Button ReaderButton, PlayButton;
         public Label MuteIcon, AboutButton;
@@ -1708,10 +1708,13 @@ namespace ModernVoicesConfig
         TableLayoutPanel tabStrip, gapGrid, addGrid;
         public Label ThemeButton, StatusLabel, DefaultLabel, SoundLabel, SizeLabel, WarnLabel, SpeakerLabel, RateWarn, SpeedValue;
         public ProgressBar Progress;
-        public Button ApplyButton, CloseButton, PreviewButton, ResetButton, DefaultButton, NickButton, GlobalPreview, RateReset, WordSave, WordRemove;
+        public Button ApplyButton, CloseButton, SpeechButton, ResetButton, GlobalPreview, RateReset, WordSave, WordRemove;
         public ListView InstalledList, WordList, AddList;
-        // The Voice manager list's columns (their places as made; the person may drag them into another order).
-        public const int VoiceColumn = 0, SpeakerColumn = 1, NickColumn = 2, AccentColumn = 3, GenderColumn = 4, SizeColumn = 5, DefaultColumn = 6, FolderColumn = 7;
+        // The Voice manager list's columns (their places as made; the person may drag them into another order,
+        // all but the speaker, which stays at the far left). Since 0.18.16: no Folder column (the right-click
+        // menu opens it), On disk is Size, Gender before Accent.
+        public const int IconColumn = 0, VoiceColumn = 1, SpeakerColumn = 2, NickColumn = 3, GenderColumn = 4, AccentColumn = 5, DefaultColumn = 6, SizeColumn = 7;
+        public static readonly string[] InstalledHeadings = { "", "Voice", "Speaker", "Nickname", "Gender", "Accent", "Windows default", "Size" };
         public RowSorter InstalledSorter, AddSorter;
         readonly Dictionary<ListView, RowSorter> sorters = new Dictionary<ListView, RowSorter>();
         readonly Dictionary<ColumnHeader, int> columnWidths = new Dictionary<ColumnHeader, int>();      // as made (a column no longer last goes back to it)
@@ -1720,7 +1723,7 @@ namespace ModernVoicesConfig
         readonly Dictionary<ListViewItem, int> addOrder = new Dictionary<ListViewItem, int>();          // Add or remove voices' rows as listed
         // The Voice manager list's right-click menu.
         public ContextMenuStrip VoiceMenu;
-        public ToolStripMenuItem MenuNickname, MenuGender, MenuFemale, MenuMale, MenuOverride, MenuDefault, MenuRemove;
+        public ToolStripMenuItem MenuNickname, MenuGender, MenuFemale, MenuMale, MenuOverride, MenuDefault, MenuFolder, MenuRemove;
         public BigCheckList SpeakerList;
         public TextBox NickBox, PreviewBox, WordFrom, WordTo;
         public CheckBox OwnBox, UsBox, WordWhole, WordCase, OnlyTickedBox;
@@ -2033,6 +2036,9 @@ namespace ModernVoicesConfig
             listFont = new Font("Segoe UI", 10f);
             listBold = new Font(listFont, FontStyle.Bold);
             speakerFont = new Font("Segoe UI", 12f);
+            // The Voice manager's list larger still (0.18.16), and its speakers (Segoe MDL2 Assets, as Windows 10 has it).
+            voiceListFont = new Font("Segoe UI", 12f);
+            symbolFont = new Font("Segoe MDL2 Assets", 11f);
             tips.AutoPopDelay = 20000;
 
             // The tabs: a button each and a page each (drawn by the program, so that they can be dark too).
@@ -2272,11 +2278,19 @@ namespace ModernVoicesConfig
         {
             try
             {
-                // "Preview says:" evened out between the Preview button and the box, as measured (its row
-                // can come out a little taller than the label).
-                if (PreviewLabel != null && PreviewButton != null && PreviewBox != null)
+                // The Windows speech settings button under the list: its right edge on the list's.
+                if (SpeechButton != null && InstalledList != null)
                 {
-                    int buttonBottom = PointToClient(PreviewButton.PointToScreen(new Point(0, PreviewButton.Height))).Y;
+                    int listRight = InstalledList.Parent.PointToScreen(new Point(InstalledList.Right, 0)).X;
+                    int buttonRight = SpeechButton.Parent.PointToScreen(new Point(SpeechButton.Right, 0)).X;
+                    int right = SpeechButton.Margin.Right + (buttonRight - listRight);
+                    if (buttonRight != listRight && right >= 0) { SpeechButton.Margin = new Padding(SpeechButton.Margin.Left, SpeechButton.Margin.Top, right, SpeechButton.Margin.Bottom); }
+                }
+                // "Preview says:" evened out between that button and the box, as measured (its row can come
+                // out a little taller than the label).
+                if (PreviewLabel != null && SpeechButton != null && PreviewBox != null)
+                {
+                    int buttonBottom = PointToClient(SpeechButton.PointToScreen(new Point(0, SpeechButton.Height))).Y;
                     int labelTop = PointToClient(PreviewLabel.PointToScreen(Point.Empty)).Y;
                     int labelBottom = labelTop + PreviewLabel.Height;
                     int boxTop = PointToClient(PreviewBox.PointToScreen(Point.Empty)).Y;
@@ -2284,9 +2298,11 @@ namespace ModernVoicesConfig
                     int top = PreviewBox.Margin.Top - off;
                     if (off != 0 && top >= 0) { PreviewBox.Margin = new Padding(PreviewBox.Margin.Left, top, PreviewBox.Margin.Right, PreviewBox.Margin.Bottom); }
                 }
-                if (TabFlow != null && InstalledList != null && TabButtons.Count > 0)
+                if (TabFlow != null && voicePage != null && TabButtons.Count > 0)
                 {
-                    int listX = PointToClient(InstalledList.PointToScreen(Point.Empty)).X;
+                    // (Where the lists start: Add or remove voices' list, and the Voice manager's up to 0.18.15.
+                    // The Voice manager's is narrower now, its sides on the frames' lines.)
+                    int listX = PointToClient(new Point(ListEdgeOnScreen(), 0)).X;
                     int tabX = PointToClient(TabButtons[0].PointToScreen(Point.Empty)).X;
                     int shift = TabFlow.Margin.Left + listX - tabX;
                     if (shift >= 0 && shift != TabFlow.Margin.Left) { TabFlow.Margin = new Padding(shift, TabFlow.Margin.Top, TabFlow.Margin.Right, TabFlow.Margin.Bottom); }
@@ -2328,18 +2344,23 @@ namespace ModernVoicesConfig
             filledColumn[view] = last;
             last.Width = -2;
         }
-        // The Voice manager's columns in the order they were left in last time.
+        // The Voice manager's columns in the order they were left in last time, the speakers' first. An
+        // order kept by 0.18.15 or before (it has Folder and On disk) is let go: the columns are as made.
         public void RestoreColumnOrder()
         {
             string[] names = ListLayout.Get("VoiceColumns").Split(new char[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
-            int place = 0;
+            List<ColumnHeader> wanted = new List<ColumnHeader>();
             foreach (string name in names)
             {
                 foreach (ColumnHeader column in InstalledList.Columns)
                 {
-                    if (column.Text == name) { column.DisplayIndex = place++; break; }
+                    if (column.Index != IconColumn && column.Text == name && !wanted.Contains(column)) { wanted.Add(column); break; }
                 }
             }
+            if (wanted.Count != names.Length || wanted.Count != InstalledList.Columns.Count - 1) { return; }
+            InstalledList.Columns[IconColumn].DisplayIndex = 0;
+            int place = 1;
+            foreach (ColumnHeader column in wanted) { column.DisplayIndex = place++; }
         }
 
         // The Voice manager list sorted by a column (that column again: the other way), kept for next time.
@@ -2419,7 +2440,7 @@ namespace ModernVoicesConfig
                 case GenderColumn: return row.Gender;
                 case SizeColumn: return row.SizeMb;
                 case DefaultColumn: return row.IsDefault ? 0 : 1;      // (the default first)
-                default: return row.Key;
+                default: return row.Order;
             }
         }
         // And Add or remove voices' list.
@@ -2438,7 +2459,7 @@ namespace ModernVoicesConfig
             }
         }
 
-        // The Voice manager's cells. A voice of several speakers shows its name, size and folder on its first
+        // The Voice manager's cells. A voice of several speakers shows its name and size on its first
         // row only while its rows stand together (as installed, or sorted by voice); sorted by anything
         // else, on every row, so that each row says whose speaker it is.
         void ShowInstalledCells()
@@ -2450,7 +2471,6 @@ namespace ModernVoicesConfig
                 bool all = row.First || !grouped;
                 SetCell(item, VoiceColumn, all ? row.Voice : "");
                 SetCell(item, SizeColumn, all ? row.SizeMb + " MB" : "");
-                SetCell(item, FolderColumn, all ? row.Key : "");
             }
         }
         static void SetCell(ListViewItem item, int column, string text)
@@ -2472,9 +2492,12 @@ namespace ModernVoicesConfig
             MenuOverride = new ToolStripMenuItem("Override defaults");
             MenuOverride.ToolTipText = "Override pause duration for the selected voice";
             MenuDefault = new ToolStripMenuItem("Make default voice");
+            MenuFolder = new ToolStripMenuItem("Open file location");
+            MenuFolder.ToolTipText = "Opens the voice's folder in File Explorer.";
             MenuRemove = new ToolStripMenuItem("Remove voice");
             MenuRemove.ToolTipText = "Uninstalls the selected speaker.";
             VoiceMenu.Items.Add(MenuNickname); VoiceMenu.Items.Add(MenuGender); VoiceMenu.Items.Add(MenuOverride); VoiceMenu.Items.Add(MenuDefault);
+            VoiceMenu.Items.Add(MenuFolder);
             VoiceMenu.Items.Add(new ToolStripSeparator());
             VoiceMenu.Items.Add(MenuRemove);
             VoiceMenu.ShowItemToolTips = true;
@@ -2487,11 +2510,9 @@ namespace ModernVoicesConfig
                 if (CurrentInstalled != InstalledList.SelectedItems[0].Tag) { UpdateInstalled(); }
                 UpdateVoiceMenu();
             };
-            MenuNickname.Click += delegate
-            {
-                // (After the menu has closed: it gives the focus back to the list as it goes.)
-                BeginInvoke((MethodInvoker)delegate { if (NickBox.Enabled) { NickBox.Focus(); NickBox.SelectAll(); } });
-            };
+            // (After the menu has closed: it gives the focus back to the list as it goes.)
+            MenuNickname.Click += delegate { BeginInvoke((MethodInvoker)delegate { BeginNickEdit(); }); };
+            MenuFolder.Click += delegate { OpenVoiceFolder(); };
             MenuFemale.Click += delegate { SetGender(MenuFemale.Checked ? "" : "Female"); };
             MenuMale.Click += delegate { SetGender(MenuMale.Checked ? "" : "Male"); };
             MenuOverride.Click += delegate
@@ -2519,6 +2540,7 @@ namespace ModernVoicesConfig
             bool isDefault = voice != null && string.Equals(Voices.DefaultToken, voice.Token, StringComparison.OrdinalIgnoreCase);
             MenuDefault.Checked = isDefault;
             MenuDefault.Enabled = on && !isDefault;
+            MenuFolder.Enabled = on && Directory.Exists(row.Dir);
             MenuRemove.Enabled = on && voice != null && !Busy;
         }
         void ThemeMenu()
@@ -2551,75 +2573,95 @@ namespace ModernVoicesConfig
                 " Restart programs that were open to see it.";
         }
 
+        TableLayoutPanel voicePage;
+        // Where the lists' left edges are in their pages (Add or remove voices'; the first tab starts there).
+        public int ListEdge { get { return voicePage != null ? voicePage.Padding.Left + 3 : 0; } }
+        // (Inside a list's border, where its rows start: the first tab's left edge.)
+        public int ListEdgeOnScreen() { return voicePage.PointToScreen(Point.Empty).X + ListEdge + SystemInformation.Border3DSize.Width; }
+
         void BuildVoiceManager(Panel tab)
         {
             TableLayoutPanel page = Rows(tab);
+            voicePage = page;
             // (The list's top is the page's top, right under the header's line, where the page's scroll bar starts.)
             page.Padding = new Padding(Px(6), 0, Px(6), Px(6));
             InstalledList = NewList(false);
-            InstalledList.Margin = new Padding(3, 0, 3, 3);
+            InstalledList.Font = voiceListFont;
+            InstalledList.Margin = new Padding(3, 0, 3, 3);      // (its sides: the frames' lines, once they are made)
             InstalledList.Height = Px(240);
             InstalledList.MinimumSize = new Size(0, Px(240));
-            InstalledList.Columns.Add("Voice", Px(160));
-            InstalledList.Columns.Add("Speaker", Px(80));
+            // Each column as wide as given, or as its heading needs at this size.
+            int[] widths = { Px(34), Px(160), Px(85), Px(140), Px(75), Px(105), Px(80), Px(70) };
+            for (int c = 0; c < InstalledHeadings.Length; c++)
+            {
+                int needs = c == IconColumn ? 0 : TextRenderer.MeasureText(InstalledHeadings[c], voiceListFont).Width + Px(14);
+                InstalledList.Columns.Add(InstalledHeadings[c], Math.Max(widths[c], needs));
+            }
+            InstalledList.Columns[IconColumn].TextAlign = HorizontalAlignment.Center;
             InstalledList.Columns[SpeakerColumn].TextAlign = HorizontalAlignment.Center;
-            InstalledList.Columns.Add("Nickname", Px(150));
-            InstalledList.Columns.Add("Accent", Px(110));
-            InstalledList.Columns.Add("Gender", Px(75));
-            InstalledList.Columns.Add("On disk", Px(75));
-            InstalledList.Columns.Add("Windows default", Px(125));
-            InstalledList.Columns.Add("Folder", Px(170));
+            InstalledList.Columns[DefaultColumn].TextAlign = HorizontalAlignment.Center;
             Row(page, InstalledList);
             // Its columns can be dragged into another order (kept for next time), and it sorts by the column
-            // whose heading is clicked (clicked again, the other way; kept too).
+            // whose heading is clicked (clicked again, the other way; kept too). The speakers' column stays
+            // at the far left, as wide as it is, and doesn't sort.
             InstalledList.AllowColumnReorder = true;
             InstalledSorter = new RowSorter();
-            InstalledSorter.Names = new string[] { "Voice", "Speaker", "Nickname", "Accent", "Gender", "On disk", "Windows default", "Folder" };
+            InstalledSorter.Names = InstalledHeadings;
             InstalledSorter.Key = InstalledKey;
             InstalledSorter.Order = delegate(ListViewItem item) { return ((InstalledRow)item.Tag).Order; };
             InstalledSorter.Saved = ListLayout.Get("VoiceSort");
+            if (InstalledSorter.Column == IconColumn) { InstalledSorter.Column = -1; }
             sorters[InstalledList] = InstalledSorter;
             InstalledList.ListViewItemSorter = InstalledSorter;
             RestoreColumnOrder();
-            InstalledList.ColumnClick += delegate(object sender, ColumnClickEventArgs e) { SortInstalled(e.Column); };
+            InstalledList.ColumnClick += delegate(object sender, ColumnClickEventArgs e) { if (e.Column != IconColumn) { SortInstalled(e.Column); } };
             InstalledList.ColumnReordered += delegate(object sender, ColumnReorderedEventArgs e)
             {
+                if (e.Header.Index == IconColumn || e.NewDisplayIndex == 0) { e.Cancel = true; return; }
                 // (Raised before the columns move: the new order is worked out from where this one goes.)
                 List<ColumnHeader> order = ColumnOrder(InstalledList);
                 order.Remove(e.Header);
                 order.Insert(Math.Max(0, Math.Min(order.Count, e.NewDisplayIndex)), e.Header);
                 List<string> names = new List<string>();
-                foreach (ColumnHeader column in order) { names.Add(column.Text); }
+                foreach (ColumnHeader column in order) { if (column.Index != IconColumn) { names.Add(column.Text); } }
                 ListLayout.Set("VoiceColumns", string.Join("|", names.ToArray()));
                 BeginInvoke((MethodInvoker)delegate { FillLast(InstalledList); });
             };
+            InstalledList.ColumnWidthChanging += delegate(object sender, ColumnWidthChangingEventArgs e)
+            {
+                if (e.ColumnIndex == IconColumn) { e.Cancel = true; e.NewWidth = InstalledList.Columns[IconColumn].Width; }
+            };
+            // A row's speaker plays it, its dot makes it Windows' default voice, and its nickname is typed in
+            // its cell (see the list's mouse and keys).
+            InstalledList.MouseClick += InstalledClicked;
+            InstalledList.MouseDoubleClick += delegate(object sender, MouseEventArgs e)
+            {
+                ListViewHitTestInfo hit = InstalledList.HitTest(e.Location);
+                if (e.Button == MouseButtons.Left && hit.Item != null && ColumnAt(InstalledList, hit.Item, e.X) == NickColumn) { BeginNickEdit(); }
+            };
+            InstalledList.MouseMove += InstalledPointer;
+            InstalledList.MouseLeave += delegate { InstalledList.Cursor = Cursors.Default; pointerCell = -1; tips.SetToolTip(InstalledList, ""); };
+            InstalledList.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.F2) { e.Handled = true; BeginNickEdit(); }
+                else if (e.KeyCode == Keys.Enter && InstalledList.SelectedItems.Count > 0) { e.Handled = true; e.SuppressKeyPress = true; PlayRow(InstalledList.SelectedItems[0]); }
+            };
+            // (Enter is the list's, not the window's.)
+            InstalledList.PreviewKeyDown += delegate(object sender, PreviewKeyDownEventArgs e) { if (e.KeyCode == Keys.Enter) { e.IsInputKey = true; } };
+            // (Selected rows are drawn in the selection's colour while the list has the focus, grey without.)
+            InstalledList.GotFocus += delegate { InstalledList.Invalidate(); };
+            InstalledList.LostFocus += delegate { InstalledList.Invalidate(); };
+            BuildNickEditor();
             BuildVoiceMenu();
 
-            // The selected voice (a row for each installed speaker): hear it, make it Windows' default, name it.
+            // Windows' speech settings, under the list at its right.
             TableLayoutPanel voiceLine = Line("fill", "auto");
-            FlowLayoutPanel voiceTools = Flow();
-            voiceTools.WrapContents = false;
-            PreviewButton = Btn("Preview");
-            DefaultButton = Btn("Make default voice");
-            NickBox = new TextBox();
-            NickBox.Width = Px(190); NickBox.MaxLength = 40; NickBox.Anchor = AnchorStyles.Left; NickBox.Enabled = false;
-            NickBox.Margin = new Padding(Px(12), 3, 3, 3);
-            NickButton = Btn("Set nickname");
-            NickButton.Enabled = false;
-            Button sapiButton = Btn("Windows speech settings");
-            PreviewButton.Enabled = false; DefaultButton.Enabled = false;
-            voiceTools.Controls.Add(PreviewButton); voiceTools.Controls.Add(DefaultButton); voiceTools.Controls.Add(NickBox); voiceTools.Controls.Add(NickButton);
-            sapiButton.Anchor = AnchorStyles.Right;
-            voiceLine.Controls.Add(voiceTools, 0, 0); voiceLine.Controls.Add(sapiButton, 1, 0);
+            SpeechButton = Btn("Windows speech settings");
+            SpeechButton.Anchor = AnchorStyles.Right;
+            SpeechButton.Margin = new Padding(3, Px(6), 3, 3);
+            voiceLine.Controls.Add(SpeechButton, 1, 0);
             Row(page, voiceLine);
-            KeepWidth(PreviewButton);
-            string nickTip = "Give the selected voice a name of your own, shown in brackets instead of its accent:\r\n" +
-                "VCTK p262 (British) becomes VCTK p262 (Irish Female).\r\n" +
-                "Leave the box empty and press Set nickname to remove it.\r\n" +
-                "Windows asks for permission. Programs that were open show the new name after a restart.";
-            tips.SetToolTip(NickButton, nickTip);
-            tips.SetToolTip(NickBox, nickTip);
-            tips.SetToolTip(PreviewButton, "Says the text below with the selected voice.\r\nPressed while that voice is speaking, it stops it.");
+            Button sapiButton = SpeechButton;
 
             // "Preview says:" where it was, and under it the box, as wide as the sections' frames below (its
             // sides on their lines, set once they are made), four lines showing.
@@ -2627,19 +2669,20 @@ namespace ModernVoicesConfig
             Label previewLabel = Words("Preview says");
             previewLabel.Dock = DockStyle.None; previewLabel.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             PreviewBox = new TextBox();
-            // Several lines (Enter starts a new one: a paragraph pause), four showing.
+            // Several lines (Enter starts a new one: a paragraph pause), four showing, in larger words (0.18.16).
+            PreviewBox.Font = new Font("Segoe UI", 11f);
             int fourLines = PreviewBox.Font.Height * 4 + Px(18);
             PreviewBox.Multiline = true; PreviewBox.AcceptsReturn = true; PreviewBox.WordWrap = true; PreviewBox.ScrollBars = ScrollBars.Vertical;
             PreviewBox.Text = App.PreviewText; PreviewBox.Dock = DockStyle.Fill;
             PreviewBox.MinimumSize = new Size(0, fourLines);
             PreviewBox.Height = fourLines;
             previewLine.Controls.Add(previewLabel, 0, 0);
-            // The label half-way between the buttons above and the box below: the room there was (0.18.8),
+            // The label half-way between the button above and the box below: the room there was (0.18.8),
             // shared out the same above it as below.
-            int room = PreviewButton.Margin.Bottom + Px(9) + 3 + 3 + Px(4);
+            int room = SpeechButton.Margin.Bottom + Px(9) + 3 + 3 + Px(4);
             previewGap = room / 2;
             previewLabel.Margin = new Padding(previewLabel.Margin.Left, 0, previewLabel.Margin.Right, 0);
-            previewLine.Margin = new Padding(previewLine.Margin.Left, previewGap - PreviewButton.Margin.Bottom, previewLine.Margin.Right, 0);
+            previewLine.Margin = new Padding(previewLine.Margin.Left, previewGap - SpeechButton.Margin.Bottom, previewLine.Margin.Right, 0);
             PreviewLabel = previewLabel;
             Row(page, previewLine);
             Row(page, PreviewBox);
@@ -2752,7 +2795,8 @@ namespace ModernVoicesConfig
             // The default voice's box starts where the frames' lines do; the speaker and the output volume
             // slider move with it (the slider still ends where the sliders below end).
             DefaultBox.Margin = new Padding(PauseFrame.Margin.Left, 0, DefaultBox.Margin.Right, 0);
-            // The preview box too, both sides on the frames' lines.
+            // The list and the preview box too, both sides on the frames' lines (the list since 0.18.16).
+            InstalledList.Margin = new Padding(PauseFrame.Margin.Left, InstalledList.Margin.Top, PauseFrame.Margin.Right, InstalledList.Margin.Bottom);
             PreviewBox.Margin = new Padding(PauseFrame.Margin.Left, room - previewGap, PauseFrame.Margin.Right, PreviewBox.Margin.Bottom);
             Row(PauseFrame, OwnBox);
             Row(PauseFrame, gapGrid);
@@ -2765,14 +2809,11 @@ namespace ModernVoicesConfig
                 if (volume.Value != snapped) { volume.Value = snapped; }
             };
             // Under the sections, starting where the sliders' names do, with room above.
-            SavedNote = Words("Changes are saved straight away: press Preview to hear them.", true);
+            SavedNote = Words("Changes are saved straight away: click the speaker beside a voice to hear them.", true);
             SavedNote.Margin = new Padding(sectionLeft + 3, Px(16), SavedNote.Margin.Right, SavedNote.Margin.Bottom);
             Row(page, SavedNote);
 
             InstalledList.SelectedIndexChanged += delegate { UpdateInstalled(); };
-            PreviewButton.Click += delegate { CurrentVoice voice = GetCurrentVoice(); if (voice != null) { TogglePreview(voice.Voice, voice.Voice, null); } };
-            NickButton.Click += delegate { SetNickname(); };
-            DefaultButton.Click += delegate { SetDefaultVoice(); };
             sapiButton.Click += delegate
             {
                 try { Process.Start(Path.Combine(Environment.SystemDirectory, @"Speech\SpeechUX\sapi.cpl")); }
@@ -3421,7 +3462,8 @@ namespace ModernVoicesConfig
             {
                 c.BackColor = p.Input; c.ForeColor = p.Text;
                 ListView view = c as ListView;
-                if (view != null) { view.OwnerDraw = p.Dark; }
+                // (The Voice manager's list is always drawn by the program: its speakers and dots.)
+                if (view != null) { view.OwnerDraw = p.Dark || view == InstalledList; }
                 ScrollTheme(c);
             }
             else if (c is ComboBox)
@@ -3756,6 +3798,8 @@ namespace ModernVoicesConfig
         void DrawHeading(object sender, DrawListViewColumnHeaderEventArgs e)
         {
             ListView view = (ListView)sender;
+            // (Light: Windows' own heading, arrows and all.)
+            if (!palette.Dark) { e.DrawDefault = true; return; }
             using (SolidBrush fill = new SolidBrush(palette.Raised)) { e.Graphics.FillRectangle(fill, e.Bounds); }
             using (Pen line = new Pen(palette.Border)) { e.Graphics.DrawLine(line, e.Bounds.Right - 1, e.Bounds.Top + 3, e.Bounds.Right - 1, e.Bounds.Bottom - 4); }
             TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
@@ -3790,7 +3834,21 @@ namespace ModernVoicesConfig
                 foreach (ColumnHeader other in view.Columns) { if (other.DisplayIndex < column.DisplayIndex) { x += other.Width; } }
             }
             Rectangle cell = new Rectangle(x, e.Bounds.Y, column.Width, e.Bounds.Height);
-            using (SolidBrush fill = new SolidBrush(e.Item.Selected ? palette.Selected : palette.Input)) { e.Graphics.FillRectangle(fill, cell); }
+            // (Light, as Windows draws a list: the selection's colour while it has the focus, grey without.)
+            Color back = palette.Input, fore = palette.Text;
+            if (e.Item.Selected)
+            {
+                if (palette.Dark) { back = palette.Selected; }
+                else if (view.Focused) { back = SystemColors.Highlight; fore = SystemColors.HighlightText; }
+                else { back = SystemColors.Control; }
+            }
+            using (SolidBrush fill = new SolidBrush(back)) { e.Graphics.FillRectangle(fill, cell); }
+            if (view == InstalledList && e.Item.Tag is InstalledRow)
+            {
+                InstalledRow row = (InstalledRow)e.Item.Tag;
+                if (e.ColumnIndex == IconColumn) { DrawSpeaker(e.Graphics, cell, RowSpeaking(row), fore); return; }
+                if (e.ColumnIndex == DefaultColumn) { DrawDot(e.Graphics, cell, row.IsDefault, fore); return; }
+            }
             int left = cell.X + 4;
             if (e.ColumnIndex == 0 && view.CheckBoxes)
             {
@@ -3801,7 +3859,225 @@ namespace ModernVoicesConfig
             TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
             if (column.TextAlign == HorizontalAlignment.Center) { flags |= TextFormatFlags.HorizontalCenter; }
             Rectangle inside = new Rectangle(left, cell.Y, Math.Max(0, cell.Right - left - 4), cell.Height);
-            TextRenderer.DrawText(e.Graphics, e.SubItem.Text, e.Item.Font, inside, palette.Text, flags);
+            TextRenderer.DrawText(e.Graphics, e.SubItem.Text, e.Item.Font, inside, fore, flags);
+        }
+
+        // ---- the Voice manager list's speakers, dots and nickname cells (0.18.16)
+
+        // A row's speaker: a stop square while its voice is speaking.
+        void DrawSpeaker(Graphics g, Rectangle cell, bool speaking, Color colour)
+        {
+            bool mdl2 = symbolFont.Name == "Segoe MDL2 Assets";
+            string glyph = mdl2 ? (speaking ? "" : "") : (speaking ? "■" : "▶");
+            Font font = mdl2 ? symbolFont : InstalledList.Font;
+            TextRenderer.DrawText(g, glyph, font, cell, colour, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+        }
+        // A ring in the middle of the cell, filled for Windows' default voice (as the Reader's voice list has them).
+        void DrawDot(Graphics g, Rectangle cell, bool filled, Color colour)
+        {
+            int size = Px(13);
+            float left = cell.X + (cell.Width - size) / 2f, top = cell.Y + (cell.Height - size) / 2f;
+            System.Drawing.Drawing2D.SmoothingMode was = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (Pen ring = new Pen(colour, Math.Max(1f, Px(12) / 10f))) { g.DrawEllipse(ring, left, top, size, size); }
+            if (filled)
+            {
+                float inner = size - Px(6);
+                using (SolidBrush dot = new SolidBrush(colour)) { g.FillEllipse(dot, left + (size - inner) / 2f, top + (size - inner) / 2f, inner, inner); }
+            }
+            g.SmoothingMode = was;
+        }
+
+        // The name programs see for a row's voice (what Preview says it with).
+        static string SpokenName(InstalledRow row)
+        {
+            return row.Entry != null ? Voices.DisplayName(row.Entry, row.Speaker) : row.Key;
+        }
+        public bool RowSpeaking(InstalledRow row)
+        {
+            return row != null && talking != null && talking == SpokenName(row) && PreviewTalking;
+        }
+        public bool RowSpeaking(int index) { return RowSpeaking((InstalledRow)InstalledList.Items[index].Tag); }
+
+        // Which column is at x (the list's own coordinates) on an item's line, as the columns stand now.
+        static int ColumnAt(ListView view, ListViewItem item, int x)
+        {
+            int at = item.GetBounds(ItemBoundsPortion.Entire).X;
+            foreach (ColumnHeader column in ColumnOrder(view))
+            {
+                if (x >= at && x < at + column.Width) { return column.Index; }
+                at += column.Width;
+            }
+            return -1;
+        }
+        // A cell's place in the list, as the columns stand now.
+        public static Rectangle CellBounds(ListView view, ListViewItem item, int columnIndex)
+        {
+            Rectangle line = item.GetBounds(ItemBoundsPortion.Entire);
+            int x = line.X;
+            ColumnHeader wanted = view.Columns[columnIndex];
+            foreach (ColumnHeader column in ColumnOrder(view))
+            {
+                if (column == wanted) { break; }
+                x += column.Width;
+            }
+            return new Rectangle(x, line.Y, wanted.Width, line.Height);
+        }
+
+        int rowSelectedAt;      // (when the selected row last changed: a click on its nickname then only selects it)
+        int pointerCell = -1;
+
+        // A click in the list: on a speaker, that row's voice speaks (or stops); on a dot, that voice becomes
+        // Windows' default; on the nickname of the row already selected, its cell opens for typing.
+        void InstalledClicked(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || Busy) { return; }
+            ListViewHitTestInfo hit = InstalledList.HitTest(e.Location);
+            if (hit.Item == null) { return; }
+            int column = ColumnAt(InstalledList, hit.Item, e.X);
+            if (column == IconColumn) { PlayRow(hit.Item); }
+            else if (column == DefaultColumn) { DefaultRow(hit.Item); }
+            else if (column == NickColumn && unchecked(Environment.TickCount - rowSelectedAt) > SystemInformation.DoubleClickTime && hit.Item.Selected) { BeginNickEdit(); }
+        }
+        // The hand over a speaker or a dot, and what it does in a tooltip.
+        void InstalledPointer(object sender, MouseEventArgs e)
+        {
+            ListViewHitTestInfo hit = InstalledList.HitTest(e.Location);
+            int column = hit.Item != null ? ColumnAt(InstalledList, hit.Item, e.X) : -1;
+            int cell = hit.Item != null && (column == IconColumn || column == DefaultColumn || column == NickColumn) ? hit.Item.Index * 16 + column : -1;
+            InstalledList.Cursor = column == IconColumn || column == DefaultColumn ? Cursors.Hand : Cursors.Default;
+            if (cell == pointerCell) { return; }
+            pointerCell = cell;
+            string tip = "";
+            if (cell >= 0)
+            {
+                InstalledRow row = (InstalledRow)hit.Item.Tag;
+                if (column == IconColumn) { tip = RowSpeaking(row) ? "Stop" : "Hear this voice say the text below"; }
+                else if (column == DefaultColumn) { tip = row.IsDefault ? "Windows' default voice" : "Make this Windows' default voice"; }
+                else if (row.Entry != null) { tip = "Click the selected voice's nickname to type one (or press F2).\r\nEnter saves it, Esc leaves it as it was; save it empty to remove it.\r\n" +
+                    "Windows asks for permission. Programs that were open show the new name after a restart."; }
+            }
+            tips.SetToolTip(InstalledList, tip);
+        }
+        // Selects a row (as a click on it does) and makes it the one the sliders show.
+        void SelectRow(ListViewItem item)
+        {
+            if (!item.Selected) { item.Selected = true; }
+            item.Focused = true;
+            if (CurrentInstalled != item.Tag) { UpdateInstalled(); }
+        }
+        // A row's speaker clicked: its voice says the preview text; clicked while it speaks, it stops.
+        public void PlayRow(ListViewItem item)
+        {
+            if (Busy || item == null) { return; }
+            SelectRow(item);
+            string name = SpokenName((InstalledRow)item.Tag);
+            TogglePreview(name, name, null);
+        }
+        public void ClickSpeaker(int index) { PlayRow(InstalledList.Items[index]); }
+        // A row's dot clicked: its voice becomes Windows' default (the default's own dot: nothing).
+        public void DefaultRow(ListViewItem item)
+        {
+            if (Busy || item == null) { return; }
+            SelectRow(item);
+            if (!((InstalledRow)item.Tag).IsDefault) { SetDefaultVoice(); }
+        }
+        public void ClickDefaultDot(int index) { DefaultRow(InstalledList.Items[index]); }
+
+        // The selected voice's folder in File Explorer (the build's test only notes it: OpenFolders off).
+        public static bool OpenFolders = true;
+        public string FolderOpened;
+        public void OpenVoiceFolder()
+        {
+            InstalledRow row = CurrentInstalled;
+            if (row == null || !Directory.Exists(row.Dir)) { return; }
+            FolderOpened = row.Dir;
+            if (!OpenFolders) { return; }
+            try { Process.Start("explorer.exe", "\"" + row.Dir + "\""); }
+            catch (Exception e) { StatusLabel.Text = "The voice's folder did not open: " + e.Message; }
+        }
+
+        // The nickname typed in its cell: a box laid over the cell while typing. Enter (or clicking away)
+        // saves it, Esc leaves it as it was.
+        InstalledRow nickEditing;
+        string nickEditingId;
+        readonly Timer nickFollow = new Timer();
+        public bool NickEditing { get { return nickEditing != null; } }
+
+        void BuildNickEditor()
+        {
+            NickBox = new TextBox();
+            NickBox.MaxLength = 40; NickBox.Visible = false; NickBox.BorderStyle = BorderStyle.FixedSingle;
+            NickBox.AutoSize = false; NickBox.Font = voiceListFont;
+            InstalledList.Controls.Add(NickBox);
+            // (Enter and Esc are the box's, not the window's Close.)
+            NickBox.PreviewKeyDown += delegate(object sender, PreviewKeyDownEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Escape) { e.IsInputKey = true; } };
+            NickBox.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Enter) { e.Handled = true; e.SuppressKeyPress = true; EndNickEdit(true); }
+                else if (e.KeyCode == Keys.Escape) { e.Handled = true; e.SuppressKeyPress = true; EndNickEdit(false); }
+            };
+            NickBox.LostFocus += delegate { if (nickEditing != null) { EndNickEdit(true); } };
+            InstalledList.SelectedIndexChanged += delegate { rowSelectedAt = Environment.TickCount; };
+            // It stays over its cell while the list scrolls or its columns change; if the row goes, so does it.
+            nickFollow.Interval = 100;
+            nickFollow.Tick += delegate { PlaceNickBox(); };
+        }
+        ListViewItem NickItem()
+        {
+            foreach (ListViewItem item in InstalledList.Items)
+            {
+                InstalledRow row = (InstalledRow)item.Tag;
+                if (Voices.IdOf(row.Key, row.Speaker) == nickEditingId) { return item; }
+            }
+            return null;
+        }
+        void PlaceNickBox()
+        {
+            if (nickEditing == null) { nickFollow.Stop(); return; }
+            ListViewItem item = NickItem();
+            if (item == null) { EndNickEdit(false); return; }
+            Rectangle cell = CellBounds(InstalledList, item, NickColumn);
+            if (NickBox.Bounds != cell) { NickBox.Bounds = cell; }
+        }
+        // The selected row's nickname cell opened for typing (a voice not in the catalogue has none).
+        public void BeginNickEdit()
+        {
+            if (Busy || nickEditing != null || InstalledList.SelectedItems.Count == 0) { return; }
+            ListViewItem item = InstalledList.SelectedItems[0];
+            SelectRow(item);
+            InstalledRow row = (InstalledRow)item.Tag;
+            if (row.Entry == null) { return; }
+            item.EnsureVisible();
+            nickEditing = row;
+            nickEditingId = Voices.IdOf(row.Key, row.Speaker);
+            NickBox.Text = row.Nick;
+            NickBox.BackColor = palette.Input; NickBox.ForeColor = palette.Text;
+            PlaceNickBox();
+            NickBox.Visible = true;
+            NickBox.BringToFront();
+            NickBox.Focus();
+            NickBox.SelectAll();
+            nickFollow.Start();
+        }
+        // Saved (when it differs) or left as it was; the box goes either way.
+        public void EndNickEdit(bool save)
+        {
+            InstalledRow row = nickEditing;
+            if (row == null) { return; }
+            nickEditing = null;
+            nickFollow.Stop();
+            string typed = NickBox.Text, id = nickEditingId;
+            NickBox.Visible = false;
+            if (InstalledList.CanFocus && ContainsFocus) { InstalledList.Focus(); }
+            if (!save || typed.Trim() == row.Nick) { return; }
+            // (After this: the permission prompt is a window of its own, and the focus is still moving.)
+            BeginInvoke((MethodInvoker)delegate
+            {
+                if (SelectedInstalledId() != id) { SelectInstalledId(id); }
+                if (CurrentInstalled == null || Voices.IdOf(CurrentInstalled.Key, CurrentInstalled.Speaker) != id) { return; }
+                SetNickname(typed);
+            });
         }
 
         // ---- sliders
@@ -3951,14 +4227,16 @@ namespace ModernVoicesConfig
                     row.Voice = entry != null ? entry.Display : key;
                     row.Nick = nick; row.Accent = entry != null ? entry.Accent : ""; row.Gender = Voices.Gender(id);
                     row.SizeMb = size; row.IsDefault = isDefault; row.First = r == 0; row.Order = order++;
-                    ListViewItem item = new ListViewItem(row.Voice);
+                    // (In the columns' order: the speaker (drawn), voice, speaker, nickname, gender, accent,
+                    // Windows default (drawn as a dot; "yes" kept for sorting and the test), size.)
+                    ListViewItem item = new ListViewItem("");
+                    item.SubItems.Add(row.Voice);
                     item.SubItems.Add(speaker ?? "n/a");
                     item.SubItems.Add(nick.Length > 0 ? "(" + nick + ")" : "");
-                    item.SubItems.Add(row.Accent);
                     item.SubItems.Add(row.Gender);
-                    item.SubItems.Add(size + " MB");
+                    item.SubItems.Add(row.Accent);
                     item.SubItems.Add(isDefault ? "yes" : "");
-                    item.SubItems.Add(key);
+                    item.SubItems.Add(size + " MB");
                     item.Tag = row;
                     InstalledList.Items.Add(item);
                     allVoices.Add(shown);
@@ -4000,12 +4278,11 @@ namespace ModernVoicesConfig
         {
             if (saveTimer.Enabled) { saveTimer.Stop(); SaveSettings(); }
             CurrentInstalled = null;
-            NickBox.Text = ""; NickBox.Enabled = false; NickButton.Enabled = false;
             bool on = InstalledList.SelectedItems.Count > 0;
             Sliders["Volume"].Bar.Enabled = on; Sliders["Boost"].Bar.Enabled = on; Sliders["Speed"].Bar.Enabled = on;
             OwnBox.Enabled = on;
             foreach (string k in GapKeys) { Sliders[k].Bar.Enabled = false; }
-            PreviewButton.Enabled = on; ResetButton.Enabled = on; DefaultButton.Enabled = on;
+            ResetButton.Enabled = on;
             if (!on) { return; }
             InstalledRow row = (InstalledRow)InstalledList.SelectedItems[0].Tag;
             // The preview text, unless typed over, in the voice's language.
@@ -4053,10 +4330,6 @@ namespace ModernVoicesConfig
             finally { Filling = false; }
             CurrentInstalled = row;
             foreach (string k in GapKeys) { Sliders[k].Bar.Enabled = OwnBox.Checked; }
-            // The nickname box: the selected row's nickname.
-            bool named = row.Entry != null;
-            NickBox.Enabled = named; NickButton.Enabled = named;
-            NickBox.Text = named ? Voices.Nickname(Voices.IdOf(row.Key, row.Speaker)) : "";
             // (A speaker of a voice of several is named as Windows lists it: its settings are its own.)
             SoundLabel.Text = "How " + (number >= 0 && row.Entry != null ? Voices.DisplayName(row.Entry, row.Speaker) : row.Title) + " sounds";
             UpdatePreviewButtons();
@@ -4174,16 +4447,16 @@ namespace ModernVoicesConfig
             finally { Cursor = Cursors.Default; }
         }
 
-        // Gives the selected row's voice the nickname in the box (empty: none), renaming the voice in Windows
-        // (the administrator's to do: see Elevate).
-        public void SetNickname()
+        // Gives the selected row's voice the nickname typed in its cell (empty: none), renaming the voice in
+        // Windows (the administrator's to do: see Elevate).
+        public void SetNickname(string typed)
         {
             CurrentVoice voice = GetCurrentVoice();
             InstalledRow row = CurrentInstalled;
             if (voice == null || row.Entry == null) { return; }
-            string nick = Regex.Replace(Regex.Replace(NickBox.Text, @"[()\r\n]", " "), @"\s+", " ").Trim();
+            string nick = Regex.Replace(Regex.Replace(typed ?? "", @"[()\r\n]", " "), @"\s+", " ").Trim();
             string wanted = Voices.FormatName(row.Entry, voice.Speaker, nick);
-            if (wanted == voice.Voice) { NickBox.Text = nick; StatusLabel.Text = "It is named " + wanted + " already."; return; }
+            if (wanted == voice.Voice) { return; }
             if (Voices.OurNames().Contains(wanted))
             {
                 StatusLabel.Text = "Another voice is already named " + wanted + ".";
@@ -4242,10 +4515,10 @@ namespace ModernVoicesConfig
         // Each Preview button reads Stop while what it would say is being said.
         void UpdatePreviewButtons()
         {
-            if (IsDisposed || PreviewButton == null || GlobalPreview == null || HearButton == null) { return; }
+            if (IsDisposed || InstalledList == null || GlobalPreview == null || HearButton == null) { return; }
             bool on = PreviewTalking;
-            CurrentVoice voice = GetCurrentVoice();
-            PreviewButton.Text = on && voice != null && talking == voice.Voice ? "Stop" : "Preview";
+            // (The Voice manager's rows: a speaker each, a stop square while that voice speaks.)
+            if (InstalledList.IsHandleCreated) { InstalledList.Invalidate(); }
             string chosen = PreviewVoiceBox.SelectedItem as string;
             GlobalPreview.Text = on && chosen != null && talking == chosen ? "Stop" : "Preview";
             HearButton.Text = on && talking != null && talking.StartsWith("hear:", StringComparison.Ordinal) ? "Stop" : "Hear it";
@@ -5600,9 +5873,9 @@ namespace ModernVoicesConfig
             // Opening with both lists sorted as left last time (0.18.2 failed so, as Windows made the list).
             if (real.Count > 1)
             {
-                ListLayout.Override["VoiceSort"] = "On disk|down";
+                ListLayout.Override["VoiceSort"] = "Size|down";
                 ListLayout.Override["AddSort"] = "Download|up";
-                ListLayout.Override["VoiceColumns"] = "Nickname|Voice|Speaker|Accent|Gender|On disk|Windows default|Folder";
+                ListLayout.Override["VoiceColumns"] = "Nickname|Voice|Speaker|Gender|Accent|Windows default|Size";
                 using (ConfigForm sortedFirst = new ConfigForm(everything, ids, Voices.UsEnglishTags))
                 {
                     sortedFirst.Show();
@@ -5611,9 +5884,9 @@ namespace ModernVoicesConfig
                     Settle(200);
                     bool byDisk = Sorted(sortedFirst.InstalledList, ConfigForm.SizeColumn, true), byDownload = AddSorted(sortedFirst.AddList, false);
                     bool firstSelected = sortedFirst.InstalledList.Items.Count > 0 && sortedFirst.InstalledList.Items[0].Selected;
-                    bool nickFirst = sortedFirst.InstalledList.Columns[ConfigForm.NickColumn].DisplayIndex == 0;
-                    Check(byDisk && byDownload && firstSelected && nickFirst, "opened with the lists sorted and the columns moved as left last time: the Voice manager by On disk, Z to A (" +
-                        byDisk + "), its first row selected (" + firstSelected + "), Nickname first (" + nickFirst + "); Add or remove voices by Download (" + byDownload + ")");
+                    bool nickFirst = sortedFirst.InstalledList.Columns[ConfigForm.NickColumn].DisplayIndex == 1 && sortedFirst.InstalledList.Columns[ConfigForm.IconColumn].DisplayIndex == 0;
+                    Check(byDisk && byDownload && firstSelected && nickFirst, "opened with the lists sorted and the columns moved as left last time: the Voice manager by Size, Z to A (" +
+                        byDisk + "), its first row selected (" + firstSelected + "), Nickname first after the speakers (" + nickFirst + "); Add or remove voices by Download (" + byDownload + ")");
                     sortedFirst.StopTimers();
                     sortedFirst.Close();
                 }
@@ -5890,13 +6163,23 @@ namespace ModernVoicesConfig
                 ui.StatusLabel.Text = statusWas;
                 Check(Math.Abs(statusWords - frameLeft) <= 1 && faded, "the message at the bottom starts on the frames' line (" + statusWords + ", " + frameLeft +
                     "), and fades away (halfway: " + halfway.Name + ") and goes (" + faded + ")");
-                // "Preview says:" half-way between the Preview button and the box; the first tab over the list.
-                int buttonBottom = ui.PreviewButton.PointToScreen(new Point(0, ui.PreviewButton.Height)).Y;
+                // "Preview says:" half-way between the Windows speech settings button and the box; the first tab
+                // where the lists start (Add or remove voices').
+                int buttonBottom = ui.SpeechButton.PointToScreen(new Point(0, ui.SpeechButton.Height)).Y;
                 int labelTop = ui.PreviewLabel.PointToScreen(Point.Empty).Y, labelBottom = labelTop + ui.PreviewLabel.Height;
                 int boxTop = ui.PreviewBox.PointToScreen(Point.Empty).Y;
-                int tabLeft = ui.TabButtons[0].PointToScreen(Point.Empty).X, listLeft = ui.InstalledList.PointToScreen(Point.Empty).X;
+                int tabLeft = ui.TabButtons[0].PointToScreen(Point.Empty).X, listLeft = ui.ListEdgeOnScreen();
+                // (0.18.16) The Voice manager's list: its sides on the frames' lines, as the preview box's; the
+                // button under it, its right edge on the list's.
+                int vlLeft = ui.InstalledList.Parent.PointToScreen(ui.InstalledList.Location).X, vlRight = vlLeft + ui.InstalledList.Width;
+                int sbRight = ui.SpeechButton.Parent.PointToScreen(new Point(ui.SpeechButton.Right, 0)).X;
+                int sbTop = ui.SpeechButton.Parent.PointToScreen(ui.SpeechButton.Location).Y;
+                int vlBottom = ui.InstalledList.Parent.PointToScreen(new Point(0, ui.InstalledList.Bottom)).Y;
+                Check(Math.Abs(vlLeft - frameLeft) <= 1 && Math.Abs(vlRight - frameRight) <= 1 && Math.Abs(sbRight - vlRight) <= 1 && sbTop > vlBottom,
+                    "the voice list's sides are on the frames' lines (" + vlLeft + "-" + vlRight + ", frames " + frameLeft + "-" + frameRight +
+                    "); Windows speech settings under it (" + sbTop + " below " + vlBottom + "), its right edge on the list's (" + sbRight + ")");
                 Check(Math.Abs((labelTop - buttonBottom) - (boxTop - labelBottom)) <= 1 && tabLeft == listLeft,
-                    "\"Preview says:\" is half-way between the Preview button and the box (" + (labelTop - buttonBottom) + " and " + (boxTop - labelBottom) +
+                    "\"Preview says:\" is half-way between the Windows speech settings button and the box (" + (labelTop - buttonBottom) + " and " + (boxTop - labelBottom) +
                     " px); the first tab starts where the list does (" + tabLeft + ", " + listLeft + ")");
                 // (Since 0.18.8 the preview box is under "Preview says:", its sides on the frames' lines, four lines tall.)
                 int boxRight = boxLeft + ui.PreviewBox.Width;
@@ -6445,18 +6728,36 @@ namespace ModernVoicesConfig
                     }
                 }
 
-                // A nickname: the voice renamed where Windows lists it, and back.
+                // A nickname, typed in its cell: the voice renamed where Windows lists it, and back. (Esc first:
+                // nothing changes.)
                 string plain = ui.GetCurrentVoice().Voice;
+                string selectedId = ui.GetCurrentVoice().Id;
+                ui.BeginNickEdit();
+                Settle(150);
+                Rectangle nickCell = ui.InstalledList.SelectedItems.Count > 0 ? ConfigForm.CellBounds(ui.InstalledList, ui.InstalledList.SelectedItems[0], ConfigForm.NickColumn) : Rectangle.Empty;
+                bool overCell = ui.NickEditing && ui.NickBox.Visible && ui.NickBox.Bounds == nickCell && (ui.NickBox.Focused || !ui.ContainsFocus);
+                ui.NickBox.Text = "Not kept";
+                ui.EndNickEdit(false);
+                Settle(150);
+                bool escaped = !ui.NickEditing && !ui.NickBox.Visible && ui.GetCurrentVoice().Voice == plain;
+                Check(overCell && escaped, "the nickname cell opens for typing, over its cell (" + overCell + " at " + ui.NickBox.Bounds + "), and Esc leaves the name as it was (" + escaped + ")");
+                ui.BeginNickEdit();
                 ui.NickBox.Text = "Test (Name)";
-                ui.SetNickname();
+                ui.EndNickEdit(true);
+                Settle(300);
                 string named = ui.GetCurrentVoice().Voice;
                 bool listed = Voices.OurNames().Contains(named);
+                string cellShows = ui.InstalledList.SelectedItems.Count > 0 ? ui.InstalledList.SelectedItems[0].SubItems[ConfigForm.NickColumn].Text : "(none selected)";
+                ui.BeginNickEdit();
                 string boxShows = ui.NickBox.Text;
                 ui.NickBox.Text = "";
-                ui.SetNickname();
+                ui.EndNickEdit(true);
+                Settle(300);
                 string restored = ui.GetCurrentVoice().Voice;
-                Check(named.EndsWith("(Test Name)", StringComparison.Ordinal) && listed && boxShows == "Test Name" && restored == plain && Voices.OurNames().Contains(plain),
-                    "nickname: " + plain + " -> " + named + " (Windows lists it: " + listed + "; box shows '" + boxShows + "') -> " + restored);
+                Check(named.EndsWith("(Test Name)", StringComparison.Ordinal) && listed && cellShows == "(Test Name)" && boxShows == "Test Name" && restored == plain &&
+                    Voices.OurNames().Contains(plain) && ui.GetCurrentVoice().Id == selectedId,
+                    "nickname typed in its cell: " + plain + " -> " + named + " (Windows lists it: " + listed + "; the cell shows '" + cellShows + "', typing again starts from '" + boxShows +
+                    "'); saved empty -> " + restored);
 
                 ListsAndGender(ui, folder, pictures);
 
@@ -6509,33 +6810,33 @@ namespace ModernVoicesConfig
                     if (!said) { try { checking.Kill(); } catch (Exception) { } }
                     Check(said && checking.ExitCode == 0, "the second copy of the program speaks with that voice (to nowhere, for this test: " + (said ? "code " + checking.ExitCode : "it did not finish") + ")");
                 }
-                // The Preview button: it starts the selected voice; pressed again while that voice speaks, it
-                // stops it; pressed with another voice selected, that one stops and the new one starts. (The
-                // speaking is to nowhere here, and of a long text, so that it lasts while the test looks.)
+                // A row's speaker: it says the preview text with that row's voice (and selects the row); clicked
+                // again while that voice speaks (a stop square then), it stops it; another row's clicked, that
+                // one stops and the new one starts. (The speaking is to nowhere here, and of a long text, so that
+                // it lasts while the test looks.)
                 ConfigForm.SpeakHow = "--speak-check";
                 string was1 = ui.PreviewBox.Text;
-                ui.PreviewBox.Text = new StringBuilder().Insert(0, "This is a long preview, said to nowhere, for the test of the button. ", 60).ToString();
-                ui.PreviewButton.PerformClick();
+                ui.PreviewBox.Text = new StringBuilder().Insert(0, "This is a long preview, said to nowhere, for the test of the speakers. ", 60).ToString();
+                ui.ClickSpeaker(0);
                 Process speaking = ui.PreviewProcess;
-                bool begun = ui.PreviewTalking && ui.PreviewButton.Text == "Stop";
-                ui.PreviewButton.PerformClick();
-                bool stopped = !ui.PreviewTalking && ui.PreviewButton.Text == "Preview" && ui.PreviewProcess == null;
-                Check(speaking != null && begun && stopped, "Preview starts the selected voice (the button reads Stop: " + begun + "), and pressed again stops it (" + stopped + ")");
+                bool begun = ui.PreviewTalking && ui.RowSpeaking(0) && ui.InstalledList.Items[0].Selected;
+                ui.ClickSpeaker(0);
+                bool stopped = !ui.PreviewTalking && !ui.RowSpeaking(0) && ui.PreviewProcess == null;
+                Check(speaking != null && begun && stopped, "a row's speaker starts its voice (the row selected, its speaker a stop square: " + begun + "), and clicked again stops it (" + stopped + ")");
                 if (ui.InstalledList.Items.Count > 1)
                 {
-                    ui.PreviewButton.PerformClick();
+                    ui.ClickSpeaker(0);
                     Process one = ui.PreviewProcess;
-                    ui.InstalledList.Items[1].Selected = true;
-                    ui.UpdateInstalled();
-                    bool otherShown = ui.PreviewButton.Text == "Preview" && ui.PreviewTalking;
-                    ui.PreviewButton.PerformClick();
+                    bool firstOnly = ui.RowSpeaking(0) && !ui.RowSpeaking(1);
+                    ui.ClickSpeaker(1);
                     Process two = ui.PreviewProcess;
-                    bool swapped = one != null && two != null && !ReferenceEquals(one, two) && ui.PreviewTalking && ui.PreviewButton.Text == "Stop";
-                    Check(otherShown && swapped, "with another voice selected the button reads Preview (" + otherShown + "), and pressing it stops the first voice and starts that one (" + swapped + ")");
+                    bool swapped = one != null && two != null && !ReferenceEquals(one, two) && ui.PreviewTalking && ui.RowSpeaking(1) && !ui.RowSpeaking(0) &&
+                        ui.InstalledList.Items[1].Selected;
+                    Check(firstOnly && swapped, "only the speaking row shows the stop square (" + firstOnly + "); another row's speaker stops the first voice and starts its own, and selects its row (" + swapped + ")");
                     ui.ShowPage(1);
                     Settle(50);
                     ui.GlobalPreview.PerformClick();      // (Speed and pauses: another voice is speaking, so its own starts)
-                    bool onOther = ui.PreviewTalking && ui.GlobalPreview.Text == "Stop" && ui.PreviewButton.Text == "Preview";
+                    bool onOther = ui.PreviewTalking && ui.GlobalPreview.Text == "Stop";
                     ui.GlobalPreview.PerformClick();
                     ui.ShowPage(0);
                     Settle(50);
@@ -6543,11 +6844,11 @@ namespace ModernVoicesConfig
                     ui.InstalledList.Items[0].Selected = true;
                     ui.UpdateInstalled();
                 }
-                // Left to finish, the button reads Preview again by itself.
+                // Left to finish, the speaker shows again by itself.
                 ui.PreviewBox.Text = "Short.";
-                ui.PreviewButton.PerformClick();
-                bool ended = WaitWhile(delegate { return ui.PreviewTalking || ui.PreviewButton.Text != "Preview"; }, 120);
-                Check(ended, "when the voice has finished, the button reads Preview again");
+                ui.ClickSpeaker(0);
+                bool ended = WaitWhile(delegate { return ui.PreviewTalking || ui.RowSpeaking(0); }, 120);
+                Check(ended, "when the voice has finished, its row shows the speaker again");
                 ui.StopPreview();
                 ui.PreviewBox.Text = was1;
                 ConfigForm.SpeakHow = "--speak";
@@ -6582,10 +6883,11 @@ namespace ModernVoicesConfig
             if (real.Count > 0 && ui.InstalledList.Items.Count > 0)
             {
                 string defaultWas = Voices.DefaultTokenId;
+                // (Through row 0's dot, unless it is the default already.)
                 ui.InstalledList.Items[0].Selected = true;
                 ui.UpdateInstalled();
                 string token = ui.GetCurrentVoice().Token;
-                ui.SetDefaultVoice();
+                if (((InstalledRow)ui.InstalledList.Items[0].Tag).IsDefault) { ui.SetDefaultVoice(); } else { ui.ClickDefaultDot(0); }
                 string defaultNow = Voices.DefaultTokenId;
                 string marked = ui.InstalledList.Items[0].SubItems[ConfigForm.DefaultColumn].Text;
                 Check(defaultNow == @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech\Voices\Tokens\" + token && marked == "yes",
@@ -6755,8 +7057,9 @@ namespace ModernVoicesConfig
             ListView list = ui.InstalledList;
             List<string> names = new List<string>();
             foreach (ColumnHeader column in list.Columns) { names.Add(column.Text); }
-            Check(string.Join("|", names.ToArray()) == "Voice|Speaker|Nickname|Accent|Gender|On disk|Windows default|Folder" && list.AllowColumnReorder,
-                "the Voice manager's columns: " + string.Join(", ", names.ToArray()) + " (they can be dragged into another order: " + list.AllowColumnReorder + ")");
+            Check(string.Join("|", names.ToArray()) == "|Voice|Speaker|Nickname|Gender|Accent|Windows default|Size" && list.AllowColumnReorder && list.OwnerDraw,
+                "the Voice manager's columns: the speakers, " + string.Join(", ", names.ToArray()).TrimStart(',', ' ') + " (they can be dragged into another order: " + list.AllowColumnReorder +
+                "; drawn by the program, light or dark: " + list.OwnerDraw + ")");
             bool cellsRight = list.Items.Count > 0;
             foreach (ListViewItem item in list.Items)
             {
@@ -6794,7 +7097,7 @@ namespace ModernVoicesConfig
             List<string> offered = new List<string>();
             foreach (ToolStripItem item in ui.VoiceMenu.Items) { offered.Add(item.Text); }
             bool isDefault = string.Equals(Voices.DefaultToken, voice.Token, StringComparison.OrdinalIgnoreCase);
-            Check(string.Join("|", offered.ToArray()) == "Set nickname|Set gender|Override defaults|Make default voice||Remove voice" &&
+            Check(string.Join("|", offered.ToArray()) == "Set nickname|Set gender|Override defaults|Make default voice|Open file location||Remove voice" &&
                 ui.MenuGender.DropDownItems.Count == 2 && ui.MenuDefault.Checked == isDefault && ui.MenuDefault.Enabled == !isDefault && ui.MenuOverride.Checked == ui.OwnBox.Checked,
                 "the right-click menu offers " + string.Join(", ", offered.ToArray()) + " (Female and Male under Set gender); default ticked " + ui.MenuDefault.Checked);
             bool ownWas = ui.OwnBox.Checked;
@@ -6806,7 +7109,16 @@ namespace ModernVoicesConfig
             Check(flipped && ui.OwnBox.Checked == ownWas, "the menu's Override defaults ticks and unticks the override box (" + flipped + ")");
             ui.MenuNickname.PerformClick();
             Settle(100);
-            Check(ui.NickBox.Focused || !ui.ContainsFocus, "the menu's Set nickname puts the cursor in the nickname box (focused: " + ui.NickBox.Focused + ")");
+            bool typing = ui.NickEditing && ui.NickBox.Visible && (ui.NickBox.Focused || !ui.ContainsFocus);
+            ui.EndNickEdit(false);
+            Check(typing, "the menu's Set nickname opens the nickname cell for typing (" + typing + ")");
+            // Open file location: the selected voice's folder (File Explorer is not opened by the test).
+            ConfigForm.OpenFolders = false;
+            ui.UpdateVoiceMenu();
+            ui.MenuFolder.PerformClick();
+            ConfigForm.OpenFolders = true;
+            Check(ui.MenuFolder.Enabled && ui.FolderOpened == ui.CurrentInstalled.Dir && Directory.Exists(ui.FolderOpened),
+                "the menu's Open file location opens the voice's folder (" + ui.FolderOpened + ")");
             if (pictures)
             {
                 foreach (string look in new string[] { "light", "dark" })
@@ -6849,28 +7161,45 @@ namespace ModernVoicesConfig
             Check(up && down && keptUp == "Gender|up" && ListLayout.Get("VoiceSort") == "Gender|down",
                 "the Voice manager sorts by Gender A to Z (" + up + "), clicked again Z to A (" + down + "); kept as '" + ListLayout.Get("VoiceSort") + "'");
             bool everyRowNamed = true;
-            foreach (ListViewItem item in list.Items) { if (item.Text.Length == 0) { everyRowNamed = false; } }
+            foreach (ListViewItem item in list.Items) { if (item.SubItems[ConfigForm.VoiceColumn].Text.Length == 0) { everyRowNamed = false; } }
             ui.SortInstalled(ConfigForm.SizeColumn);
             bool bySize = Sorted(list, ConfigForm.SizeColumn, false);
-            Check(bySize && everyRowNamed, "sorted by On disk the sizes go up as numbers (" + bySize + "); sorted by anything but the voice, every row names its voice (" + everyRowNamed + ")");
+            Check(bySize && everyRowNamed, "sorted by Size the sizes go up as numbers (" + bySize + "); sorted by anything but the voice, every row names its voice (" + everyRowNamed + ")");
             if (pictures) { ui.Picture(Path.Combine(folder, "voice-manager-sorted.png")); }
             ui.SortInstalledAsListed();
             bool grouped = true;
-            foreach (ListViewItem item in list.Items) { if (((InstalledRow)item.Tag).First != (item.Text.Length > 0)) { grouped = false; } }
+            foreach (ListViewItem item in list.Items) { if (((InstalledRow)item.Tag).First != (item.SubItems[ConfigForm.VoiceColumn].Text.Length > 0)) { grouped = false; } }
             Check(grouped && ListLayout.Get("VoiceSort") == "", "as installed again, a voice of several speakers names itself on its first row only (" + grouped + ")");
 
-            // The column order: as it was left last time (Nickname dragged to the left), the last one filling the row.
-            ListLayout.Set("VoiceColumns", "Nickname|Voice|Speaker|Accent|Gender|On disk|Windows default|Folder");
+            // The column order: as it was left last time (Nickname dragged to the left, after the speakers),
+            // the last one filling the row.
+            ListLayout.Set("VoiceColumns", "Nickname|Voice|Speaker|Gender|Accent|Windows default|Size");
             ui.RestoreColumnOrder();
             ui.FillLastColumn(list);
-            bool nickFirst = list.Columns[ConfigForm.NickColumn].DisplayIndex == 0 && list.Columns[ConfigForm.VoiceColumn].DisplayIndex == 1;
+            bool nickFirst = list.Columns[ConfigForm.IconColumn].DisplayIndex == 0 && list.Columns[ConfigForm.NickColumn].DisplayIndex == 1 &&
+                list.Columns[ConfigForm.VoiceColumn].DisplayIndex == 2;
             if (pictures) { ui.Picture(Path.Combine(folder, "voice-manager-nickname-first.png")); }
+            if (pictures)
+            {
+                // (The nickname cell open for typing, as it looks.)
+                ui.BeginNickEdit();
+                Settle(150);
+                ui.Picture(Path.Combine(folder, "voice-manager-typing-nickname.png"));
+                ui.EndNickEdit(false);
+            }
             ListLayout.Set("VoiceColumns", string.Join("|", names.ToArray()));
             ui.RestoreColumnOrder();
             ui.FillLastColumn(list);
             bool back = true;
             for (int i = 0; i < list.Columns.Count; i++) { if (list.Columns[i].DisplayIndex != i) { back = false; } }
-            Check(nickFirst && back, "the columns come up in the order they were left in: Nickname first (" + nickFirst + "), and back again (" + back + ")");
+            // An order kept by 0.18.15 or before (Folder, On disk) is let go: the columns stay as made.
+            ListLayout.Set("VoiceColumns", "Nickname|Voice|Speaker|Accent|Gender|On disk|Windows default|Folder");
+            ui.RestoreColumnOrder();
+            bool oldIgnored = true;
+            for (int i = 0; i < list.Columns.Count; i++) { if (list.Columns[i].DisplayIndex != i) { oldIgnored = false; } }
+            ListLayout.Set("VoiceColumns", string.Join("|", names.ToArray()));
+            Check(nickFirst && back && oldIgnored, "the columns come up in the order they were left in: Nickname first after the speakers (" + nickFirst + "), and back again (" + back +
+                "); an order kept by an older version is let go (" + oldIgnored + ")");
 
             // Add or remove voices: sorted by download size, then the other way; ticks and the "Show" choice untouched.
             ui.ShowPage(3);

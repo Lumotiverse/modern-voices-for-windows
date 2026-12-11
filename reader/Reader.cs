@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.18.15.0")]
+[assembly: System.Reflection.AssemblyVersion("0.18.16.0")]
 
 namespace ModernVoicesReader
 {

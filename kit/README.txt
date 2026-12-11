@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.18.15
+Modern Voices (for Windows) 0.18.16
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -115,40 +115,45 @@ Rest the pointer on a slider, or on its name, to read what it does. The Windows 
 reads "Default windows voice" while none of these voices is installed.
 
 Changes are saved as you move a slider and take effect straight away, also in programs that are already
-using the voice (from the next thing they say): no restarting, no repair. Preview says the text in the
-"Preview says" box with the voice as it now is (Enter starts a new line, which gets the paragraph
-gap); pressed while that voice is speaking, it stops it, and pressed with another voice selected it
-stops the one speaking and starts that one. Reset puts back 100%, 1.5x, 100%. Each installed speaker of a voice has its own row (the
-voice named on the first): Preview, Make default voice and Nickname act on the row selected. Each speaker has its own settings too: the
+using the voice (from the next thing they say): no restarting, no repair. Click the speaker at the left
+of a voice's row (or press Enter on a selected row) to hear it say the text in the "Preview says" box
+as it now is (Enter in the box starts a new line, which gets the paragraph gap). While it speaks, its
+speaker is a stop square: click it to stop. Clicking another voice's speaker stops the one speaking
+and starts that one. Reset puts back 100%, 1.5x, 100%. Each installed speaker of a voice has its own row (the
+voice named on the first). Each speaker has its own settings too: the
 sliders, Reset and the pause override below are for the speaker selected, and its section is headed
 with its name. A speaker you haven't changed is as its voice was set before (add or remove speakers on
 "Add or remove voices"). A program's own volume and speed still adjust from there.
 
-The list of installed voices shows each voice's name, speaker, nickname, accent (or language), gender,
-size on disk, whether it is Windows' default and its folder. Click a column's heading to sort the list
-by it, and again to sort it the other way (sizes sort as numbers). Drag a heading left or right to move
-its column: put Nickname first, say. The order and the sorting are kept for next time.
+The list of installed voices shows each voice's speaker (to hear it), name, speaker, nickname, gender,
+accent (or language), a dot for Windows' default voice, and its size. Click a column's heading to sort
+the list by it, and again to sort it the other way (sizes sort as numbers). Drag a heading left or
+right to move its column: put Nickname first, say (the speakers stay at the far left). The order and
+the sorting are kept for next time.
 
 Right-click a voice in the list for:
-  Set nickname        puts the cursor in the nickname box (see below).
+  Set nickname        opens the voice's nickname for typing (see below).
   Set gender          Female or Male (click the ticked one again to leave both blank). This tells
                       Windows too, so programs that choose a voice by gender find it. Windows asks for
                       permission, as for a nickname, and programs already open see it after a restart.
                       Repair and updates keep it.
   Override defaults   ticks or unticks "Override pause duration for the selected voice".
-  Make default voice  as the button (see below).
+  Make default voice  as clicking its dot (see below).
+  Open file location  opens the voice's folder in File Explorer.
   Remove voice        uninstalls the selected speaker (a voice of one speaker: the voice), after
                       asking "Uninstall selected speaker?". Only that is changed: anything ticked on
                       Add or remove voices but not yet applied stays ticked, waiting for Apply changes.
                       Windows asks for permission, as for Apply changes.
 
-Set nickname gives the selected row's voice the name typed in the box beside it, shown in brackets in
-the voice's name in place of its accent: "VCTK p262 (Irish Female)" for "VCTK p262 (British)". It
-renames the voice where Windows lists it (restart programs that were open to see it); with the box
-empty, it puts the accent back. Windows asks for permission for this (a voice's name is Windows' to
-keep).
+A nickname is typed in the Nickname column: click the selected voice's nickname (or press F2, or
+right-click and Set nickname), type, and press Enter (or click away); Esc leaves it as it was. It is
+shown in brackets in the voice's name in place of its accent: "VCTK p262 (Irish Female)" for
+"VCTK p262 (British)". It renames the voice where Windows lists it (restart programs that were open to
+see it); saved empty, it puts the accent back. Windows asks for permission for this (a voice's name is
+Windows' to keep).
 
-Make default voice sets the selected voice as Windows' default speech voice: the one programs speak
+The dot in the Windows default column is filled for Windows' default voice. Click another voice's dot
+(or right-click it and Make default voice) to make it the default speech voice: the one programs speak
 with when they don't choose a voice (what Windows' Speech control panel, sapi.cpl, sets; Windows
 speech settings opens that). It is per Windows user, for 64- and 32-bit programs alike. Windows 10's
 Settings app has its own voice choice, for Microsoft's newer voice system: these voices can't appear
@@ -191,8 +196,8 @@ tick "Override pause duration for the selected voice" and set its three pauses. 
 manager's line with the voice chosen beside it.
 
 The window opens no larger than the screen; a tab that doesn't fit in it scrolls. The mouse wheel
-scrolls the tab even over a slider (sliders move by dragging, clicking or the arrow keys). Each
-Preview (and Hear it) stops what it is saying when pressed again. Dictation speed goes from 25% to 200%.
+scrolls the tab even over a slider (sliders move by dragging, clicking or the arrow keys). Preview
+(and Hear it) stops what it is saying when pressed again, as a voice's speaker does. Dictation speed goes from 25% to 200%.
 
 The settings live in the settings folder, C:\ProgramData\Modern Voices for Windows (every user of the
 PC may change them, which is why Modern Voices Config needs no administrator): settings.json (the Speed
