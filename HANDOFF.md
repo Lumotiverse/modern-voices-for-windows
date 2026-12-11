@@ -1,7 +1,7 @@
 # Handoff: Modern Voices for Windows
 
 For a fresh Claude session continuing this project. Read this first, then the code it points to.
-Last updated at version 0.18.16 (11 Dec 2026). Model rule: say which model a batch suits BEFORE
+Last updated at version 0.18.17 (11 Dec 2026). Model rule: say which model a batch suits BEFORE
 starting; Opus-level work while he is on Fable: recommend switching and wait (he often answers
 "build on Fable": then go ahead).
 
@@ -11,7 +11,7 @@ used the current one for a few days. Ask/confirm before calling a build 1.0.
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (11 Dec 2026): 0.18.16 delivered, see its section; older notes below
+## State for a new chat (11 Dec 2026): 0.18.17 delivered, see its section; older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -31,6 +31,31 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.18.17 (11 Dec 2026): settings-folder bug fixed, header and Voice Manager layout (Opus 5.5)
+
+1. **BUG from 0.18.15, fixed:** `App.SettingsFolder` was `ProgramData\<App.Name>`, and 0.18.15 renamed
+   App.Name to "Modern Voices", so Config read and wrote `C:\ProgramData\Modern Voices` (nothing else reads
+   it): an empty pronunciation list (he noticed), sliders / speed and pauses / output volume shown at
+   defaults and saved where the engine never looks. Now `App.FolderName` ("Modern Voices for Windows").
+   CI missed it: the installed self-test logged "the dictionary's 0 rules" and still passed (in 0.18.12 it
+   was 37). New check: the folder's name. Rescue: `App.RescueStrayRules(App.StrayFolder)` at start
+   (not in the self-test) adds rules found in the stray folder's dictionary*.txt that the real lists lack,
+   then deletes those stray files (so once only). The stray folder's other files (voices\*.json,
+   settings.json) are LEFT, not copied: the voices never used them, so the real values are what he heard.
+   Told him he can delete C:\ProgramData\Modern Voices, and offered to carry slider changes over if he
+   made some in 0.18.15/16. **Lesson: never build a path from App.Name.**
+2. Tabs read "Voice Manager", "Speed & Pauses", "Pronunciation", "Add/Remove Voices" (Btn has
+   UseMnemonic false, so & shows). Messages naming tabs, and kit/README.txt, use the new names.
+3. "Windows Speech Settings" (`SpeechButton`) is in the header after the tabs (Px(16) gap), styled as a tab
+   not chosen (ShowPage colours it; ApplyTheme skips it like the tabs). He wrote "right of the info button
+   (top left)" with "a space between add remove voices and win settings": taken as after the tabs.
+4. Voice Manager: list top margin = 2 x `HeaderGap` (Px(6)+3), so the tabs-to-list gap is 3x. The default
+   voice box + mute + output slider (`OutLine`) moved under the list, above "Preview says:"; its right
+   margin is the frames' line and `OutputValue` is right-aligned in a column as wide as "0% (muted)", so the
+   value's RIGHT edge is on the list's right edge (he wrote "left of the 100% label ... left of the voices
+   list": taken as the right edges; ask if wrong). The slider no longer ends where the sliders below do.
+   "Preview says:" words start at the preview box's left edge; it is half-way between OutLine and the box.
 
 ## 0.18.16 (11 Dec 2026), Voice manager list reworked (Opus 5.5)
 
@@ -441,7 +466,7 @@ right-click (the test drives the menu's items), the UAC prompt for a gender.
 
 **Version numbers (his rule, 18 Nov 2026):** the middle number (0.18 -> 0.19) goes up only for a major
 new feature or change; everything else is 0.18.1, 0.18.2, ... Engine Cargo.toml, both AssemblyVersions
-(0.18.16.0), Install.ps1 $Version and kit/README.txt's first line carry it.
+(0.18.17.0), Install.ps1 $Version and kit/README.txt's first line carry it.
 
 ## 0.18.1 (18 Nov 2026), delivered, not yet confirmed by him: the Opus half of his 18 Nov batch
 

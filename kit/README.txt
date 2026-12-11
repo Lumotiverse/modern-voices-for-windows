@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.18.16
+Modern Voices (for Windows) 0.18.17
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -9,7 +9,7 @@ sent anywhere.
 Not every voice is as good as the best. The Piper voices vary a lot in quality: the best are
 excellent, natural-sounding neural voices; others sound robotic and unnatural, mostly down to how
 each one was trained. The settings here change a voice's loudness, speed and pauses, but they can't
-make a robotic voice natural. So listen before you choose: on "Add or remove voices", select a voice
+make a robotic voice natural. So listen before you choose: on "Add/Remove Voices", select a voice
 and press Play sample (for a voice with several speakers, click each speaker's name), and install
 only the ones you like.
 
@@ -59,7 +59,7 @@ Install
    The program's own words stay in English.
 4. Press Apply changes. It downloads the chosen voices from Hugging Face (rhasspy/piper-voices,
    version 1.0.0), prepares them, and tests each one through Windows' speech API, with the progress
-   shown at the bottom of the window. Done goes back to the Voice manager.
+   shown at the bottom of the window. Done goes back to the Voice Manager.
 
 Restart programs that were open to see the new voices. This folder can then be deleted.
 
@@ -74,8 +74,8 @@ change its files (every program that speaks loads the engine from it).
 
 Afterwards, from the Start menu (Modern Voices for Windows):
   Modern Voices Config
-                  the window: Voice manager (installed voices, how they sound, Windows'
-                  default voice), Speed and pauses, Pronunciation, and Add or remove voices.
+                  the window: Voice Manager (installed voices, how they sound, Windows'
+                  default voice), Speed & Pauses, Pronunciation, and Add/Remove Voices.
                   A program of its own. It opens without asking for permission and without
                   the internet; Windows asks for permission once, the first time you set a
                   nickname or press Apply changes (not again until you close the window)
@@ -93,17 +93,17 @@ Afterwards, from the Start menu (Modern Voices for Windows):
 
 How each voice sounds
 ---------------------
-In the Modern Voices Config window, on "Voice manager", select a voice:
+In the Modern Voices Config window, on "Voice Manager", select a voice:
 
   Amplify  makes the voice louder: 10% to MAX (the setting a voice starts with) raise its loudest
            moments to that level (MAX = as loud as speech goes), every line as loud as the next.
            Off (default) leaves it at its own level, as Piper made it. It moves in steps of 10%.
   Boost    lifts the quieter parts more than the loud ones, so the voice sounds louder overall without
            clipping. None, 1.5x (the default), up to 2.5x; higher sounds more compressed, like radio.
-  Dictation speed  adjusts this voice from the speed for every voice (Speed and pauses): 100% = that
+  Dictation speed  adjusts this voice from the speed for every voice (Speed & Pauses): 100% = that
                    speed.
 
-Output volume (the slider with the speaker, beside Windows' default voice) is for every voice, in
+Output volume (the slider with the speaker, under the list of voices beside Windows' default voice) is for every voice, in
 every program: how loud they come out, of what each voice's own settings make. 50% when first
 installed; 0 = silent (the speech still runs, without sound). Click the speaker to mute, and again to
 unmute. Unlike the other settings it works while a
@@ -123,7 +123,7 @@ and starts that one. Reset puts back 100%, 1.5x, 100%. Each installed speaker of
 voice named on the first). Each speaker has its own settings too: the
 sliders, Reset and the pause override below are for the speaker selected, and its section is headed
 with its name. A speaker you haven't changed is as its voice was set before (add or remove speakers on
-"Add or remove voices"). A program's own volume and speed still adjust from there.
+"Add/Remove Voices"). A program's own volume and speed still adjust from there.
 
 The list of installed voices shows each voice's speaker (to hear it), name, speaker, nickname, gender,
 accent (or language), a dot for Windows' default voice, and its size. Click a column's heading to sort
@@ -142,7 +142,7 @@ Right-click a voice in the list for:
   Open file location  opens the voice's folder in File Explorer.
   Remove voice        uninstalls the selected speaker (a voice of one speaker: the voice), after
                       asking "Uninstall selected speaker?". Only that is changed: anything ticked on
-                      Add or remove voices but not yet applied stays ticked, waiting for Apply changes.
+                      Add/Remove Voices but not yet applied stays ticked, waiting for Apply changes.
                       Windows asks for permission, as for Apply changes.
 
 A nickname is typed in the Nickname column: click the selected voice's nickname (or press F2, or
@@ -155,19 +155,19 @@ Windows' to keep).
 The dot in the Windows default column is filled for Windows' default voice. Click another voice's dot
 (or right-click it and Make default voice) to make it the default speech voice: the one programs speak
 with when they don't choose a voice (what Windows' Speech control panel, sapi.cpl, sets; Windows
-speech settings opens that). It is per Windows user, for 64- and 32-bit programs alike. Windows 10's
+Speech Settings, the button beside the tabs at the top, opens that). It is per Windows user, for 64- and 32-bit programs alike. Windows 10's
 Settings app has its own voice choice, for Microsoft's newer voice system: these voices can't appear
 there, and it doesn't affect programs that use these. When voices are installed and Windows'
 default is not one of these (it is one of Windows' own, such as Hazel), the first voice of the list
 becomes the default; a Modern Voice that is the default stays so.
 
-Speed and pauses
+Speed & Pauses
 ----------------
-On the Speed and pauses tab, for every voice:
+On the Speed & Pauses tab, for every voice:
 
   Dictation speed how fast every voice speaks before a program's own rate. Default 100%, the
                   voices' own pace (Windows' speech speed +2 is about 125%). Each voice's own Dictation speed, on
-                  the Voice manager, adjusts from here.
+                  the Voice Manager, adjusts from here.
 
   Sentence pause  added after a sentence when another follows (never after the last, so short bits
                   of speech, such as a screen reader's, don't gain dead air). Default 500 ms.
@@ -191,7 +191,7 @@ Speech settings, sapi.cpl), for programs that leave the speed to Windows: when t
 says so, with a button to set it to 0. Set the speed here instead, and leave Windows' and the
 program's at 0 unless you want faster still.
 
-A voice can have its own (each speaker of a voice of several speakers likewise): in the Voice manager,
+A voice can have its own (each speaker of a voice of several speakers likewise): in the Voice Manager,
 tick "Override pause duration for the selected voice" and set its three pauses. Changes apply straight away, like volume. Preview on this tab says the Voice
 manager's line with the voice chosen beside it.
 
@@ -217,7 +217,7 @@ these voices (the Reader, a screen reader...).
     language chosen). A voice uses the rules of its own language only. "Use these rules" unticked
     switches the whole list off without removing anything. Other languages' lists start empty.
   * Type the word or phrase and how to say it, spelt as it sounds (Thx as "Thanks"; GIF as jif), then
-    Add rule. Hear it says the "Say it as" text with the voice selected on the Voice manager, to try
+    Add rule. Hear it says the "Say it as" text with the voice selected on the Voice Manager, to try
     a spelling before saving.
   * The list starts with rules for smileys (:) is said as "smiley face") and for chat and trade
     abbreviations (ty as "thank you", lol as "haha", wts as "want to sell"): change, untick or
@@ -340,7 +340,7 @@ Good to know
 ------------
 * Language: British voices are listed as British English, American as US English. A program that
   only shows US English voices won't list the British ones; tick "Also list British voices as US
-  English" on the window's "Add or remove voices" tab for it.
+  English" on the window's "Add/Remove Voices" tab for it.
 * Some programs take longer to start the more voices Windows has. Install the ones you use.
 * The engine is signed by the build that made it, and the installer has Windows trust that signature:
   programs that only load signed speech engines need that. It can sign nothing

@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.18.16.0")]
+[assembly: System.Reflection.AssemblyVersion("0.18.17.0")]
 
 namespace ModernVoicesConfig
 {
@@ -99,6 +99,11 @@ namespace ModernVoicesConfig
     public static class App
     {
         public const string Name = "Modern Voices";      // (the program's name; its folders and keys keep "Modern Voices for Windows")
+        // The folders' name (the settings folder's too: the engine, the installer and VoiceConvert.ps1 find it
+        // by it). NEVER Name: 0.18.15 and 0.18.16 made the settings folder from Name, so Config read and
+        // wrote C:\ProgramData\Modern Voices, a folder nothing else reads (fixed in 0.18.17).
+        public const string FolderName = "Modern Voices for Windows";
+        public const string StrayFolderName = "Modern Voices";
         public const string BaseUrl = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0";   // v1.0.0: the voices as tested
         public const double DefaultPeak = 1;      // Amplify at MAX ("off (default)" names the voice's own level, as Piper made it)
         public const double MaxBoost = 2.5;       // Boost's most (4 until 0.18.9)
@@ -142,9 +147,38 @@ namespace ModernVoicesConfig
             Installer = Path.Combine(folder, "installer");
             // The settings people change are kept apart from the program, in a folder of the PC's own that
             // every user of it may write to (the installer makes it so): changing them needs no administrator.
-            SettingsFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Name);
+            SettingsFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), FolderName);
             SettingsFile = Path.Combine(SettingsFolder, "settings.json");
             DictionaryFile = Path.Combine(SettingsFolder, "dictionary.txt");
+        }
+        // The settings folder 0.18.15 and 0.18.16 used by mistake: pronunciation rules added there are added
+        // to the real lists (once: its rules files are then deleted). Its other files (sliders, speed and
+        // pauses) are left where they are: the voices never used them, so the real folder's stay as heard.
+        public static string StrayFolder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), StrayFolderName); } }
+        public static int RescueStrayRules(string stray)
+        {
+            int added = 0;
+            try
+            {
+                if (!Directory.Exists(stray)) { return 0; }
+                foreach (string file in Directory.GetFiles(stray, "dictionary*.txt"))
+                {
+                    string real = Path.Combine(SettingsFolder, Path.GetFileName(file));
+                    List<Rule> have = Store.GetDictionary(real);
+                    bool off = Store.DictionaryOff(real);
+                    int before = have.Count;
+                    foreach (Rule rule in Store.GetDictionary(file))
+                    {
+                        bool known = false;
+                        foreach (Rule h in have) { if (h.From == rule.From && h.Whole == rule.Whole && h.Case == rule.Case) { known = true; break; } }
+                        if (!known) { have.Add(rule); }
+                    }
+                    if (have.Count > before) { Store.SetDictionary(real, have, off); added += have.Count - before; }
+                    File.Delete(file);
+                }
+            }
+            catch (Exception) { }
+            return added;
         }
         // The file of a language's pronunciation rules (as the engine names them): dictionary.txt for
         // English, dictionary-de.txt for German.
@@ -2053,13 +2087,13 @@ namespace ModernVoicesConfig
             Controls.Add(headerLine);
             tabStrip = Line("auto", "fill", "auto", "auto");       // tabs, a stretch, About, the moon
             tabStrip.Dock = DockStyle.Top;
-            tabStrip.Padding = new Padding(0, 0, 0, Px(6) + 3 - headerLine.Height);
+            tabStrip.Padding = new Padding(0, 0, 0, HeaderGap - headerLine.Height);
             Controls.Add(tabStrip);
             FlowLayoutPanel tabFlow = Flow();
             tabFlow.WrapContents = false;
             TabFlow = tabFlow;      // (its left: the lists' left edge, AlignEdges)
             tabStrip.Controls.Add(tabFlow, 0, 0);
-            string[] titles = { "Voice manager", "Speed and pauses", "Pronunciation", "Add or remove voices" };
+            string[] titles = { "Voice Manager", "Speed & Pauses", "Pronunciation", "Add/Remove Voices" };
             for (int i = 0; i < titles.Length; i++)
             {
                 Panel tab = new Panel();
@@ -2074,6 +2108,17 @@ namespace ModernVoicesConfig
                 tabFlow.Controls.Add(tabButton);
                 TabButtons.Add(tabButton);
             }
+            // Windows' speech settings (sapi.cpl): after the tabs, a gap between, looking like a tab not chosen.
+            SpeechButton = Btn("Windows Speech Settings");
+            SpeechButton.FlatStyle = FlatStyle.Flat; SpeechButton.FlatAppearance.BorderSize = 1; SpeechButton.TabStop = false;
+            SpeechButton.Margin = new Padding(Px(16), 0, Px(2), 0);
+            tips.SetToolTip(SpeechButton, "Opens Windows' own speech settings (its default voice and speech speed)");
+            SpeechButton.Click += delegate
+            {
+                try { Process.Start(Path.Combine(Environment.SystemDirectory, @"Speech\SpeechUX\sapi.cpl")); }
+                catch (Exception e) { StatusLabel.Text = "Windows' speech settings did not open: " + e.Message; }
+            };
+            tabFlow.Controls.Add(SpeechButton);
             // A moon to click (no button around it), in grey at the right of the strip, its right edge over the
             // right edge of the lists below (the pages' 6 px of padding): dark to light and back (the choice is
             // shared with the Reader).
@@ -2103,6 +2148,7 @@ namespace ModernVoicesConfig
                 headerNeeds += tabButton.PreferredSize.Width + tabButton.Margin.Horizontal;
                 tabButton.Font = plain;
             }
+            headerNeeds += SpeechButton.PreferredSize.Width + SpeechButton.Margin.Horizontal;
             headerNeeds += Padding.Horizontal + (Width - ClientSize.Width) + Px(4);
             MinimumSize = new Size(Math.Min(Math.Max(MinimumSize.Width, headerNeeds), area.Width), MinimumSize.Height);
 
@@ -2278,19 +2324,11 @@ namespace ModernVoicesConfig
         {
             try
             {
-                // The Windows speech settings button under the list: its right edge on the list's.
-                if (SpeechButton != null && InstalledList != null)
+                // "Preview says:" evened out between the default voice's line and the box, as measured (its row
+                // can come out a little taller than the label).
+                if (PreviewLabel != null && OutLine != null && PreviewBox != null)
                 {
-                    int listRight = InstalledList.Parent.PointToScreen(new Point(InstalledList.Right, 0)).X;
-                    int buttonRight = SpeechButton.Parent.PointToScreen(new Point(SpeechButton.Right, 0)).X;
-                    int right = SpeechButton.Margin.Right + (buttonRight - listRight);
-                    if (buttonRight != listRight && right >= 0) { SpeechButton.Margin = new Padding(SpeechButton.Margin.Left, SpeechButton.Margin.Top, right, SpeechButton.Margin.Bottom); }
-                }
-                // "Preview says:" evened out between that button and the box, as measured (its row can come
-                // out a little taller than the label).
-                if (PreviewLabel != null && SpeechButton != null && PreviewBox != null)
-                {
-                    int buttonBottom = PointToClient(SpeechButton.PointToScreen(new Point(0, SpeechButton.Height))).Y;
+                    int buttonBottom = PointToClient(OutLine.PointToScreen(new Point(0, OutLine.Height))).Y;
                     int labelTop = PointToClient(PreviewLabel.PointToScreen(Point.Empty)).Y;
                     int labelBottom = labelTop + PreviewLabel.Height;
                     int boxTop = PointToClient(PreviewBox.PointToScreen(Point.Empty)).Y;
@@ -2574,6 +2612,8 @@ namespace ModernVoicesConfig
         }
 
         TableLayoutPanel voicePage;
+        // The gap under the tabs (the header's foot), as it has been since 0.12.6.
+        public int HeaderGap { get { return Px(6) + 3; } }
         // Where the lists' left edges are in their pages (Add or remove voices'; the first tab starts there).
         public int ListEdge { get { return voicePage != null ? voicePage.Padding.Left + 3 : 0; } }
         // (Inside a list's border, where its rows start: the first tab's left edge.)
@@ -2587,7 +2627,9 @@ namespace ModernVoicesConfig
             page.Padding = new Padding(Px(6), 0, Px(6), Px(6));
             InstalledList = NewList(false);
             InstalledList.Font = voiceListFont;
-            InstalledList.Margin = new Padding(3, 0, 3, 3);      // (its sides: the frames' lines, once they are made)
+            // (Three times the header's gap under the tabs: twice that again above the list. Its sides: the
+            // frames' lines, once they are made.)
+            InstalledList.Margin = new Padding(3, HeaderGap * 2, 3, 3);
             InstalledList.Height = Px(240);
             InstalledList.MinimumSize = new Size(0, Px(240));
             // Each column as wide as given, or as its heading needs at this size.
@@ -2656,14 +2698,6 @@ namespace ModernVoicesConfig
             BuildNickEditor();
             BuildVoiceMenu();
 
-            // Windows' speech settings, under the list at its right.
-            TableLayoutPanel voiceLine = Line("fill", "auto");
-            SpeechButton = Btn("Windows speech settings");
-            SpeechButton.Anchor = AnchorStyles.Right;
-            SpeechButton.Margin = new Padding(3, Px(6), 3, 3);
-            voiceLine.Controls.Add(SpeechButton, 1, 0);
-            Row(page, voiceLine);
-            Button sapiButton = SpeechButton;
 
             // "Preview says:" where it was, and under it the box, as wide as the sections' frames below (its
             // sides on their lines, set once they are made), four lines showing.
@@ -2679,15 +2713,13 @@ namespace ModernVoicesConfig
             PreviewBox.MinimumSize = new Size(0, fourLines);
             PreviewBox.Height = fourLines;
             previewLine.Controls.Add(previewLabel, 0, 0);
-            // The label half-way between the button above and the box below: the room there was (0.18.8),
-            // shared out the same above it as below.
-            int room = SpeechButton.Margin.Bottom + Px(9) + 3 + 3 + Px(4);
+            // The label half-way between the default voice's line above and the box below: the room there
+            // was (0.18.8), shared out the same above it as below.
+            int room = 3 + Px(9) + 3 + 3 + Px(4);
             previewGap = room / 2;
             previewLabel.Margin = new Padding(previewLabel.Margin.Left, 0, previewLabel.Margin.Right, 0);
-            previewLine.Margin = new Padding(previewLine.Margin.Left, previewGap - SpeechButton.Margin.Bottom, previewLine.Margin.Right, 0);
+            previewLine.Margin = new Padding(previewLine.Margin.Left, previewGap, previewLine.Margin.Right, 0);
             PreviewLabel = previewLabel;
-            Row(page, previewLine);
-            Row(page, PreviewBox);
             // (The sliders' names start where the box did, beside the label, up to 0.18.7: the same column,
             // measured without the colon, so that they stay where they are; and measured here, the label
             // in the window, in its font.)
@@ -2706,11 +2738,12 @@ namespace ModernVoicesConfig
             labelColumn += 6 + Px(10);
             valueColumn = Px(146);
 
-            // Windows' default voice, in a box of its own; beside it the output volume, for every voice.
+            // Windows' default voice, in a box of its own; beside it the output volume, for every voice. Under
+            // the list since 0.18.16's next build, the value's right edge on the list's (the frames' line).
             TableLayoutPanel outLine = Line("auto", "auto", "fill", "auto");
             OutLine = outLine;
-            outLine.ColumnStyles[3] = new ColumnStyle(SizeType.Absolute, valueColumn);
-            outLine.Margin = new Padding(0, Px(16), 0, Px(12));
+            outLine.ColumnStyles[3] = new ColumnStyle(SizeType.Absolute, TextRenderer.MeasureText("0% (muted)", Font).Width + Px(8));
+            outLine.Margin = new Padding(0, Px(12), 0, 0);      // (its right: the frames' line, once they are made)
             FlowLayoutPanel defaultBox = Flow();
             defaultBox.WrapContents = false; defaultBox.Dock = DockStyle.None; defaultBox.Anchor = AnchorStyles.Left; defaultBox.Tag = "box";
             defaultBox.Padding = new Padding(Px(8), Px(5), Px(8), Px(5));
@@ -2743,11 +2776,16 @@ namespace ModernVoicesConfig
             Lower(OutputBar);
             OutputBar.MouseWheel += SliderWheel;
             OutputValue = Beside("100%");
+            OutputValue.Anchor = AnchorStyles.Right; OutputValue.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            OutputValue.Margin = new Padding(0, OutputValue.Margin.Top, 0, OutputValue.Margin.Bottom);
             string outputTip = "The volume of all these voices, in every program. It changes straight away, even mid-sentence.";
             tips.SetToolTip(outputIcon, "Mute or unmute all these voices");
             tips.SetToolTip(OutputBar, outputTip);
             outLine.Controls.Add(defaultBox, 0, 0); outLine.Controls.Add(outputIcon, 1, 0); outLine.Controls.Add(OutputBar, 2, 0); outLine.Controls.Add(OutputValue, 3, 0);
             Row(page, outLine);
+            // Then "Preview says:" and the box.
+            Row(page, previewLine);
+            Row(page, PreviewBox);
             OutputBar.ValueChanged += delegate
             {
                 OutputValue.Text = OutputBar.Value == 0 ? "0% (muted)" : OutputBar.Value + "%";
@@ -2771,7 +2809,7 @@ namespace ModernVoicesConfig
             // (What each does is said when the pointer rests on the slider or its name.)
             Describe(Sliders["Volume"], "Makes this voice louder: its loudest moments are raised to this level (MAX: as loud as speech goes). Off leaves it as Piper made it.");
             Describe(Sliders["Boost"], "Makes the voice's quieter parts louder.");
-            Describe(Sliders["Speed"], "Makes this voice faster or slower than the others.\r\nThe speed for all voices is on the Speed and pauses tab.");
+            Describe(Sliders["Speed"], "Makes this voice faster or slower than the others.\r\nThe speed for all voices is on the Speed & Pauses tab.");
             SoundFrame = Frame();
             FrameSliders(SoundFrame, soundGrid, sectionLeft, 0);
             Row(SoundFrame, soundLine);
@@ -2799,6 +2837,9 @@ namespace ModernVoicesConfig
             DefaultBox.Margin = new Padding(PauseFrame.Margin.Left, 0, DefaultBox.Margin.Right, 0);
             // The list and the preview box too, both sides on the frames' lines (the list since 0.18.16).
             InstalledList.Margin = new Padding(PauseFrame.Margin.Left, InstalledList.Margin.Top, PauseFrame.Margin.Right, InstalledList.Margin.Bottom);
+            OutLine.Margin = new Padding(0, OutLine.Margin.Top, PauseFrame.Margin.Right, 0);
+            // "Preview says:" starts where the box does (its words, NameInset inside the label, on the box's edge).
+            previewLabel.Margin = new Padding(Math.Max(0, PauseFrame.Margin.Left - NameInset - previewLine.Margin.Left), 0, previewLabel.Margin.Right, 0);
             PreviewBox.Margin = new Padding(PauseFrame.Margin.Left, room - previewGap, PauseFrame.Margin.Right, PreviewBox.Margin.Bottom);
             Row(PauseFrame, OwnBox);
             Row(PauseFrame, gapGrid);
@@ -2816,11 +2857,6 @@ namespace ModernVoicesConfig
             Row(page, SavedNote);
 
             InstalledList.SelectedIndexChanged += delegate { UpdateInstalled(); };
-            sapiButton.Click += delegate
-            {
-                try { Process.Start(Path.Combine(Environment.SystemDirectory, @"Speech\SpeechUX\sapi.cpl")); }
-                catch (Exception e) { StatusLabel.Text = "Windows' speech settings did not open: " + e.Message; }
-            };
             ResetButton.Click += delegate { ResetSettings(); };
             OwnBox.CheckedChanged += delegate { UpdateOwnPauses(); };
         }
@@ -3298,7 +3334,7 @@ namespace ModernVoicesConfig
             rows.Dock = DockStyle.Fill; rows.ColumnCount = 1;
             rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             dialog.Controls.Add(rows);
-            Row(rows, Words("Tick the languages whose voices you want listed on Add or remove voices."));
+            Row(rows, Words("Tick the languages whose voices you want listed on Add/Remove Voices."));
             BigCheckList boxes = new BigCheckList();
             boxes.Font = listFont; boxes.BoxSize = Px(16); boxes.RowGap = Px(6);
             boxes.CheckOnClick = true; boxes.IntegralHeight = false; boxes.Dock = DockStyle.Fill;
@@ -3452,7 +3488,7 @@ namespace ModernVoicesConfig
             Button button = c as Button;
             if (button != null)
             {
-                if (TabButtons.Contains(button)) { }      // a tab's button: ShowPage colours those
+                if (TabButtons.Contains(button) || button == SpeechButton) { }      // a tab's button (and Windows Speech Settings): ShowPage colours those
                 else if (p.Dark)
                 {
                     button.FlatStyle = FlatStyle.Flat; button.BackColor = p.Raised; button.ForeColor = p.Text;
@@ -3786,6 +3822,11 @@ namespace ModernVoicesConfig
                     b.ForeColor = i == index ? palette.Text : palette.TabText;
                     b.FlatAppearance.BorderColor = i == index ? palette.TabOn : palette.TabEdge;
                 }
+            }
+            if (SpeechButton != null && palette != null)
+            {
+                SpeechButton.Font = Font;
+                SpeechButton.BackColor = palette.Tab; SpeechButton.ForeColor = palette.TabText; SpeechButton.FlatAppearance.BorderColor = palette.TabEdge;
             }
         }
 
@@ -4257,7 +4298,7 @@ namespace ModernVoicesConfig
             DefaultLabel.Text = defaultName.Length > 0 ? defaultName : InstalledList.Items.Count == 0 ? NoVoicesDefault
                 : defaultToken.Length > 0 ? defaultToken + " (not one of these)" : "not set";
             if (InstalledList.Items.Count > 0) { InstalledList.Items[0].Selected = true; }
-            else { SoundLabel.Text = "No voices installed yet: add some on the Add or remove voices tab."; }
+            else { SoundLabel.Text = "No voices installed yet: add some on the Add/Remove Voices tab."; }
             UpdateInstalled();
         }
 
@@ -4702,7 +4743,7 @@ namespace ModernVoicesConfig
             if (say.Length == 0) { StatusLabel.Text = "Type something to hear first."; return; }
             CurrentVoice voice = GetCurrentVoice();
             string name = voice != null ? voice.Voice : PreviewVoiceBox.SelectedItem as string;
-            if (string.IsNullOrEmpty(name)) { StatusLabel.Text = "Install a voice first (Add or remove voices)."; return; }
+            if (string.IsNullOrEmpty(name)) { StatusLabel.Text = "Install a voice first (Add/Remove Voices)."; return; }
             TogglePreview("hear:" + name, name, say);
         }
 
@@ -5653,9 +5694,11 @@ namespace ModernVoicesConfig
             List<Entry> catalogue = Catalogue.Load(out problem);
             Startup.Mark("voice list read");
             Languages.TakeInstallChoice();
+            int rescued = App.RescueStrayRules(App.StrayFolder);
             ConfigForm form = new ConfigForm(catalogue, Voices.InstalledIds(), Voices.UsEnglishTags);
             Startup.Mark("window built");
             if (problem != null) { form.StatusLabel.Text = problem; }
+            else if (rescued > 0) { form.StatusLabel.Text = rescued + " pronunciation rule" + (rescued == 1 ? "" : "s") + " added in the last version moved to the list the voices use."; }
             form.Shown += delegate
             {
                 Application.UseWaitCursor = false;
@@ -6135,7 +6178,14 @@ namespace ModernVoicesConfig
                     "; the sliders end at " + sliderRight + ", the output volume at " + outputRight);
                 Check(Math.Abs(nameLeft + ui.NameInset - tickLeft) <= 1 && ui.NameInset >= 1 && ui.NameInset <= 8,
                     "the sliders' names (their words, " + ui.NameInset + " px inside their labels) and the override box start in one line");
-                Check(Math.Abs(sliderRight - outputRight) <= 1, "the sliders end where the output volume slider ends");
+                // (0.18.17) The output volume's line is under the list: the value's right edge on the list's.
+                int valueRight = ui.OutputValue.Parent.PointToScreen(new Point(ui.OutputValue.Right, 0)).X;
+                int listRightEdge = ui.InstalledList.Parent.PointToScreen(new Point(ui.InstalledList.Right, 0)).X;
+                int outTop = ui.OutLine.Parent.PointToScreen(ui.OutLine.Location).Y;
+                int listBottomEdge = ui.InstalledList.Parent.PointToScreen(new Point(0, ui.InstalledList.Bottom)).Y;
+                int previewTop = ui.PreviewBox.Parent.PointToScreen(ui.PreviewBox.Location).Y;
+                Check(Math.Abs(valueRight - listRightEdge) <= 1 && outputRight > sliderRight && outTop > listBottomEdge && previewTop > outTop,
+                    "the default voice and output volume are under the list, above the preview box; the volume's value ends on the list's right edge (" + valueRight + ", " + listRightEdge + ")");
                 Check(volumeBar.Width > 200, "the sliders have room (" + volumeBar.Width + " px)");
                 // Each frame's line is as far from the words inside it on its right (the end of the widest
                 // value) as on its left (the sliders' names): twice what it was in 0.16.
@@ -6165,23 +6215,27 @@ namespace ModernVoicesConfig
                 ui.StatusLabel.Text = statusWas;
                 Check(Math.Abs(statusWords - frameLeft) <= 1 && faded, "the message at the bottom starts on the frames' line (" + statusWords + ", " + frameLeft +
                     "), and fades away (halfway: " + halfway.Name + ") and goes (" + faded + ")");
-                // "Preview says:" half-way between the Windows speech settings button and the box; the first tab
-                // where the lists start (Add or remove voices').
-                int buttonBottom = ui.SpeechButton.PointToScreen(new Point(0, ui.SpeechButton.Height)).Y;
+                // "Preview says:" half-way between the default voice's line and the box, its words starting where
+                // the box does; the first tab where the lists start (Add or remove voices').
+                int buttonBottom = ui.OutLine.PointToScreen(new Point(0, ui.OutLine.Height)).Y;
                 int labelTop = ui.PreviewLabel.PointToScreen(Point.Empty).Y, labelBottom = labelTop + ui.PreviewLabel.Height;
+                int labelWords = ui.PreviewLabel.Parent.PointToScreen(ui.PreviewLabel.Location).X + ui.NameInset;
                 int boxTop = ui.PreviewBox.PointToScreen(Point.Empty).Y;
                 int tabLeft = ui.TabButtons[0].PointToScreen(Point.Empty).X, listLeft = ui.ListEdgeOnScreen();
-                // (0.18.16) The Voice manager's list: its sides on the frames' lines, as the preview box's; the
-                // button under it, its right edge on the list's.
+                // The voice list: its sides on the frames' lines, as the preview box's; Windows Speech Settings in
+                // the header, after the tabs with a gap.
                 int vlLeft = ui.InstalledList.Parent.PointToScreen(ui.InstalledList.Location).X, vlRight = vlLeft + ui.InstalledList.Width;
-                int sbRight = ui.SpeechButton.Parent.PointToScreen(new Point(ui.SpeechButton.Right, 0)).X;
-                int sbTop = ui.SpeechButton.Parent.PointToScreen(ui.SpeechButton.Location).Y;
-                int vlBottom = ui.InstalledList.Parent.PointToScreen(new Point(0, ui.InstalledList.Bottom)).Y;
-                Check(Math.Abs(vlLeft - frameLeft) <= 1 && Math.Abs(vlRight - frameRight) <= 1 && Math.Abs(sbRight - vlRight) <= 1 && sbTop > vlBottom,
+                int lastTabRight = ui.TabButtons[3].Parent.PointToScreen(new Point(ui.TabButtons[3].Right, 0)).X;
+                int sbLeft = ui.SpeechButton.Parent.PointToScreen(ui.SpeechButton.Location).X;
+                int sbTop = ui.SpeechButton.Parent.PointToScreen(ui.SpeechButton.Location).Y, tabTop = ui.TabButtons[3].Parent.PointToScreen(ui.TabButtons[3].Location).Y;
+                Check(Math.Abs(vlLeft - frameLeft) <= 1 && Math.Abs(vlRight - frameRight) <= 1 && sbLeft - lastTabRight >= 10 && sbTop == tabTop &&
+                    ui.TabButtons[0].Text == "Voice Manager" && ui.TabButtons[1].Text == "Speed & Pauses" && ui.TabButtons[3].Text == "Add/Remove Voices" && ui.SpeechButton.Text == "Windows Speech Settings",
                     "the voice list's sides are on the frames' lines (" + vlLeft + "-" + vlRight + ", frames " + frameLeft + "-" + frameRight +
-                    "); Windows speech settings under it (" + sbTop + " below " + vlBottom + "), its right edge on the list's (" + sbRight + ")");
+                    "); Windows Speech Settings beside the tabs, " + (sbLeft - lastTabRight) + " px after the last; the tabs read " + ui.TabButtons[0].Text + ", " + ui.TabButtons[1].Text + ", " +
+                    ui.TabButtons[2].Text + ", " + ui.TabButtons[3].Text);
+                Check(Math.Abs(labelWords - boxLeft) <= 1, "\"Preview says:\" starts where the preview box does (" + labelWords + ", " + boxLeft + ")");
                 Check(Math.Abs((labelTop - buttonBottom) - (boxTop - labelBottom)) <= 1 && tabLeft == listLeft,
-                    "\"Preview says:\" is half-way between the Windows speech settings button and the box (" + (labelTop - buttonBottom) + " and " + (boxTop - labelBottom) +
+                    "\"Preview says:\" is half-way between the default voice's line and the box (" + (labelTop - buttonBottom) + " and " + (boxTop - labelBottom) +
                     " px); the first tab starts where the list does (" + tabLeft + ", " + listLeft + ")");
                 // (Since 0.18.8 the preview box is under "Preview says:", its sides on the frames' lines, four lines tall.)
                 int boxRight = boxLeft + ui.PreviewBox.Width;
@@ -6217,7 +6271,9 @@ namespace ModernVoicesConfig
                 int listTop = ui.InstalledList.Parent.PointToScreen(ui.InstalledList.Location).Y;      // (its outer edge)
                 int pageTop = ui.Pages[0].PointToScreen(Point.Empty).Y;
                 Note("header line ends at " + lineBottom + "; the Voice manager's page starts at " + pageTop + ", its list at " + listTop);
-                Check(lineBottom == pageTop && listTop == pageTop, "the Voice manager's list starts right under the header's line, where its scroll bar does");
+                int tabBottom = ui.TabButtons[0].Parent.PointToScreen(new Point(0, ui.TabButtons[0].Bottom)).Y;
+                Check(lineBottom == pageTop && listTop == pageTop + 2 * ui.HeaderGap && Math.Abs(listTop - tabBottom - 3 * ui.HeaderGap) <= 1,
+                    "the Voice manager's page starts under the header's line, where its scroll bar does; the list three times the header's gap under the tabs (" + (listTop - tabBottom) + " px)");
                 ui.ShowPage(headerPage);
                 Settle(50);
             }
@@ -6772,6 +6828,29 @@ namespace ModernVoicesConfig
                 foreach (ListViewItem row in ui.WordList.Items) { if (!row.Checked) { offShown++; } }
                 Check(ui.WordList.Items.Count == rulesBefore && offShown == offBefore,
                     "the Pronunciation list shows the dictionary's " + rulesBefore + " rules (" + offShown + " switched off), and opening the tab changes none");
+                // (0.18.17) The settings folder is the one the engine reads (0.18.15 made it from the program's new
+                // name), and rules added in the mistaken one are moved to the real list, once.
+                string realRules = App.DictionaryFile;
+                string rulesWere = File.Exists(realRules) ? File.ReadAllText(realRules, new UTF8Encoding(false)) : null;
+                string stray = Path.Combine(Path.GetTempPath(), "mv-stray-settings");
+                try
+                {
+                    Directory.CreateDirectory(stray);
+                    List<Rule> strayRules = new List<Rule>(Store.GetDictionary(realRules));
+                    strayRules.Add(new Rule { On = true, Whole = true, Case = false, From = "Strayword", To = "stray word" });
+                    Store.SetDictionary(Path.Combine(stray, "dictionary.txt"), strayRules);
+                    int moved = App.RescueStrayRules(stray);
+                    int movedAgain = App.RescueStrayRules(stray);
+                    List<Rule> nowReal = Store.GetDictionary(realRules);
+                    Check(App.SettingsFolder.EndsWith("\\Modern Voices for Windows", StringComparison.OrdinalIgnoreCase) && moved == 1 && movedAgain == 0 &&
+                        nowReal.Count == rulesBefore + 1 && !File.Exists(Path.Combine(stray, "dictionary.txt")),
+                        "the settings folder is " + App.SettingsFolder + "; a rule added in 0.18.15's mistaken folder is moved to the real list (" + moved + "), once (" + movedAgain + ")");
+                }
+                finally
+                {
+                    if (rulesWere != null) { File.WriteAllText(realRules, rulesWere, new UTF8Encoding(false)); } else { try { File.Delete(realRules); } catch (Exception) { } }
+                    try { Directory.Delete(stray, true); } catch (Exception) { }
+                }
                 ui.WordFrom.Text = " Niamh "; ui.WordTo.Text = "Neev";
                 ui.SaveWord();
                 List<Rule> added = Rules("Niamh");
