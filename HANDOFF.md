@@ -56,6 +56,8 @@ empty does it).
    value's RIGHT edge is on the list's right edge (he wrote "left of the 100% label ... left of the voices
    list": taken as the right edges; ask if wrong). The slider no longer ends where the sliders below do.
    "Preview says:" words start at the preview box's left edge; it is half-way between OutLine and the box.
+   PreviewBox has Px(16) under it before the frames (they touched once OutLine moved up). The value column
+   is "0% (muted)" wide, so "100%" sits ~50 px after the slider's end (told him). Delivered: run #158.
 
 ## 0.18.16 (11 Dec 2026), Voice manager list reworked (Opus 5.5)
 
