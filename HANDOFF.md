@@ -11,6 +11,8 @@ used the current one for a few days. Ask/confirm before calling a build 1.0.
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
+## State for a new chat (11 Dec 2026): 0.18.16 delivered, see its section; older notes below
+
 ## State for a new chat (19 Nov 2026, afternoon)
 
 **He confirmed 0.18.11 is good.** 0.18.12 (job A without the MP3s, on Opus 5.5) and 0.18.13 (job B,
@@ -65,6 +67,9 @@ His batch, built on Opus 5.5. Config only (no engine, installer or stored-settin
    typed (Esc, save, clear, box over the cell), menu (Open file location), old column order ignored,
    picture voice-manager-typing-nickname.png. kit/README.txt rewritten for all of it.
 Not covered by CI: real clicks on the icon / dot / nickname cell, real typing, focus loss saving, real sound.
+Column widths are tight (first build overflowed into a horizontal scroll bar at 900 px): "Northern English
+Male" ends in "..." by a few px; with a vertical scroll bar (more voices than CI has) Size is ~48 px wide.
+Delivered as run #156 (d96d324). Not yet confirmed by him.
 
 ## Texts only (24 Nov 2026, commit [skip ci], no build)
 
