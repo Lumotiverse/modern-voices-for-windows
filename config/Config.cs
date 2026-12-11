@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.18.17.0")]
+[assembly: System.Reflection.AssemblyVersion("0.18.18.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1706,7 +1706,7 @@ namespace ModernVoicesConfig
         Font boldFont, listFont, listBold, speakerFont, voiceListFont, symbolFont;
         Panel headerLine;
         public Button ReaderButton, PlayButton;
-        public Label MuteIcon, AboutButton;
+        public Label MuteIcon, AboutButton, SpeechButton;
         public Label SavedNote;
         public FlowLayoutPanel DefaultBox;
         public Label PreviewLabel;
@@ -1742,7 +1742,7 @@ namespace ModernVoicesConfig
         TableLayoutPanel tabStrip, gapGrid, addGrid;
         public Label ThemeButton, StatusLabel, DefaultLabel, SoundLabel, SizeLabel, WarnLabel, SpeakerLabel, RateWarn, SpeedValue;
         public ProgressBar Progress;
-        public Button ApplyButton, CloseButton, SpeechButton, ResetButton, GlobalPreview, RateReset, WordSave, WordRemove;
+        public Button ApplyButton, CloseButton, ResetButton, GlobalPreview, RateReset, WordSave, WordRemove;
         public ListView InstalledList, WordList, AddList;
         // The Voice manager list's columns (their places as made; the person may drag them into another order,
         // all but the speaker, which stays at the far left). Since 0.18.16: no Folder column (the right-click
@@ -1804,6 +1804,46 @@ namespace ModernVoicesConfig
         // themselves), so text and sliders can't overlap whatever the display's text size.
 
         // Text that wraps to the width it is given.
+        // A small symbol at the right of the header, drawn by the program in the label's own (grey) colour.
+        Label HeaderIcon(PaintEventHandler draw)
+        {
+            Label l = Words("", true);
+            l.AutoSize = false; l.Size = new Size(Px(26), Px(26));
+            l.Dock = DockStyle.None; l.Anchor = AnchorStyles.Right; l.Cursor = Cursors.Hand;
+            l.Paint += draw;
+            return l;
+        }
+        // About: a ring with an i in it (a dot over a stem, drawn, so it reads as an i at this size).
+        void DrawInfo(object sender, PaintEventArgs e)
+        {
+            Label l = (Label)sender;
+            Graphics g = e.Graphics;
+            System.Drawing.Drawing2D.SmoothingMode was = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float size = Px(20), x = (l.Width - size) / 2f, y = (l.Height - size) / 2f, mid = l.Width / 2f, middle = l.Height / 2f;
+            using (Pen ring = new Pen(l.ForeColor, Math.Max(1.2f, Px(15) / 10f))) { g.DrawEllipse(ring, x, y, size, size); }
+            using (SolidBrush ink = new SolidBrush(l.ForeColor))
+            {
+                float dot = Math.Max(2.5f, Px(30) / 10f), stem = Math.Max(2f, Px(24) / 10f);
+                g.FillEllipse(ink, mid - dot / 2f, middle - Px(6) - dot / 2f, dot, dot);
+                g.FillRectangle(ink, mid - stem / 2f, middle - Px(2), stem, Px(8));
+            }
+            g.SmoothingMode = was;
+        }
+        // Windows Speech Settings: four panes, two by two.
+        void DrawPanes(object sender, PaintEventArgs e)
+        {
+            Label l = (Label)sender;
+            int pane = Px(8), gap = Math.Max(1, Px(2)), whole = pane * 2 + gap;
+            int x = (l.Width - whole) / 2, y = (l.Height - whole) / 2;
+            using (SolidBrush ink = new SolidBrush(l.ForeColor))
+            {
+                e.Graphics.FillRectangle(ink, x, y, pane, pane);
+                e.Graphics.FillRectangle(ink, x + pane + gap, y, pane, pane);
+                e.Graphics.FillRectangle(ink, x, y + pane + gap, pane, pane);
+                e.Graphics.FillRectangle(ink, x + pane + gap, y + pane + gap, pane, pane);
+            }
+        }
         Label Words(string text, bool grey = false, bool bold = false)
         {
             Label l = new Label();
@@ -2085,7 +2125,7 @@ namespace ModernVoicesConfig
             headerLine = new Panel();
             headerLine.Dock = DockStyle.Top; headerLine.Height = Math.Max(1, Px(1));     // (no longer drawn: it keeps the header's spacing)
             Controls.Add(headerLine);
-            tabStrip = Line("auto", "fill", "auto", "auto");       // tabs, a stretch, About, the moon
+            tabStrip = Line("auto", "fill", "auto", "auto", "auto");       // tabs, a stretch, Windows speech settings, About, the moon
             tabStrip.Dock = DockStyle.Top;
             tabStrip.Padding = new Padding(0, 0, 0, HeaderGap - headerLine.Height);
             Controls.Add(tabStrip);
@@ -2108,17 +2148,7 @@ namespace ModernVoicesConfig
                 tabFlow.Controls.Add(tabButton);
                 TabButtons.Add(tabButton);
             }
-            // Windows' speech settings (sapi.cpl): after the tabs, a gap between, looking like a tab not chosen.
-            SpeechButton = Btn("Windows Speech Settings");
-            SpeechButton.FlatStyle = FlatStyle.Flat; SpeechButton.FlatAppearance.BorderSize = 1; SpeechButton.TabStop = false;
-            SpeechButton.Margin = new Padding(Px(16), 0, Px(2), 0);
-            tips.SetToolTip(SpeechButton, "Opens Windows' own speech settings (its default voice and speech speed)");
-            SpeechButton.Click += delegate
-            {
-                try { Process.Start(Path.Combine(Environment.SystemDirectory, @"Speech\SpeechUX\sapi.cpl")); }
-                catch (Exception e) { StatusLabel.Text = "Windows' speech settings did not open: " + e.Message; }
-            };
-            tabFlow.Controls.Add(SpeechButton);
+
             // A moon to click (no button around it), in grey at the right of the strip, its right edge over the
             // right edge of the lists below (the pages' 6 px of padding): dark to light and back (the choice is
             // shared with the Reader).
@@ -2130,17 +2160,26 @@ namespace ModernVoicesConfig
             tips.SetToolTip(ThemeButton, "Dark or light (here and in the Reader)");
             ThemeButton.Click += delegate { Theme.Choice = Theme.IsDark() ? "light" : "dark"; ApplyTheme(); };
             // About, left of the moon.
-            AboutButton = Words("About", true);
-            AboutButton.Dock = DockStyle.None; AboutButton.Anchor = AnchorStyles.Right; AboutButton.Cursor = Cursors.Hand;
+            // (Drawn by the program, in the moon's grey: a ring with a plain i in it, clearer than the font's.)
+            AboutButton = HeaderIcon(DrawInfo);
             AboutButton.Margin = new Padding(Px(4), 0, Px(8), 0);
-            if (moon.Name == "Segoe MDL2 Assets") { AboutButton.Font = moon; AboutButton.Text = "\uE946"; }      // an i in a ring
             tips.SetToolTip(AboutButton, "About Modern Voices, and the projects it is made from");
             AboutButton.Click += delegate { using (Form about = AboutWindow()) { about.ShowDialog(this); } };
-            tabStrip.Controls.Add(ThemeButton, 3, 0);
-            tabStrip.Controls.Add(AboutButton, 2, 0);
+            // Windows' speech settings (sapi.cpl), left of About: four panes, as Windows' own mark.
+            SpeechButton = HeaderIcon(DrawPanes);
+            SpeechButton.Margin = new Padding(Px(4), 0, Px(6), 0);
+            tips.SetToolTip(SpeechButton, "Windows Speech Settings: Windows' own default voice and speech speed");
+            SpeechButton.Click += delegate
+            {
+                try { Process.Start(Path.Combine(Environment.SystemDirectory, @"Speech\SpeechUX\sapi.cpl")); }
+                catch (Exception e) { StatusLabel.Text = "Windows' speech settings did not open: " + e.Message; }
+            };
+            tabStrip.Controls.Add(ThemeButton, 4, 0);
+            tabStrip.Controls.Add(AboutButton, 3, 0);
+            tabStrip.Controls.Add(SpeechButton, 2, 0);
             // (The window is never narrower than its header needs, the selected tab's bold words included, and
             // a gap before the moon.)
-            int headerNeeds = Px(24) + ThemeButton.PreferredSize.Width + ThemeButton.Margin.Horizontal + AboutButton.PreferredSize.Width + AboutButton.Margin.Horizontal;
+            int headerNeeds = Px(24) + ThemeButton.PreferredSize.Width + ThemeButton.Margin.Horizontal + AboutButton.Width + AboutButton.Margin.Horizontal;
             foreach (Button tabButton in TabButtons)
             {
                 Font plain = tabButton.Font;
@@ -2148,7 +2187,7 @@ namespace ModernVoicesConfig
                 headerNeeds += tabButton.PreferredSize.Width + tabButton.Margin.Horizontal;
                 tabButton.Font = plain;
             }
-            headerNeeds += SpeechButton.PreferredSize.Width + SpeechButton.Margin.Horizontal;
+            headerNeeds += SpeechButton.Width + SpeechButton.Margin.Horizontal;
             headerNeeds += Padding.Horizontal + (Width - ClientSize.Width) + Px(4);
             MinimumSize = new Size(Math.Min(Math.Max(MinimumSize.Width, headerNeeds), area.Width), MinimumSize.Height);
 
@@ -2742,7 +2781,7 @@ namespace ModernVoicesConfig
             // the list since 0.18.16's next build, the value's right edge on the list's (the frames' line).
             TableLayoutPanel outLine = Line("auto", "auto", "fill", "auto");
             OutLine = outLine;
-            outLine.ColumnStyles[3] = new ColumnStyle(SizeType.Absolute, TextRenderer.MeasureText("0% (muted)", Font).Width + Px(8));
+            outLine.ColumnStyles[3] = new ColumnStyle(SizeType.Absolute, TextRenderer.MeasureText("100%", Font).Width + Px(8));
             outLine.Margin = new Padding(0, Px(12), 0, 0);      // (its right: the frames' line, once they are made)
             FlowLayoutPanel defaultBox = Flow();
             defaultBox.WrapContents = false; defaultBox.Dock = DockStyle.None; defaultBox.Anchor = AnchorStyles.Left; defaultBox.Tag = "box";
@@ -2788,7 +2827,7 @@ namespace ModernVoicesConfig
             Row(page, PreviewBox);
             OutputBar.ValueChanged += delegate
             {
-                OutputValue.Text = OutputBar.Value == 0 ? "0% (muted)" : OutputBar.Value + "%";
+                OutputValue.Text = OutputBar.Value + "%";      // (0%: the speaker shows it is muted)
                 ShowMute();
                 if (!Filling) { outputTimer.Stop(); outputTimer.Start(); }
             };
@@ -3488,7 +3527,7 @@ namespace ModernVoicesConfig
             Button button = c as Button;
             if (button != null)
             {
-                if (TabButtons.Contains(button) || button == SpeechButton) { }      // a tab's button (and Windows Speech Settings): ShowPage colours those
+                if (TabButtons.Contains(button)) { }      // a tab's button: ShowPage colours those
                 else if (p.Dark)
                 {
                     button.FlatStyle = FlatStyle.Flat; button.BackColor = p.Raised; button.ForeColor = p.Text;
@@ -3823,11 +3862,7 @@ namespace ModernVoicesConfig
                     b.FlatAppearance.BorderColor = i == index ? palette.TabOn : palette.TabEdge;
                 }
             }
-            if (SpeechButton != null && palette != null)
-            {
-                SpeechButton.Font = Font;
-                SpeechButton.BackColor = palette.Tab; SpeechButton.ForeColor = palette.TabText; SpeechButton.FlatAppearance.BorderColor = palette.TabEdge;
-            }
+
         }
 
         // A list's column headings are drawn by the program when dark (Windows draws them light only), and
@@ -6226,12 +6261,12 @@ namespace ModernVoicesConfig
                 // the header, after the tabs with a gap.
                 int vlLeft = ui.InstalledList.Parent.PointToScreen(ui.InstalledList.Location).X, vlRight = vlLeft + ui.InstalledList.Width;
                 int lastTabRight = ui.TabButtons[3].Parent.PointToScreen(new Point(ui.TabButtons[3].Right, 0)).X;
+                int sbRight = ui.SpeechButton.Parent.PointToScreen(new Point(ui.SpeechButton.Right, 0)).X, aboutLeft = ui.AboutButton.Parent.PointToScreen(ui.AboutButton.Location).X;
                 int sbLeft = ui.SpeechButton.Parent.PointToScreen(ui.SpeechButton.Location).X;
-                int sbTop = ui.SpeechButton.Parent.PointToScreen(ui.SpeechButton.Location).Y, tabTop = ui.TabButtons[3].Parent.PointToScreen(ui.TabButtons[3].Location).Y;
-                Check(Math.Abs(vlLeft - frameLeft) <= 1 && Math.Abs(vlRight - frameRight) <= 1 && sbLeft - lastTabRight >= 10 && sbTop == tabTop &&
-                    ui.TabButtons[0].Text == "Voice Manager" && ui.TabButtons[1].Text == "Speed & Pauses" && ui.TabButtons[3].Text == "Add/Remove Voices" && ui.SpeechButton.Text == "Windows Speech Settings",
+                Check(Math.Abs(vlLeft - frameLeft) <= 1 && Math.Abs(vlRight - frameRight) <= 1 && sbLeft > lastTabRight && aboutLeft > sbRight && aboutLeft - sbRight <= 3 * ui.HeaderGap &&
+                    ui.TabButtons[0].Text == "Voice Manager" && ui.TabButtons[1].Text == "Speed & Pauses" && ui.TabButtons[3].Text == "Add/Remove Voices",
                     "the voice list's sides are on the frames' lines (" + vlLeft + "-" + vlRight + ", frames " + frameLeft + "-" + frameRight +
-                    "); Windows Speech Settings beside the tabs, " + (sbLeft - lastTabRight) + " px after the last; the tabs read " + ui.TabButtons[0].Text + ", " + ui.TabButtons[1].Text + ", " +
+                    "); Windows Speech Settings (the four panes) just left of About (" + (aboutLeft - sbRight) + " px between); the tabs read " + ui.TabButtons[0].Text + ", " + ui.TabButtons[1].Text + ", " +
                     ui.TabButtons[2].Text + ", " + ui.TabButtons[3].Text);
                 int boxBottom = ui.PreviewBox.Parent.PointToScreen(new Point(0, ui.PreviewBox.Bottom)).Y, soundTop = ui.SoundFrame.Parent.PointToScreen(ui.SoundFrame.Location).Y;
                 Check(Math.Abs(labelWords - boxLeft) <= 1 && soundTop - boxBottom >= 10, "\"Preview says:\" starts where the preview box does (" + labelWords + ", " + boxLeft +
@@ -6682,7 +6717,7 @@ namespace ModernVoicesConfig
                 string silent = ui.OutputValue.Text;
                 ui.SaveOutput();
                 ui.StopTimers();
-                Check(outputWas == 100 && outputNow == 40 && Store.GetOutput(App.SettingsFile) == 0 && silent.Contains("muted") && Store.GetGlobalSpeed(App.SettingsFile) == speedBefore,
+                Check(outputWas == 100 && outputNow == 40 && Store.GetOutput(App.SettingsFile) == 0 && silent == "0%" && Store.GetGlobalSpeed(App.SettingsFile) == speedBefore,
                     "output volume: " + outputWas + "% -> " + outputNow + "% -> 0% ('" + silent + "'), the speed beside it in the file untouched");
                 Store.SetOutput(App.SettingsFile, outputWas);
                 ui.UpdateOutput();

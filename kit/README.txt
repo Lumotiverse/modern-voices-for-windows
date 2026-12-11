@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.18.17
+Modern Voices (for Windows) 0.18.18
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -155,7 +155,7 @@ Windows' to keep).
 The dot in the Windows default column is filled for Windows' default voice. Click another voice's dot
 (or right-click it and Make default voice) to make it the default speech voice: the one programs speak
 with when they don't choose a voice (what Windows' Speech control panel, sapi.cpl, sets; Windows
-Speech Settings, the button beside the tabs at the top, opens that). It is per Windows user, for 64- and 32-bit programs alike. Windows 10's
+Speech Settings, the four-pane Windows symbol at the top right beside the i, opens that). It is per Windows user, for 64- and 32-bit programs alike. Windows 10's
 Settings app has its own voice choice, for Microsoft's newer voice system: these voices can't appear
 there, and it doesn't affect programs that use these. When voices are installed and Windows'
 default is not one of these (it is one of Windows' own, such as Hazel), the first voice of the list

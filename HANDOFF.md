@@ -1,7 +1,7 @@
 # Handoff: Modern Voices for Windows
 
 For a fresh Claude session continuing this project. Read this first, then the code it points to.
-Last updated at version 0.18.17 (11 Dec 2026). Model rule: say which model a batch suits BEFORE
+Last updated at version 0.18.18 (11 Dec 2026). Model rule: say which model a batch suits BEFORE
 starting; Opus-level work while he is on Fable: recommend switching and wait (he often answers
 "build on Fable": then go ahead).
 
@@ -11,7 +11,7 @@ used the current one for a few days. Ask/confirm before calling a build 1.0.
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (11 Dec 2026): 0.18.17 delivered, see its section; older notes below
+## State for a new chat (11 Dec 2026): 0.18.18 delivered, see its section and 0.18.17's; older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -31,6 +31,16 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.18.18 (11 Dec 2026): header symbols, volume label (Opus 5.5)
+
+1. Windows Speech Settings is a symbol now, left of About in the header (`tabStrip` columns: tabs, fill,
+   SpeechButton, About, moon). `SpeechButton` is a Label (`HeaderIcon(DrawPanes)`: four grey panes, two
+   by two, drawn), tooltip "Windows Speech Settings: ...". No longer after the tabs.
+2. About's i is drawn by the program (`HeaderIcon(DrawInfo)`: a ring, a dot over a stem), not MDL2 E946
+   (he found its i not obviously an i). Both 26 px squares at 100%, in the label's grey (Tag "muted").
+3. Output volume reads "0%" at 0 (was "0% (muted)"; the speaker shows mute); its column is "100%" wide,
+   so the gap after the slider is small.
 
 ## 0.18.17 (11 Dec 2026): settings-folder bug fixed, header and Voice Manager layout (Opus 5.5)
 
@@ -468,7 +478,7 @@ right-click (the test drives the menu's items), the UAC prompt for a gender.
 
 **Version numbers (his rule, 18 Nov 2026):** the middle number (0.18 -> 0.19) goes up only for a major
 new feature or change; everything else is 0.18.1, 0.18.2, ... Engine Cargo.toml, both AssemblyVersions
-(0.18.17.0), Install.ps1 $Version and kit/README.txt's first line carry it.
+(0.18.18.0), Install.ps1 $Version and kit/README.txt's first line carry it.
 
 ## 0.18.1 (18 Nov 2026), delivered, not yet confirmed by him: the Opus half of his 18 Nov batch
 
