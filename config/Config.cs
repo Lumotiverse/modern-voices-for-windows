@@ -2591,10 +2591,12 @@ namespace ModernVoicesConfig
             InstalledList.Height = Px(240);
             InstalledList.MinimumSize = new Size(0, Px(240));
             // Each column as wide as given, or as its heading needs at this size.
-            int[] widths = { Px(34), Px(160), Px(85), Px(140), Px(75), Px(105), Px(80), Px(70) };
+            // (Kept tight, so that the columns fit the list's width with a scroll bar beside them, at the
+            // window's usual width; Size, the last, takes what is left.)
+            int[] widths = { Px(30), Px(172), Px(60), Px(115), Px(60), Px(90), Px(80), Px(60) };
             for (int c = 0; c < InstalledHeadings.Length; c++)
             {
-                int needs = c == IconColumn ? 0 : TextRenderer.MeasureText(InstalledHeadings[c], voiceListFont).Width + Px(14);
+                int needs = c == IconColumn ? 0 : TextRenderer.MeasureText(InstalledHeadings[c], voiceListFont).Width + Px(10);
                 InstalledList.Columns.Add(InstalledHeadings[c], Math.Max(widths[c], needs));
             }
             InstalledList.Columns[IconColumn].TextAlign = HorizontalAlignment.Center;
