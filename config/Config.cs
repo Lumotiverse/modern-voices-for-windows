@@ -2751,6 +2751,15 @@ namespace ModernVoicesConfig
             // (Kept tight, so that the columns fit the list's width with a scroll bar beside them, at the
             // window's usual width; Size, the last, takes what is left.)
             int[] widths = { Px(30), Px(172), Px(60), Px(115), Px(60), Px(90), Px(80), Px(60) };
+            // (0.18.22) Nickname as wide as "Add nickname" needs, in full; Accent gives up the room (down to
+            // what its heading needs), so the rest stay as they were.
+            int hintNeeds = TextRenderer.MeasureText(NickHint, voiceListFont).Width + Px(12);
+            if (hintNeeds > widths[NickColumn])
+            {
+                int accentNeeds = TextRenderer.MeasureText(InstalledHeadings[AccentColumn], voiceListFont).Width + Px(10);
+                int taken = Math.Min(hintNeeds - widths[NickColumn], Math.Max(0, widths[AccentColumn] - accentNeeds));
+                widths[NickColumn] = hintNeeds; widths[AccentColumn] -= taken;
+            }
             for (int c = 0; c < InstalledHeadings.Length; c++)
             {
                 int needs = c == IconColumn ? 0 : TextRenderer.MeasureText(InstalledHeadings[c], voiceListFont).Width + Px(10);
@@ -6147,6 +6156,8 @@ namespace ModernVoicesConfig
             Check(!ui.ApplyButton.Enabled, "Apply changes is greyed out as the window opens");
             if (real.Count > 0)
             {
+                int nickWidth = ui.InstalledList.Columns[ConfigForm.NickColumn].Width, hintWidth = TextRenderer.MeasureText(ConfigForm.NickHint, ui.InstalledList.Font).Width;
+                Check(nickWidth >= hintWidth + 8, "the Nickname column fits \"" + ConfigForm.NickHint + "\" in full (" + nickWidth + " px for " + hintWidth + ")");
                 Check(ui.CurrentInstalled != null && ui.Sliders["Volume"].Bar.Enabled && ui.SoundLabel.Text.StartsWith("Modify ", StringComparison.Ordinal) && ui.SoundLabel.Font.Size > ui.Font.Size,
                     "the first installed voice is selected, its sliders ready (" + ui.SoundLabel.Text + ")");
             }

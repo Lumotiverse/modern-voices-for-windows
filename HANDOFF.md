@@ -41,6 +41,8 @@ empty does it).
    button to preview".
 3. An empty nickname (a row with an Entry) is drawn as `NickHint` "Add nickname" in grey (Muted; a pale
    blue-white on light's focused selection). Only drawn: the cell's text stays "" (sorting, tests).
+   Nickname is made as wide as the hint needs (it showed "Add nickna..." in run #168); Accent gives up the
+   room. Self-test checks the width.
 4. "How X sounds" is now "Modify X" (no quotes: his quotes were taken as a placeholder), in `HeadingFont`
    (Segoe UI 12 pt bold); Reset's left margin Px(16) (its auto column follows the words anyway).
 5. The bottom message is `StatusFont` (11 pt). Its words' inset is `StatusInset` (`InsetFor(font)`:
