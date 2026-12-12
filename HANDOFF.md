@@ -1,7 +1,7 @@
 # Handoff: Modern Voices for Windows
 
 For a fresh Claude session continuing this project. Read this first, then the code it points to.
-Last updated at version 0.18.24 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
+Last updated at version 0.19.0 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
 starting; Opus-level work while he is on Fable: recommend switching and wait (he often answers
 "build on Fable": then go ahead).
 
@@ -11,7 +11,7 @@ used the current one for a few days. Ask/confirm before calling a build 1.0.
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (12 Dec 2026): 0.18.24 delivered (see its section), 0.18.23 and 0.18.22 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (12 Dec 2026): 0.19.0 delivered (see its section), 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -31,6 +31,21 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.19.0 (12 Dec 2026): the slow first start found; warm-up (Opus 5.5)
+
+He chose 0.19 for this build (the UI changes since 0.18.16 counted as significant). 0.18.23's log found it:
+the first start after installing 0.18.24 spent 17,574 ms in "fonts" (normally ~700 ms; every other step as
+usual; the next start fast). The step: Form.Font = Segoe UI 9 (the first GDI+ font: .NET loads the
+installed font list), ScreenScale / WindowBounds, the other fonts, Segoe MDL2 Assets.
+1. That step is split: first font (Segoe UI), screen scale and size, other Segoe UI fonts, symbol font,
+   heading fonts / tooltips. Ask him for the line of the next slow start.
+2. `ConfigForm --warm` (`Program.Warm`): makes and measures the same fonts with no window, logs a
+   "warm-up (installer): ..." line, exits. Install.ps1 (interactive path only, just before opening Config)
+   runs it hidden, waits up to 90 s ("Getting Modern Voices Config ready ..."). A GUESS that the extra time
+   is Windows-level (font cache / virus scanner on the new files) and so is paid once by the warm-up; if
+   his next first start is still slow, the split marks say where. The installer runs it elevated (same
+   user, usually). Test-Kit runs --warm and checks the exit and the log line (its install is unattended).
 
 ## 0.18.24 (12 Dec 2026): the Voice Manager list's tooltips after a click (Opus 5.5)
 
@@ -572,7 +587,7 @@ right-click (the test drives the menu's items), the UAC prompt for a gender.
 
 **Version numbers (his rule, 18 Nov 2026):** the middle number (0.18 -> 0.19) goes up only for a major
 new feature or change; everything else is 0.18.1, 0.18.2, ... Engine Cargo.toml, both AssemblyVersions
-(0.18.24.0), Install.ps1 $Version and kit/README.txt's first line carry it.
+(0.19.0.0), Install.ps1 $Version and kit/README.txt's first line carry it.
 
 ## 0.18.1 (18 Nov 2026), delivered, not yet confirmed by him: the Opus half of his 18 Nov batch
 

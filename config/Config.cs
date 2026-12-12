@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.18.24.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.0.0")]
 
 namespace ModernVoicesConfig
 {
@@ -2164,7 +2164,9 @@ namespace ModernVoicesConfig
             }
             catch (Exception) { }
             Program.Startup.Mark("icon");
+            // (0.19.0: "fonts" in parts. Once, 17.6 s went in it on the first start after an install.)
             Font = new Font("Segoe UI", 9f);
+            Program.Startup.Mark("first font (Segoe UI)");
             AutoScaleMode = AutoScaleMode.None;
             // Sizes here are for a display at 100%; one scaled up (125%, 150%, ...) gets them scaled with its
             // text. The window never opens larger than the screen, and a tab that doesn't fit scrolls.
@@ -2174,6 +2176,7 @@ namespace ModernVoicesConfig
             StartPosition = FormStartPosition.Manual;
             Bounds = WindowBounds(scale);
             Padding = new Padding(Px(8));
+            Program.Startup.Mark("screen scale and size");
             boldFont = new Font(Font, FontStyle.Bold);
             // The lists' words are a size larger than the rest (and their tick boxes: see Boxes); the speakers' larger still.
             listFont = new Font("Segoe UI", 10f);
@@ -2181,11 +2184,13 @@ namespace ModernVoicesConfig
             speakerFont = new Font("Segoe UI", 12f);
             // The Voice manager's list larger still (0.18.16), and its speakers (Segoe MDL2 Assets, as Windows 10 has it).
             voiceListFont = new Font("Segoe UI", 12f);
+            Program.Startup.Mark("other Segoe UI fonts");
             symbolFont = new Font("Segoe MDL2 Assets", 11f);
+            Program.Startup.Mark("symbol font (Segoe MDL2 Assets)");
             HeadingFont = new Font("Segoe UI", 12f, FontStyle.Bold);      // (the sections' headings, 0.18.22)
             StatusFont = new Font("Segoe UI", 11f);                       // (the message at the bottom, 0.18.22)
             tips.AutoPopDelay = 20000;
-            Program.Startup.Mark("fonts");
+            Program.Startup.Mark("heading fonts, tooltips");
 
             // The tabs: a button each and a page each (drawn by the program, so that they can be dark too).
             pageHost = new Panel();
@@ -5936,6 +5941,7 @@ namespace ModernVoicesConfig
             {
                 return SelfTest.Run(args[1], Array.IndexOf(args, "--pictures") >= 0, Array.IndexOf(args, "--apply") >= 0);
             }
+            if (args.Length >= 1 && args[0] == "--warm") { return Warm(); }
             // Already open: that window comes to the front.
             bool first;
             System.Threading.Mutex running = new System.Threading.Mutex(true, "ModernVoicesConfig.Running", out first);
@@ -5982,6 +5988,41 @@ namespace ModernVoicesConfig
             return 0;
         }
 
+        // (0.19.0) Run by the installer just before it opens Config: the fonts the window uses are made and
+        // drawn once, with no window, then it ends. The first start after an install was once 17.6 s, all of it
+        // in making the fonts, and the next start fast again: so the slow part seems to be Windows' (its font
+        // cache, or a virus scanner reading the new files), and is done here while the installer shows that it
+        // is getting ready. Its times go in the start-up log as a "warm-up" line.
+        static int Warm()
+        {
+            try
+            {
+                Startup.Begin();
+                Font first = new Font("Segoe UI", 9f);
+                Startup.Mark("first font (Segoe UI)");
+                ConfigForm.ScreenScale();
+                Startup.Mark("screen scale");
+                List<Font> fonts = new List<Font>();
+                fonts.Add(first);
+                fonts.Add(new Font(first, FontStyle.Bold));
+                foreach (float size in new float[] { 10f, 11f, 12f }) { fonts.Add(new Font("Segoe UI", size)); fonts.Add(new Font("Segoe UI", size, FontStyle.Bold)); }
+                Startup.Mark("other Segoe UI fonts");
+                foreach (float size in new float[] { 11f, 13f, 15f }) { fonts.Add(new Font("Segoe MDL2 Assets", size)); }
+                Startup.Mark("symbol font (Segoe MDL2 Assets)");
+                // (Measured as the window draws them: Windows' own font, not only .NET's.)
+                using (Bitmap page = new Bitmap(64, 64))
+                using (Graphics g = Graphics.FromImage(page))
+                {
+                    foreach (Font f in fonts) { TextRenderer.MeasureText(g, "Modern Voices \uE767", f); }
+                }
+                Startup.Mark("drawn once");
+                foreach (Font f in fonts) { f.Dispose(); }
+                Startup.Save("warm-up (installer)");
+                return 0;
+            }
+            catch (Exception) { return 1; }
+        }
+
         // How long starting took, step by step, kept in a small file (the last 30 starts): if the window is
         // ever slow to open, it says whether the wait was before this program ran at all (Windows checking
         // or loading it) or in a step of its own.
@@ -6008,13 +6049,14 @@ namespace ModernVoicesConfig
                 lastMark = now;
                 steps.Append(", " + step + " " + took + " ms" + (took >= 1000 ? " SLOW" : "") + " (at " + now + ")");
             }
-            public static void Save()
+            public static void Save() { Save(null); }
+            public static void Save(string what)
             {
                 try
                 {
                     List<string> lines = new List<string>();
                     if (File.Exists(LogFile)) { lines.AddRange(File.ReadAllLines(LogFile)); }
-                    lines.Add(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "  " + App.VersionText + "  " + steps);
+                    lines.Add(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "  " + App.VersionText + "  " + (what != null ? what + ": " : "") + steps);
                     if (lines.Count > 30) { lines.RemoveRange(0, lines.Count - 30); }
                     File.WriteAllLines(LogFile, lines.ToArray());
                 }

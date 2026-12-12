@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.18.24
+Modern Voices (for Windows) 0.19.0
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -351,7 +351,8 @@ Good to know
 * Something not working: %LOCALAPPDATA%\ModernVoices\engine.log. With a file named verbose in
   that folder, the log has every call and every line spoken too.
 * Config slow to open: %TEMP%\ModernVoicesConfig-start.log has the last 30 starts, each step's time
-  ("SLOW" beside any step of a second or more). Uninstall removes both logs.
+  ("SLOW" beside any step of a second or more), and the installer's warm-up (it loads Config's fonts
+  once before opening it, as the first start after an install could be slow). Uninstall removes both logs.
 
 
 Credits and licences

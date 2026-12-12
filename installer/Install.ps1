@@ -86,7 +86,7 @@ $Voices = @($Voices | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Tri
 . (Join-Path $Here 'VoiceConvert.ps1')
 . (Join-Path $Here 'Languages.ps1')
 
-$Version = '0.18.24'
+$Version = '0.19.0'
 $AppName = 'Modern Voices for Windows'      # its folders' and Start menu folder's name (kept: updates find them by it)
 $ProductName = 'Modern Voices'             # the program's name, where it is shown
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
@@ -1098,6 +1098,13 @@ try {
         # This console has done its work and closes.
         $configExe = Join-Path $App 'config\ModernVoicesConfig.exe'
         if (-not (Test-Path $configExe)) { throw "Modern Voices Config is missing ($configExe)." }
+        # (0.19.0) Its fonts made once first, here, with no window: the first start after an install was once
+        # 17.6 s, all of it there (Windows' font cache or a virus scanner, it seems). Up to 90 s, then on anyway.
+        Write-Host "`nGetting Modern Voices Config ready (the first time can take a little while) ..."
+        try {
+            $warm = Start-Process $configExe -ArgumentList '--warm' -PassThru -WindowStyle Hidden
+            if (-not $warm.WaitForExit(90000)) { try { $warm.Kill() } catch { } }
+        } catch { }
         Write-Host "`nOpening Modern Voices Config (if you can't see it, it's on the taskbar)."
         # (Through Explorer, so that it runs as the person at the PC and not as this administrator's window.)
         Start-Process (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList "`"$configExe`""
