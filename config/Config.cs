@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.18.18.0")]
+[assembly: System.Reflection.AssemblyVersion("0.18.19.0")]
 
 namespace ModernVoicesConfig
 {
@@ -73,6 +73,19 @@ namespace ModernVoicesConfig
         }
         [DllImport("user32.dll")]
         public static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Rect { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+        static extern IntPtr SendRect(IntPtr hwnd, int message, IntPtr wParam, ref Rect lParam);
+        // A multi-line text box's words kept that far inside its top and left (EM_SETRECT). Windows puts the
+        // area back whenever the box is resized, so it is set again then.
+        public static void TextInset(TextBox box, int top, int left)
+        {
+            if (!box.IsHandleCreated) { return; }
+            Rect area = new Rect();
+            area.Left = left; area.Top = top; area.Right = box.ClientSize.Width; area.Bottom = box.ClientSize.Height;
+            SendRect(box.Handle, 0xB3, IntPtr.Zero, ref area);
+        }
         [DllImport("user32.dll", EntryPoint = "SendMessageW")]
         public static extern IntPtr SendHeaderItem(IntPtr hwnd, int message, IntPtr index, ref HDITEM item);
         const int LVM_GETHEADER = 0x101F, HDM_GETITEMW = 0x120B, HDM_SETITEMW = 0x120C, HDI_FORMAT = 0x4, HDF_SORTDOWN = 0x200, HDF_SORTUP = 0x400;
@@ -1706,7 +1719,7 @@ namespace ModernVoicesConfig
         Font boldFont, listFont, listBold, speakerFont, voiceListFont, symbolFont;
         Panel headerLine;
         public Button ReaderButton, PlayButton;
-        public Label MuteIcon, AboutButton, SpeechButton;
+        public Label MuteIcon, AboutButton, SpeechButton, DefaultCaption;
         public Label SavedNote;
         public FlowLayoutPanel DefaultBox;
         public Label PreviewLabel;
@@ -2016,6 +2029,9 @@ namespace ModernVoicesConfig
         // A framed section of sliders: its columns, and its place (the sliders end where the output volume
         // slider does, so the frame stops FramePad after the value column, and its line FrameGap after the
         // widest value's end).
+        // How far the sections' insides (and the message at the bottom) stand left of where they were up to
+        // 0.18.18: two capital letters' width, his measure ("XX").
+        public int SectionShift { get { return TextRenderer.MeasureText("XX", Font, Size.Empty, TextFormatFlags.NoPadding).Width; } }
         void FrameSliders(TableLayoutPanel frame, TableLayoutPanel grid, int sectionLeft, int top)
         {
             grid.ColumnStyles[0] = new ColumnStyle(SizeType.Absolute, labelColumn);
@@ -2029,7 +2045,9 @@ namespace ModernVoicesConfig
             // other way. (His ask in 0.18.4; until then the line was FrameGap from the words on both sides.)
             int left = sectionLeft - FramePad, right = Math.Max(0, valueColumn - FramePadRight - ValueFit);
             int margin = (left + right) / 2, shift = left - margin;
-            frame.Padding = new Padding(FramePad + shift, frame.Padding.Top, Math.Max(0, FramePadRight - shift), frame.Padding.Bottom);
+            // (0.18.19) What is inside moves SectionShift to the left of that (the line stays): the sliders are
+            // that much longer.
+            frame.Padding = new Padding(Math.Max(0, FramePad + shift - SectionShift), frame.Padding.Top, Math.Max(0, FramePadRight - shift), frame.Padding.Bottom);
             frame.Margin = new Padding(margin, top, margin, 0);
         }
         // The sliders of both tabs stand in one column, in the middle of the window: their names start where
@@ -2389,7 +2407,7 @@ namespace ModernVoicesConfig
                 int frameX = PointToClient(Pages[0].PointToScreen(Point.Empty)).X + SoundFrame.Parent.Padding.Left + SoundFrame.Margin.Left;
                 int barX = PointToClient(bar.PointToScreen(Point.Empty)).X + bar.Padding.Left;
                 // (A label's words start a little inside it: NameInset.)
-                int left = Math.Max(0, frameX - barX - NameInset);
+                int left = Math.Max(0, frameX - barX - NameInset - SectionShift);
                 if (StatusLabel.Margin.Left != left) { StatusLabel.Margin = new Padding(left, StatusLabel.Margin.Top, StatusLabel.Margin.Right, StatusLabel.Margin.Bottom); }
             }
             catch (Exception) { }
@@ -2720,7 +2738,8 @@ namespace ModernVoicesConfig
             InstalledList.MouseDoubleClick += delegate(object sender, MouseEventArgs e)
             {
                 ListViewHitTestInfo hit = InstalledList.HitTest(e.Location);
-                if (e.Button == MouseButtons.Left && hit.Item != null && ColumnAt(InstalledList, hit.Item, e.X) == NickColumn) { BeginNickEdit(); }
+                if (e.Button != MouseButtons.Left || hit.Item == null) { return; }
+                RowDoubleClicked(hit.Item, ColumnAt(InstalledList, hit.Item, e.X));
             };
             InstalledList.MouseMove += InstalledPointer;
             InstalledList.MouseLeave += delegate { InstalledList.Cursor = Cursors.Default; pointerCell = -1; tips.SetToolTip(InstalledList, ""); };
@@ -2749,8 +2768,13 @@ namespace ModernVoicesConfig
             int fourLines = PreviewBox.Font.Height * 4 + Px(18);
             PreviewBox.Multiline = true; PreviewBox.AcceptsReturn = true; PreviewBox.WordWrap = true; PreviewBox.ScrollBars = ScrollBars.Vertical;
             PreviewBox.Text = App.PreviewText; PreviewBox.Dock = DockStyle.Fill;
+            // (0.18.19) A small gap above the words, inside the box (four lines still showing).
+            int textTop = Px(5);
+            fourLines += textTop;
             PreviewBox.MinimumSize = new Size(0, fourLines);
             PreviewBox.Height = fourLines;
+            PreviewBox.HandleCreated += delegate { Native.TextInset(PreviewBox, textTop, 1); };
+            PreviewBox.Resize += delegate { Native.TextInset(PreviewBox, textTop, 1); };
             previewLine.Controls.Add(previewLabel, 0, 0);
             // The label half-way between the default voice's line above and the box below: the room there
             // was (0.18.8), shared out the same above it as below.
@@ -2796,8 +2820,11 @@ namespace ModernVoicesConfig
             defaultBox.Resize += delegate { defaultBox.Invalidate(); };
             Label defaultCaption = Beside("Windows default voice");
             defaultCaption.ForeColor = Color.DimGray; defaultCaption.Tag = "muted";
+            // (Larger since 0.18.19; the output slider beside it is that much shorter.)
+            defaultCaption.Font = new Font("Segoe UI", 11f);
             DefaultLabel = Beside("");
-            DefaultLabel.Font = boldFont;
+            DefaultLabel.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
+            DefaultCaption = defaultCaption;
             defaultBox.Controls.Add(defaultCaption); defaultBox.Controls.Add(DefaultLabel);
             Label outputIcon = Beside("Output volume");
             Font symbols = new Font("Segoe MDL2 Assets", 13f);
@@ -2892,7 +2919,7 @@ namespace ModernVoicesConfig
             };
             // Under the sections, starting where the sliders' names do, with room above.
             SavedNote = Words("Changes are saved straight away: click the speaker beside a voice to hear them.", true);
-            SavedNote.Margin = new Padding(sectionLeft + 3, Px(16), SavedNote.Margin.Right, SavedNote.Margin.Bottom);
+            SavedNote.Margin = new Padding(Math.Max(0, sectionLeft + 3 - SectionShift), Px(16), SavedNote.Margin.Right, SavedNote.Margin.Bottom);      // (with the sections' insides)
             Row(page, SavedNote);
 
             InstalledList.SelectedIndexChanged += delegate { UpdateInstalled(); };
@@ -4053,6 +4080,13 @@ namespace ModernVoicesConfig
             TogglePreview(name, name, null);
         }
         public void ClickSpeaker(int index) { PlayRow(InstalledList.Items[index]); }
+        // A row double-clicked: its nickname opens for typing; elsewhere (not the speaker or the dot, whose
+        // first click has done its work) its voice plays, or stops if it is speaking (0.18.19).
+        public void RowDoubleClicked(ListViewItem item, int column)
+        {
+            if (column == NickColumn) { BeginNickEdit(); }
+            else if (column != IconColumn && column != DefaultColumn) { PlayRow(item); }
+        }
         // A row's dot clicked: its voice becomes Windows' default (the default's own dot: nothing).
         public void DefaultRow(ListViewItem item)
         {
@@ -6219,13 +6253,13 @@ namespace ModernVoicesConfig
                 int outTop = ui.OutLine.Parent.PointToScreen(ui.OutLine.Location).Y;
                 int listBottomEdge = ui.InstalledList.Parent.PointToScreen(new Point(0, ui.InstalledList.Bottom)).Y;
                 int previewTop = ui.PreviewBox.Parent.PointToScreen(ui.PreviewBox.Location).Y;
-                Check(Math.Abs(valueRight - listRightEdge) <= 1 && outputRight > sliderRight && outTop > listBottomEdge && previewTop > outTop,
+                Check(Math.Abs(valueRight - listRightEdge) <= 1 && outTop > listBottomEdge && previewTop > outTop && ui.DefaultCaption.Font.Size == 11f && ui.DefaultLabel.Font.Size == 11f,
                     "the default voice and output volume are under the list, above the preview box; the volume's value ends on the list's right edge (" + valueRight + ", " + listRightEdge + ")");
                 Check(volumeBar.Width > 200, "the sliders have room (" + volumeBar.Width + " px)");
                 // Each frame's line is as far from the words inside it on its right (the end of the widest
                 // value) as on its left (the sliders' names): twice what it was in 0.16.
                 int frameLeft = ui.SoundFrame.PointToScreen(Point.Empty).X, frameRight = frameLeft + ui.SoundFrame.Width;
-                int leftGap = nameLeft + ui.NameInset - frameLeft;
+                int leftGap = nameLeft + ui.NameInset - frameLeft;      // (SectionShift less than it was up to 0.18.18)
                 Label volumeValue = ui.Sliders["Volume"].Value;
                 int valueEnd = volumeValue.PointToScreen(Point.Empty).X + ui.NameInset +
                     TextRenderer.MeasureText(ui.WidestValue, volumeValue.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
@@ -6248,7 +6282,7 @@ namespace ModernVoicesConfig
                 bool faded = ui.StatusLabel.Text.Length == 0 && halfway != ui.Palette.Muted;
                 ConfigForm.StatusFades = false;
                 ui.StatusLabel.Text = statusWas;
-                Check(Math.Abs(statusWords - frameLeft) <= 1 && faded, "the message at the bottom starts on the frames' line (" + statusWords + ", " + frameLeft +
+                Check(Math.Abs(statusWords - (frameLeft - ui.SectionShift)) <= 1 && faded, "the message at the bottom starts " + ui.SectionShift + " px (\"XX\") left of the frames' line (" + statusWords + ", " + frameLeft +
                     "), and fades away (halfway: " + halfway.Name + ") and goes (" + faded + ")");
                 // "Preview says:" half-way between the default voice's line and the box, its words starting where
                 // the box does; the first tab where the lists start (Add or remove voices').
@@ -6279,7 +6313,7 @@ namespace ModernVoicesConfig
                 Check(Math.Abs(boxLeft - frameLeft) <= 1 && Math.Abs(boxRight - frameRight) <= 1 && ui.PreviewBox.ClientSize.Height >= ui.PreviewBox.Font.Height * 4,
                     "the preview box's sides are on the frames' lines (" + boxLeft + "-" + boxRight + ", frames " + frameLeft + "-" + frameRight + "), four lines showing");
                 Check(Math.Abs((frameLeft - pageLeft) - (pageRight - frameRight)) <= 1 && pauseLeft == frameLeft && ui.PauseFrame.Width == ui.SoundFrame.Width &&
-                    leftGap >= ui.FrameGap && rightGap > 0,
+                    Math.Abs(leftGap - (ui.FrameGap - ui.SectionShift)) <= 2 && rightGap > 0,
                     "the frames' lines are in the middle of the page (" + (frameLeft - pageLeft) + " px from its left, " + (pageRight - frameRight) + " px from its right), the words inside them " +
                     leftGap + " and " + rightGap + " px from them");
                 Check(boxLeft2 == frameLeft && ui.MuteIcon.PointToScreen(Point.Empty).X > boxLeft2 + ui.DefaultBox.Width,
@@ -6295,7 +6329,7 @@ namespace ModernVoicesConfig
                 int speedRight = ui.SpeedBar.PointToScreen(new Point(ui.SpeedBar.Width, 0)).X;
                 int variationRight = ui.VariationBar.PointToScreen(new Point(ui.VariationBar.Width, 0)).X;
                 Note("Speed and pauses: names at " + speedName + ", sliders end at " + speedRight + " and " + variationRight);
-                Check(Math.Abs(speedName - nameLeft) <= 1 && Math.Abs(speedRight - variationRight) <= 1 && Math.Abs(speedRight - sliderRight) <= SystemInformation.VerticalScrollBarWidth + 1,
+                Check(Math.Abs(speedName - (nameLeft + ui.SectionShift)) <= 1 && Math.Abs(speedRight - variationRight) <= 1 && Math.Abs(speedRight - sliderRight) <= SystemInformation.VerticalScrollBarWidth + 1,
                     "Speed and pauses: its sliders stand in the same columns");
                 ui.ShowPage(0);
                 Settle(50);
@@ -6951,6 +6985,16 @@ namespace ModernVoicesConfig
                     bool swapped = one != null && two != null && !ReferenceEquals(one, two) && ui.PreviewTalking && ui.RowSpeaking(1) && !ui.RowSpeaking(0) &&
                         ui.InstalledList.Items[1].Selected;
                     Check(firstOnly && swapped, "only the speaking row shows the stop square (" + firstOnly + "); another row's speaker stops the first voice and starts its own, and selects its row (" + swapped + ")");
+                    ui.StopPreview();
+                    // (0.18.19) A double-click on a row's voice name plays it (and selects it); again, it stops.
+                    ui.RowDoubleClicked(ui.InstalledList.Items[0], ConfigForm.VoiceColumn);
+                    bool doublePlays = ui.RowSpeaking(0) && ui.InstalledList.Items[0].Selected;
+                    ui.RowDoubleClicked(ui.InstalledList.Items[0], ConfigForm.VoiceColumn);
+                    bool doubleStops = !ui.PreviewTalking;
+                    ui.RowDoubleClicked(ui.InstalledList.Items[0], ConfigForm.IconColumn);
+                    bool iconLeft = !ui.PreviewTalking;
+                    Check(doublePlays && doubleStops && iconLeft, "double-clicking a voice plays it (" + doublePlays + "), again stops it (" + doubleStops +
+                        "); a double-click on the speaker adds nothing to its clicks (" + iconLeft + ")");
                     ui.ShowPage(1);
                     Settle(50);
                     ui.GlobalPreview.PerformClick();      // (Speed and pauses: another voice is speaking, so its own starts)

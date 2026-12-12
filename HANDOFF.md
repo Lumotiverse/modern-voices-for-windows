@@ -1,7 +1,7 @@
 # Handoff: Modern Voices for Windows
 
 For a fresh Claude session continuing this project. Read this first, then the code it points to.
-Last updated at version 0.18.18 (11 Dec 2026). Model rule: say which model a batch suits BEFORE
+Last updated at version 0.18.19 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
 starting; Opus-level work while he is on Fable: recommend switching and wait (he often answers
 "build on Fable": then go ahead).
 
@@ -11,7 +11,7 @@ used the current one for a few days. Ask/confirm before calling a build 1.0.
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (11 Dec 2026): 0.18.18 delivered, see its section and 0.18.17's; older notes below
+## State for a new chat (11 Dec 2026): 0.18.19 delivered, see its section and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -31,6 +31,27 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.18.19 (12 Dec 2026): Voice Manager touches (Opus 5.5)
+
+1. Double-clicking a Voice Manager row plays its voice (again: stops), except on the Nickname cell (opens
+   for typing) and the speaker / dot (their single click already acted): `RowDoubleClicked(item, column)`.
+2. The preview box has Px(5) above its words (`Native.TextInset`, EM_SETRECT, set again on Resize as
+   Windows resets it; the box is that much taller, so four lines still show).
+3. The default voice box's caption and name are 11 pt (`DefaultCaption`, `DefaultLabel`); the output slider
+   (a fill column) is that much shorter; "100%" still ends on the list's right edge.
+4. Everything inside the two frames moves `SectionShift` left (the width of "XX", his measure): FrameSliders
+   takes it off the frames' left padding, so the lines stay and the sliders are that much longer. The
+   bottom message (AlignStatus) and "Changes are saved..." move by the same. Speed & Pauses is NOT moved
+   (he named only the Voice Manager's sections), so its slider names now stand SectionShift right of the
+   Voice Manager's (the self-test expects that; told him, offered to match).
+
+**Possible future Fable job: rounded corners** (his ask, 12 Dec, deferred by him). Slightly rounded corners
+on all boxes and buttons, NOT the tab buttons; dropdowns may stay square. WinForms has none: every Button
+owner-drawn in both themes (hover, pressed, disabled, focus cue; light is Windows-drawn today), TextBoxes and
+ListViews with BorderStyle None inside a panel painting an anti-aliased rounded border (moves the outer
+edges the layout checks measure), the frames (`Frame()`, painted) and `DefaultBox` (painted) easy, the
+question windows' buttons too. Region clipping is jagged: avoid.
 
 ## 0.18.18 (11 Dec 2026): header symbols, volume label (Opus 5.5)
 
@@ -478,7 +499,7 @@ right-click (the test drives the menu's items), the UAC prompt for a gender.
 
 **Version numbers (his rule, 18 Nov 2026):** the middle number (0.18 -> 0.19) goes up only for a major
 new feature or change; everything else is 0.18.1, 0.18.2, ... Engine Cargo.toml, both AssemblyVersions
-(0.18.18.0), Install.ps1 $Version and kit/README.txt's first line carry it.
+(0.18.19.0), Install.ps1 $Version and kit/README.txt's first line carry it.
 
 ## 0.18.1 (18 Nov 2026), delivered, not yet confirmed by him: the Opus half of his 18 Nov batch
 

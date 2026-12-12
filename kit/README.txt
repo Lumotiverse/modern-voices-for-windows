@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.18.18
+Modern Voices (for Windows) 0.18.19
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -116,7 +116,7 @@ reads "Default windows voice" while none of these voices is installed.
 
 Changes are saved as you move a slider and take effect straight away, also in programs that are already
 using the voice (from the next thing they say): no restarting, no repair. Click the speaker at the left
-of a voice's row (or press Enter on a selected row) to hear it say the text in the "Preview says" box
+of a voice's row (or double-click the row, or press Enter on a selected row) to hear it say the text in the "Preview says" box
 as it now is (Enter in the box starts a new line, which gets the paragraph gap). While it speaks, its
 speaker is a stop square: click it to stop. Clicking another voice's speaker stops the one speaking
 and starts that one. Reset puts back 100%, 1.5x, 100%. Each installed speaker of a voice has its own row (the
