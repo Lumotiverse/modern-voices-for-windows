@@ -19,13 +19,14 @@ if (-not $isAdmin) {
 $AppName = 'Modern Voices for Windows'
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
 # Where it is installed: Installed apps' entry says; else the folder this script is in, if it is the
-# program's. Only a folder named Modern Voices for Windows with the engine in it is ever deleted.
+# program's. Only a folder named Modern Voices (or, before 0.19.8, Modern Voices for Windows) with the engine in it
+# is ever deleted.
 $App = $null
 $entry = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ModernVoicesForWindows'
 if (Test-Path $entry) { $App = (Get-ItemProperty $entry).InstallLocation }
 if (-not $App) { $App = Split-Path (Split-Path $MyInvocation.MyCommand.Path -Parent) -Parent }
 $App = $App.TrimEnd('\')
-$isOurs = ((Split-Path $App -Leaf) -eq $AppName) -and (Test-Path (Join-Path $App 'engine'))
+$isOurs = (@($AppName, 'Modern Voices') -contains (Split-Path $App -Leaf)) -and (Test-Path (Join-Path $App 'engine'))
 $Cer = Join-Path $App 'engine\modern_voices.cer'
 
 Write-Host "Uninstalling Modern Voices" -ForegroundColor Cyan
