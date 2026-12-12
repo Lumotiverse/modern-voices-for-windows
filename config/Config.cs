@@ -1592,36 +1592,43 @@ namespace ModernVoicesConfig
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         const int WM_PAINT = 0x000F, TBM_GETTICPOS = 0x040F, TBM_GETNUMTICS = 0x0410, TBM_GETTHUMBRECT = 0x0419, TBM_GETCHANNELRECT = 0x041A;
         public bool DrawnShaded;               // (for the build's test: the last paint was the program's)
+        const int WM_PRINTCLIENT = 0x0318;
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            if (m.Msg != WM_PAINT) { return; }
-            DrawnShaded = false;
-            if (Enabled || !Shade.HasValue || !IsHandleCreated) { return; }
-            try
+            // (On screen after Windows paints; and into a picture, DrawToBitmap's WM_PRINTCLIENT, likewise.)
+            if (m.Msg == WM_PAINT)
             {
-                RECT channel = new RECT(), thumb = new RECT();
-                SendMessage(Handle, TBM_GETCHANNELRECT, IntPtr.Zero, ref channel);
-                SendMessage(Handle, TBM_GETTHUMBRECT, IntPtr.Zero, ref thumb);
-                using (Graphics g = CreateGraphics())
-                using (SolidBrush back = new SolidBrush(BackColor))
-                using (SolidBrush ink = new SolidBrush(Shade.Value))
-                using (Pen tick = new Pen(Shade.Value))
-                {
-                    g.FillRectangle(back, ClientRectangle);
-                    int middle = (channel.Top + channel.Bottom) / 2, half = Math.Max(1, (channel.Bottom - channel.Top) / 2);
-                    g.FillRectangle(ink, channel.Left, middle - half, channel.Right - channel.Left, half * 2);
-                    // The ticks: Windows' own places, and both ends.
-                    int thumbWidth = thumb.Right - thumb.Left, tickTop = thumb.Bottom + 1;
-                    List<int> places = new List<int> { channel.Left + thumbWidth / 2, channel.Right - thumbWidth / 2 - 1 };
-                    int count = (int)SendMessage(Handle, TBM_GETNUMTICS, IntPtr.Zero, IntPtr.Zero);
-                    for (int i = 0; i < count - 2; i++) { int x = (int)SendMessage(Handle, TBM_GETTICPOS, (IntPtr)i, IntPtr.Zero); if (x >= 0) { places.Add(x); } }
-                    if (TickStyle != TickStyle.None) { foreach (int x in places) { g.DrawLine(tick, x, tickTop, x, tickTop + 3); } }
-                    g.FillRectangle(ink, thumb.Left + 2, thumb.Top + 1, Math.Max(2, thumbWidth - 4), Math.Max(2, thumb.Bottom - thumb.Top - 2));
-                }
-                DrawnShaded = true;
+                DrawnShaded = false;
+                if (Enabled || !Shade.HasValue || !IsHandleCreated) { return; }
+                try { using (Graphics g = CreateGraphics()) { DrawShaded(g); } } catch (Exception) { }
             }
-            catch (Exception) { }
+            else if (m.Msg == WM_PRINTCLIENT && !Enabled && Shade.HasValue && m.WParam != IntPtr.Zero)
+            {
+                try { using (Graphics g = Graphics.FromHdc(m.WParam)) { DrawShaded(g); } } catch (Exception) { }
+            }
+        }
+        void DrawShaded(Graphics g)
+        {
+            RECT channel = new RECT(), thumb = new RECT();
+            SendMessage(Handle, TBM_GETCHANNELRECT, IntPtr.Zero, ref channel);
+            SendMessage(Handle, TBM_GETTHUMBRECT, IntPtr.Zero, ref thumb);
+            using (SolidBrush back = new SolidBrush(BackColor))
+            using (SolidBrush ink = new SolidBrush(Shade.Value))
+            using (Pen tick = new Pen(Shade.Value))
+            {
+                g.FillRectangle(back, ClientRectangle);
+                int middle = (channel.Top + channel.Bottom) / 2, half = Math.Max(1, (channel.Bottom - channel.Top) / 2);
+                g.FillRectangle(ink, channel.Left, middle - half, channel.Right - channel.Left, half * 2);
+                // The ticks: Windows' own places, and both ends.
+                int thumbWidth = thumb.Right - thumb.Left, tickTop = thumb.Bottom + 1;
+                List<int> places = new List<int> { channel.Left + thumbWidth / 2, channel.Right - thumbWidth / 2 - 1 };
+                int count = (int)SendMessage(Handle, TBM_GETNUMTICS, IntPtr.Zero, IntPtr.Zero);
+                for (int i = 0; i < count - 2; i++) { int x = (int)SendMessage(Handle, TBM_GETTICPOS, (IntPtr)i, IntPtr.Zero); if (x >= 0) { places.Add(x); } }
+                if (TickStyle != TickStyle.None) { foreach (int x in places) { g.DrawLine(tick, x, tickTop, x, tickTop + 3); } }
+                g.FillRectangle(ink, thumb.Left + 2, thumb.Top + 1, Math.Max(2, thumbWidth - 4), Math.Max(2, thumb.Bottom - thumb.Top - 2));
+            }
+            DrawnShaded = true;
         }
     }
 
