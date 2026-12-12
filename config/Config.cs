@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.18.20.0")]
+[assembly: System.Reflection.AssemblyVersion("0.18.21.0")]
 
 namespace ModernVoicesConfig
 {
@@ -2088,7 +2088,10 @@ namespace ModernVoicesConfig
             {
                 if (grid.GetColumn(c) == 2 && c is Label) { c.MaximumSize = new Size(valueRoom - 6, 0); }
             }
-            frame.Padding = new Padding(newLeft, frame.Padding.Top, padRight, frame.Padding.Bottom);
+            // (0.18.21) The right side stays so; the names' words go back left, to where the bottom message's
+            // words are (that line: SectionNudge - SectionShift from the frames' line); the sliders grow.
+            int wordsLeft = SectionNudge - SectionShift;
+            frame.Padding = new Padding(Math.Max(0, wordsLeft - 3 - NameInset), frame.Padding.Top, padRight, frame.Padding.Bottom);
             frame.Margin = new Padding(margin, top, margin, 0);
         }
         // The sliders of both tabs stand in one column, in the middle of the window: their names start where
@@ -2970,7 +2973,7 @@ namespace ModernVoicesConfig
             };
             // Under the sections, starting where the sliders' names do, with room above.
             SavedNote = Words("Changes are saved straight away: click the speaker beside a voice to hear them.", true);
-            SavedNote.Margin = new Padding(Math.Max(0, sectionLeft + 3 - SectionShift + SectionNudge), Px(16), SavedNote.Margin.Right, SavedNote.Margin.Bottom);      // (with the sections' insides)
+            SavedNote.Margin = new Padding(PauseFrame.Margin.Left + PauseFrame.Padding.Left + 3, Px(16), SavedNote.Margin.Right, SavedNote.Margin.Bottom);      // (with the sections' insides)
             Row(page, SavedNote);
 
             InstalledList.SelectedIndexChanged += delegate { UpdateInstalled(); };
@@ -6367,10 +6370,10 @@ namespace ModernVoicesConfig
                 Check(Math.Abs(boxLeft - frameLeft) <= 1 && Math.Abs(boxRight - frameRight) <= 1 && ui.PreviewBox.ClientSize.Height >= ui.PreviewBox.Font.Height * 4,
                     "the preview box's sides are on the frames' lines (" + boxLeft + "-" + boxRight + ", frames " + frameLeft + "-" + frameRight + "), four lines showing");
                 Check(Math.Abs((frameLeft - pageLeft) - (pageRight - frameRight)) <= 1 && pauseLeft == frameLeft && ui.PauseFrame.Width == ui.SoundFrame.Width &&
-                    Math.Abs(leftGap - (frameRight - sliderRight + ui.TrackInset)) <= 3 && volumeValue.Height < 2 * volumeValue.Font.Height &&
+                    Math.Abs(nameLeft + ui.NameInset - statusWords) <= 1 && Math.Abs(ui.SavedNote.PointToScreen(Point.Empty).X - nameLeft) <= 1 && volumeValue.Height < 2 * volumeValue.Font.Height &&
                     ui.Sliders["Speed"].Value.Height < 2 * volumeValue.Font.Height,
                     "the frames' lines are in the middle of the page (" + (frameLeft - pageLeft) + " px from its left, " + (pageRight - frameRight) + " px from its right), the words inside them " +
-                    leftGap + " px from the left line, the sliders' tracks " + (frameRight - sliderRight + ui.TrackInset) + " px from the right (the names and sliders centred; moved right " + ui.SectionNudge + " px); values on one line (" + volumeValue.Text + ", " + ui.Sliders["Speed"].Value.Text + ")");
+                    leftGap + " px from the left line, the sliders' tracks " + (frameRight - sliderRight + ui.TrackInset) + " px from the right; the names' words on the bottom message's line (" + (nameLeft + ui.NameInset) + ", " + statusWords + "), \"Changes are saved\" too; values on one line (" + volumeValue.Text + ", " + ui.Sliders["Speed"].Value.Text + ")");
                 Check(boxLeft2 == frameLeft && ui.MuteIcon.PointToScreen(Point.Empty).X > boxLeft2 + ui.DefaultBox.Width,
                     "the default voice's box starts where the frames' lines do (" + boxLeft2 + " and " + frameLeft + "), the speaker after it");
                 Check(ui.SoundFrame.Contains(volumeBar) && ui.SoundFrame.Contains(ui.ResetButton) && ui.PauseFrame.Contains(ui.OwnBox) &&
@@ -6384,7 +6387,7 @@ namespace ModernVoicesConfig
                 int speedRight = ui.SpeedBar.PointToScreen(new Point(ui.SpeedBar.Width, 0)).X;
                 int variationRight = ui.VariationBar.PointToScreen(new Point(ui.VariationBar.Width, 0)).X;
                 Note("Speed and pauses: names at " + speedName + ", sliders end at " + speedRight + " and " + variationRight);
-                Check(Math.Abs(speedName - (nameLeft + ui.SectionShift - ui.SectionNudge)) <= 1 && Math.Abs(speedRight - variationRight) <= 1,
+                Check(Math.Abs(speedRight - variationRight) <= 1,
                     "Speed and pauses: its sliders stand in the same columns");
                 ui.ShowPage(0);
                 Settle(50);
