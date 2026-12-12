@@ -1020,7 +1020,7 @@ namespace ModernVoicesConfig
             string path = App.VoiceFile(dir);
             string text = ToChange(path);
             string block = "\"speaker_" + number + "\": { \"s_peak\": " + Format(peak) + ", \"s_boost\": " + Format(boost) + ", \"s_length_scale\": " + Format(lengthScale) +
-                , \"s_own_pauses\": " + (own ? "1" : "0") + ", \"s_sentence_add_ms\": " + Format(sentence) + ", \"s_comma_add_ms\": " + Format(comma) +
+                ", \"s_own_pauses\": " + (own ? "1" : "0") + ", \"s_sentence_add_ms\": " + Format(sentence) + ", \"s_comma_add_ms\": " + Format(comma) +
                 ", \"s_paragraph_add_ms\": " + Format(paragraph) + " }";
             Match existing = Regex.Match(text, SpeakerPattern(number));
             text = existing.Success ? text.Substring(0, existing.Index) + block + text.Substring(existing.Index + existing.Length) : WithBlock(text, block);
