@@ -167,7 +167,7 @@ $alba = Get-ItemProperty (Join-Path $Tokens64 'ModernVoices_en_GB-alba-medium\At
 Check ($alba.Language -eq '809' -and $alba.Gender -eq 'Female') "Alba tagged British, female ($($alba.Language), $($alba.Gender))"
 Check ((Get-Content (Join-Path $albaDir 'voice.json') -Raw) -match '"peak": 1,') 'voice.json: loudness set (Amplify MAX, 1.5x)'
 $settingsText = Get-Content $settingsFile -Raw
-Check ($settingsText -match '"speed_percent": 100' -and $settingsText -match '"sentence_ms": 500' -and $settingsText -match '"paragraph_ms": 1200' -and $settingsText -match '"output_percent": 50') 'settings.json: speed 100%, sentence 500 ms, paragraph 1200 ms, output volume 50%'
+Check ($settingsText -match '"speed_percent": 100' -and $settingsText -match '"sentence_ms": 500' -and $settingsText -match '"comma_ms": 100' -and $settingsText -match '"paragraph_ms": 1200' -and $settingsText -match '"output_percent": 50' -and $settingsText -match '"pause_offsets": 1') 'settings.json: speed 100%, sentence 500 ms, comma 100 ms, paragraph 1200 ms, output volume 50%, marked as having pause offsets'
 # (The loudness checks below measure against a known level: every voice amplified to MAX, the output at 100%.)
 . (Join-Path $App 'installer\VoiceConvert.ps1')
 foreach ($voiceDir in Get-ChildItem (Split-Path $albaDir) -Directory) { Set-VoiceSettings $voiceDir.FullName 1 1.5 1 }
@@ -333,13 +333,40 @@ $withOne = Measure-Speech $albaName $one
 Check ($withOne.Tail -lt $baseOne.Tail + 150) ("no gap after the last sentence: silence at the end {0:N0} ms with a 1000 ms sentence gap, {1:N0} ms without" -f $withOne.Tail, $baseOne.Tail)
 Set-GlobalPauses $settingsFile 0 600 0
 Check-Added 'comma gap 600 ms (each part said separately)' $baseComma (Measure-Speech $albaName $comma) 600 80
-# A voice's own pauses: Alba 300 ms while every other voice has 1000.
+# A voice's own pauses (0.19.13: + or - ms on those for every voice): Alba -700 (300 ms) while every
+# other voice has 1000; +400 (1400 ms); -1000 (none: never below 0).
 Set-GlobalPauses $settingsFile 1000 0 2000
-Set-VoicePauses $albaDir $true 300 0 600
-Check-Added "Alba's own sentence gap 300 ms" $base (Measure-Speech $albaName $two) 300 30
+Set-VoicePauses $albaDir $true -700 0 0
+Check-Added "Alba's own sentence offset -700 ms: 300 ms" $base (Measure-Speech $albaName $two) 300 30
 Check-Added 'Northern English Male still the global 1000 ms' $baseMale (Measure-Speech $maleName $two) 1000 30
-Set-VoicePauses $albaDir $false 300 0 600
+Set-VoicePauses $albaDir $true 400 0 0
+Check-Added "Alba's own sentence offset +400 ms: 1400 ms" $base (Measure-Speech $albaName $two) 1400 30
+Set-VoicePauses $albaDir $true -1000 0 0
+Check-Added "Alba's own sentence offset -1000 ms: none (1000 - 1000)" $base (Measure-Speech $albaName $two) 0 30
+$albaPauses = Get-VoicePauses $albaDir
+Check ($albaPauses.Own -and $albaPauses.Sentence -eq -1000 -and $albaPauses.Comma -eq 0) "Alba's offsets read back (own $($albaPauses.Own), sentence $($albaPauses.Sentence) ms)"
+$threw = $false
+try { Set-VoicePauses $albaDir $true 0 600 0 } catch { $threw = $true }
+Check $threw 'a comma offset beyond +500 ms is refused'
+Set-VoicePauses $albaDir $false -700 0 0
 Check-Added 'Alba back on the global 1000 ms' $base (Measure-Speech $albaName $two) 1000 30
+# Own pauses saved before 0.19.13 (absolute) are reset by the installer (Reset-OldOwnPauses): Alba's own
+# file in the old form, ticked at 300 ms, and an old speaker block; after, the global 1000 ms, unticked.
+$albaOwnFile = Get-VoiceFile $albaDir
+$albaOwnWas = [System.IO.File]::ReadAllText($albaOwnFile)
+$oldForm = [regex]::Replace($albaOwnWas, '"pauses"\s*:\s*\{[^}]*\}', '"pauses": { "own_pauses": 1, "sentence_ms": 300, "comma_ms": 0, "paragraph_ms": 600 }')
+$oldForm = $oldForm.Substring(0, $oldForm.LastIndexOf('}')).TrimEnd() + ",`n  `"speaker_3`": { `"s_peak`": 1, `"s_own_pauses`": 1, `"s_sentence_ms`": 300, `"s_comma_ms`": 0, `"s_paragraph_ms`": 600 }`n}`n"
+[System.IO.File]::WriteAllText($albaOwnFile, $oldForm)
+Check-Added 'an own pause from before 0.19.13 is not read: Alba on the global 1000 ms' $base (Measure-Speech $albaName $two) 1000 30
+Reset-OldOwnPauses (Split-Path $albaOwnFile -Parent)
+$reset = [System.IO.File]::ReadAllText($albaOwnFile)
+$resetPauses = Get-VoicePauses $albaDir
+$resetSpeaker = Get-SpeakerSettings $albaDir 3
+Check (-not $resetPauses.Own -and $resetPauses.Sentence -eq 0 -and $reset -notmatch '"(s_)?sentence_ms"' -and $resetSpeaker.Own -eq $false -and $resetSpeaker.Sentence -eq 0 -and $resetSpeaker.Peak -eq 1) "old own pauses reset: unticked, offsets 0, no absolute keys left (the speaker's other settings kept)"
+Reset-OldOwnPauses (Split-Path $albaOwnFile -Parent)
+Check ([System.IO.File]::ReadAllText($albaOwnFile) -eq $reset) 'run again, it changes nothing'
+Clear-SpeakerSettings $albaDir 3
+Set-VoicePauses $albaDir $false 0 0 0
 # (0.19.11) A voice's own Dictation speed does not change its gaps: Alba at its own 125% still gets the
 # full 1000 ms (before 0.19.11: 800 ms).
 Set-VoiceSettings $albaDir 1 1.5 0.8
@@ -348,10 +375,10 @@ $baseAlbaFast = Measure-Speech $albaName $two
 Set-GlobalPauses $settingsFile 1000 0 2000
 Check-Added "Alba at its own 125% speed: sentence gap still 1000 ms" $baseAlbaFast (Measure-Speech $albaName $two) 1000 30
 Set-VoiceSettings $albaDir 1 1.5 1
-# A speaker's own pauses: VCTK p239 300 ms; switched off again (its values kept), the global 1000 ms.
-Set-SpeakerSettings $vctkDir $vctkNumber 1 1.5 1 $true 300 0 600
-Check-Added "VCTK p239's own sentence gap 300 ms" $baseVctk (Measure-Speech $vctkName $two) 300 30
-Set-SpeakerSettings $vctkDir $vctkNumber 1 1.5 1 $false 300 0 600
+# A speaker's own pauses: VCTK p239 -700 (300 ms); switched off again (its values kept), the global 1000 ms.
+Set-SpeakerSettings $vctkDir $vctkNumber 1 1.5 1 $true -700 0 0
+Check-Added "VCTK p239's own sentence offset -700 ms: 300 ms" $baseVctk (Measure-Speech $vctkName $two) 300 30
+Set-SpeakerSettings $vctkDir $vctkNumber 1 1.5 1 $false -700 0 0
 Check-Added 'VCTK p239 back on the global 1000 ms' $baseVctk (Measure-Speech $vctkName $two) 1000 30
 # Speed for every voice 125%: speech and gaps 1.25x as fast (sentence gap 1000 ms -> 800 ms).
 Set-GlobalSpeed $settingsFile 125
@@ -390,12 +417,12 @@ if (Test-Path $readerExe) {
 
 Step 'Repair (registers everything again; settings kept)'
 Set-VoiceSettings $albaDir 0.8 2 1
-Set-SpeakerSettings $vctkDir $vctkNumber 0.6 1 1 $true 300 0 600
+Set-SpeakerSettings $vctkDir $vctkNumber 0.6 1 1 $true -300 0 0
 $code = Invoke-Install @('-Repair', '-Unattended', '-NoPause')
 Check ($code -eq 0) 'repair finished without errors'
 [void](Test-Speech $PS64 64 3 @{ $albaName = 0.8; $vctkName = 0.6 })
 $kept = Get-SpeakerSettings $vctkDir $vctkNumber
-Check ($kept.Peak -eq 0.6 -and $kept.Own -and $kept.Sentence -eq 300) "a speaker's own settings are kept too (VCTK p239: peak $($kept.Peak), own sentence gap $($kept.Sentence) ms)"
+Check ($kept.Peak -eq 0.6 -and $kept.Own -and $kept.Sentence -eq -300) "a speaker's own settings are kept too (VCTK p239: peak $($kept.Peak), own sentence offset $($kept.Sentence) ms)"
 Set-VoiceSettings $albaDir 1 1.5 1
 Clear-SpeakerSettings $vctkDir $vctkNumber
 
@@ -469,6 +496,11 @@ Set-GlobalSpeed $settingsFile 115
 # (As a version before 0.12.0 left things: the settings files in the program's folder, a voice's settings in
 # its voice.json, no settings folder.)
 Copy-Item $settingsFile (Join-Path $App 'settings.json')
+# (0.19.13) An install from before it: no "pause_offsets" mark, and the old default comma pause, 60 ms.
+$oldSettings = Join-Path $App 'settings.json'
+$oldText = [regex]::Replace([System.IO.File]::ReadAllText($oldSettings), '"pause_offsets"\s*:\s*1\s*,?\s*', '')
+[System.IO.File]::WriteAllText($oldSettings, $oldText)
+Set-GlobalPauses $oldSettings 500 60 1200
 Copy-Item $rulesFile (Join-Path $App 'dictionary.txt')
 $albaJson = Join-Path $albaDir 'voice.json'
 $albaJsonWas = [System.IO.File]::ReadAllText($albaJson)
@@ -481,6 +513,8 @@ Check ($code -eq 0) 'update finished without errors'
 Check ((Get-ItemProperty $ourKey).DisplayVersion -eq $versionNow -and $versionNow -ne '0.0.1') "Installed apps shows this version again ($versionNow)"
 Check (-not (Test-Path $oldDll) -and -not (Test-Path $oldScript)) "the older version's leftover program files are gone"
 Check ((Get-GlobalSpeed $settingsFile) -eq 115) 'the speed set before the update is kept'
+$updatedPauses = Get-Pauses $settingsFile
+Check ($updatedPauses.Comma -eq 100 -and $updatedPauses.Sentence -eq 500 -and [System.IO.File]::ReadAllText($settingsFile) -match '"pause_offsets"\s*:\s*1') "the old default comma pause 60 ms becomes 100 (once: marked), the rest kept (sentence $($updatedPauses.Sentence), comma $($updatedPauses.Comma) ms)"
 Check ((Test-Path $settingsFile) -and (Test-Path $rulesFile) -and -not (Test-Path (Join-Path $App 'settings.json')) -and -not (Test-Path (Join-Path $App 'dictionary.txt'))) 'the settings of a version before 0.12.0 are moved from the program folder to the settings folder'
 $after = @(Get-Dictionary $rulesFile)
 Check (@($after | Where-Object { $_.From -eq 'Niamh' -and $_.To -eq 'Neev' }).Count -eq 1 -and @($after | Where-Object { $_.From -eq ':)' -and $_.To -eq 'smile' }).Count -eq 1 -and @($after | Where-Object { $_.From -eq ':D' -and -not $_.On }).Count -eq 1 -and @($after | Where-Object { $_.From -eq '<3' }).Count -eq 0 -and $after.Count -eq 3) "pronunciation rules: the added, changed, switched off and removed ones are as they were left ($($after.Count) rules)"

@@ -86,7 +86,7 @@ $Voices = @($Voices | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Tri
 . (Join-Path $Here 'VoiceConvert.ps1')
 . (Join-Path $Here 'Languages.ps1')
 
-$Version = '0.19.12'
+$Version = '0.19.13'
 $AppName = 'Modern Voices for Windows'      # its folders' and Start menu folder's name (kept: updates find them by it)
 $ProductName = 'Modern Voices'             # the program's name, where it is shown
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
@@ -544,6 +544,17 @@ function Initialize-SettingsFolder {
         Set-GlobalPauses $SettingsFile $PauseDefaults.Sentence $PauseDefaults.Comma $PauseDefaults.Paragraph
         Set-OutputVolume $SettingsFile 50      # (a new install starts at half: since 0.18.9)
     }
+    # (0.19.13) Once per install, marked by "pause_offsets": 1 in settings.json: the comma pause for every
+    # voice moves from the old default 60 ms to the new 100 (his choice: he never picked 60 himself; any
+    # other value stays). Voices' own pauses from before (absolute) are reset to none: Reset-OldOwnPauses
+    # changes only files still in the old form, so it runs every time.
+    $settingsText = [System.IO.File]::ReadAllText($SettingsFile, $script:PevUtf8)
+    if ($settingsText -notmatch '"pause_offsets"\s*:') {
+        $was = Get-Pauses $SettingsFile
+        if ($was.Comma -eq 60) { Set-GlobalPauses $SettingsFile $was.Sentence $PauseDefaults.Comma $was.Paragraph }
+        Set-GlobalNumber $SettingsFile 'pause_offsets' 1
+    }
+    Reset-OldOwnPauses (Join-Path $SettingsFolder 'voices')
 }
 
 # --- names --------------------------------------------------------------------------------------------

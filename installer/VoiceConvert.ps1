@@ -10,12 +10,13 @@
 #     boost: above 1, the quieter parts are lifted more than the loud ones (a soft limiter, tanh), so
 #            the voice is louder overall without its peaks clipping. 1 = none, 1.5 mild, 2-3 strong.
 #   "inference": { "length_scale": 1 }   speed: higher is slower
-#   "pauses": { "own_pauses": 1, "sentence_ms": 500, "comma_ms": 100, "paragraph_ms": 1200 }
-#     this voice's own pauses (with own_pauses 1; else the program's settings.json, same keys, applies)
+#   "pauses": { "own_pauses": 1, "sentence_add_ms": 20, "comma_add_ms": -10, "paragraph_add_ms": 0 }
+#     (in the voice's own settings file; since 0.19.13) with own_pauses 1, + or - ms on the pauses for
+#     every voice (the program's settings.json: "pauses": { "sentence_ms", "comma_ms", "paragraph_ms" },
 #     the silence added to the voice's own pause after a sentence, at a comma (0 = commas untouched)
-#     and at a line break, in milliseconds at rate 0, 100% speed and the voice's own speed: faster
-#     speech, shorter gaps, in proportion
-#   "speaker_12": { "s_peak": 1, "s_boost": 1.5, "s_length_scale": 1, "s_own_pauses": 0, "s_sentence_ms": 500, ... }
+#     and at a line break, in milliseconds at rate 0 and 100% speed: faster speech, shorter gaps); a
+#     total below 0 is 0. A voice's absolute sentence_ms and the like from before 0.19.13 are not read.
+#   "speaker_12": { "s_peak": 1, "s_boost": 1.5, "s_length_scale": 1, "s_own_pauses": 0, "s_sentence_add_ms": 0, ... }
 #     (in the voice's own settings file only) what speaker 12 of a voice of several speakers has of its
 #     own; a speaker without one is as the voice has it
 # The program's settings.json also has "speed_percent": the speed every voice speaks at before a
@@ -220,6 +221,15 @@ function Set-VoiceSettings([string]$Dir, [double]$Peak, [double]$Boost, [double]
 
 $script:PauseDefaults = @{ Sentence = 500; Comma = 100; Paragraph = 1200 }
 $script:PauseLimits = @{ Sentence = 2000; Comma = 1000; Paragraph = 3000 }
+# (0.19.13) A voice's or speaker's own offsets on those: from -limit to +limit.
+$script:OffsetLimits = @{ Sentence = 1000; Comma = 500; Paragraph = 1500 }
+
+function Test-Offsets([double]$Sentence, [double]$Comma, [double]$Paragraph) {
+    foreach ($pair in @(@('sentence', $Sentence, $script:OffsetLimits.Sentence), @('comma', $Comma, $script:OffsetLimits.Comma),
+                        @('paragraph', $Paragraph, $script:OffsetLimits.Paragraph))) {
+        if ([math]::Abs($pair[1]) -gt $pair[2]) { throw "The $($pair[0]) offset must be from -$($pair[2]) to +$($pair[2]) ms (it is $(Format-Number $pair[1]))." }
+    }
+}
 
 function Test-Pauses([double]$Sentence, [double]$Comma, [double]$Paragraph) {
     foreach ($pair in @(@('sentence', $Sentence, $script:PauseLimits.Sentence), @('comma', $Comma, $script:PauseLimits.Comma),
@@ -344,18 +354,51 @@ function Set-Dictionary([string]$Path, $Rules, [bool]$Off = $false) {
 
 # A voice's own pauses ($Own true) or not (the global ones apply; its values are kept for next time).
 function Set-VoicePauses([string]$Dir, [bool]$Own, [double]$Sentence, [double]$Comma, [double]$Paragraph) {
-    Test-Pauses $Sentence $Comma $Paragraph
-    Set-PausesBlock (Get-VoiceFile $Dir) (Format-PausesBlock $Sentence $Comma $Paragraph $Own)
+    Test-Offsets $Sentence $Comma $Paragraph
+    Set-PausesBlock (Get-VoiceFile $Dir) (Format-OffsetsBlock $Sentence $Comma $Paragraph $Own)
 }
-# The pauses set for a voice (by its folder): as Get-Pauses.
+function Format-OffsetsBlock([double]$Sentence, [double]$Comma, [double]$Paragraph, [bool]$Own) {
+    return "`"pauses`": {`n    `"own_pauses`": $([int]$Own),`n    `"sentence_add_ms`": $(Format-Number $Sentence),`n    `"comma_add_ms`": $(Format-Number $Comma),`n    `"paragraph_add_ms`": $(Format-Number $Paragraph)`n  }"
+}
+# A voice's own pause offsets (by its folder): Own, Stored (it has a pauses block), Sentence, Comma,
+# Paragraph (+ or - ms; 0 where it says nothing, and for a block from before 0.19.13).
 function Get-VoicePauses([string]$Dir) {
-    return (Get-Pauses -From (Get-VoiceText $Dir))
+    $text = Get-VoiceText $Dir
+    $c = [Globalization.CultureInfo]::InvariantCulture
+    $read = {
+        param($key)
+        $m = [regex]::Match($text, '"' + $key + '"\s*:\s*' + $script:PevNumber)
+        if ($m.Success) { [double]::Parse($m.Groups[1].Value, $c) } else { 0 }
+    }
+    return [pscustomobject]@{ Own = ((& $read 'own_pauses') -ge 1); Stored = ($text -match '"pauses"\s*:')
+        Sentence = (& $read 'sentence_add_ms'); Comma = (& $read 'comma_add_ms'); Paragraph = (& $read 'paragraph_add_ms') }
+}
+
+# (0.19.13, his choice) Own pauses saved before 0.19.13 were absolute (sentence_ms ...; a speaker's
+# s_sentence_ms ...): they are reset, not converted. Each voice's own settings file in $Folder whose
+# pauses block has no offsets gets own_pauses 0 and offsets 0; each speaker block with the old keys gets
+# s_own_pauses 0 and offsets 0. Files already in the new form are left alone, so it does nothing twice.
+function Reset-OldOwnPauses([string]$Folder) {
+    if (-not $Folder -or -not (Test-Path $Folder)) { return }
+    foreach ($file in @(Get-ChildItem -LiteralPath $Folder -Filter '*.json' -File -ErrorAction SilentlyContinue)) {
+        $text = [System.IO.File]::ReadAllText($file.FullName, $script:PevUtf8)
+        $was = $text
+        $block = [regex]::Match($text, '"pauses"\s*:\s*\{[^}]*\}')
+        if ($block.Success -and $block.Value -notmatch '_add_ms"') {
+            $text = $text.Substring(0, $block.Index) + (Format-OffsetsBlock 0 0 0 $false) + $text.Substring($block.Index + $block.Length)
+        }
+        $text = [regex]::Replace($text, '"s_own_pauses"\s*:\s*-?[\d.]+\s*,\s*"s_sentence_ms"\s*:\s*-?[\d.]+\s*,\s*"s_comma_ms"\s*:\s*-?[\d.]+\s*,\s*"s_paragraph_ms"\s*:\s*-?[\d.]+',
+            '"s_own_pauses": 0, "s_sentence_add_ms": 0, "s_comma_add_ms": 0, "s_paragraph_add_ms": 0')
+        # (Any old key left on its own, in a block written by hand: the engine ignores it; it is taken out.)
+        $text = [regex]::Replace($text, ',\s*"s_(sentence|comma|paragraph)_ms"\s*:\s*-?[\d.]+', '')
+        if ($text -ne $was) { Set-SettingsText $file.FullName $text }
+    }
 }
 
 # --- a speaker's own settings (a voice of several speakers; since 0.18.13) ------------------------------
 # A block "speaker_<number>": { ... } in the voice's own settings file. The number is the model's (the
 # token's SpeakerId). Its keys are the voice's own with s_ in front (s_peak, s_boost, s_length_scale,
-# s_own_pauses, s_sentence_ms, s_comma_ms, s_paragraph_ms), so that a search for a voice's key never
+# s_own_pauses, s_sentence_add_ms, s_comma_add_ms, s_paragraph_add_ms: + or - ms since 0.19.13), so that a search for a voice's key never
 # finds a speaker's. A speaker without a block, or whatever a block leaves out, is as the voice has it.
 # The engine (text::speaker_block) and Modern Voices Config (Store.GetSpeaker) read it the same way.
 function Get-SpeakerPattern([int]$Number) { return '"speaker_' + $Number + '"\s*:\s*\{([^}]*)\}' }
@@ -374,20 +417,20 @@ function Get-SpeakerSettings([string]$Dir, [int]$Number) {
     $ownPauses = & $read 's_own_pauses'
     return [pscustomobject]@{ Stored = $block.Success; Peak = (& $read 's_peak'); Boost = (& $read 's_boost'); LengthScale = (& $read 's_length_scale')
         Own = $(if ($null -ne $ownPauses) { $ownPauses -ge 1 } else { $null })
-        Sentence = (& $read 's_sentence_ms'); Comma = (& $read 's_comma_ms'); Paragraph = (& $read 's_paragraph_ms') }
+        Sentence = (& $read 's_sentence_add_ms'); Comma = (& $read 's_comma_add_ms'); Paragraph = (& $read 's_paragraph_add_ms') }
 }
 
-# Records everything a speaker has of its own: loudness, speed, and its pauses ($OwnPauses true: its own;
+# Records everything a speaker has of its own: loudness, speed, and its pause offsets ($OwnPauses true: they apply;
 # false: those for every voice apply, its values kept for next time).
 function Set-SpeakerSettings([string]$Dir, [int]$Number, [double]$Peak, [double]$Boost, [double]$LengthScale,
-                             [bool]$OwnPauses = $false, [double]$Sentence = 500, [double]$Comma = 100, [double]$Paragraph = 1200) {
+                             [bool]$OwnPauses = $false, [double]$Sentence = 0, [double]$Comma = 0, [double]$Paragraph = 0) {
     if ($Number -lt 0) { throw 'no speaker number' }
     Test-VoiceSettings $Peak $Boost $LengthScale
-    Test-Pauses $Sentence $Comma $Paragraph
+    Test-Offsets $Sentence $Comma $Paragraph
     $path = Get-VoiceFile $Dir
     $text = Get-SettingsText $path
     $block = "`"speaker_$Number`": { `"s_peak`": $(Format-Number $Peak), `"s_boost`": $(Format-Number $Boost), `"s_length_scale`": $(Format-Number $LengthScale), " +
-        "`"s_own_pauses`": $([int]$OwnPauses), `"s_sentence_ms`": $(Format-Number $Sentence), `"s_comma_ms`": $(Format-Number $Comma), `"s_paragraph_ms`": $(Format-Number $Paragraph) }"
+        "`"s_own_pauses`": $([int]$OwnPauses), `"s_sentence_add_ms`": $(Format-Number $Sentence), `"s_comma_add_ms`": $(Format-Number $Comma), `"s_paragraph_add_ms`": $(Format-Number $Paragraph) }"
     $existing = [regex]::Match($text, (Get-SpeakerPattern $Number))
     if ($existing.Success) {
         $text = $text.Substring(0, $existing.Index) + $block + $text.Substring($existing.Index + $existing.Length)

@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.12.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.13.0")]
 
 namespace ModernVoicesConfig
 {
@@ -817,6 +817,9 @@ namespace ModernVoicesConfig
         public const int SentenceLimit = 2000, CommaLimit = 1000, ParagraphLimit = 3000;
         public const int SentenceDefault = 500, CommaDefault = 100, ParagraphDefault = 1200;
         public const int SpeedDefault = 100;
+        // (0.19.13) A voice's or speaker's own pauses are offsets, + or - ms on the pauses for every voice,
+        // each from -limit to +limit (the total is never below 0: the engine's text::Pauses::plus).
+        public const int SentenceOffsetLimit = 1000, CommaOffsetLimit = 500, ParagraphOffsetLimit = 1500;
         public const double MaxPeak = 1;
 
         static string Format(double number) { return number.ToString("0.###", CultureInfo.InvariantCulture); }
@@ -922,13 +925,33 @@ namespace ModernVoicesConfig
             return p;
         }
         public static Pauses GetPauses(string path) { return PausesOf(ReadAll(path)); }
-        public static Pauses GetVoicePauses(string dir) { return PausesOf(VoiceText(dir)); }
+        // (0.19.13) A voice's own pause offsets: Own (own_pauses), Stored (it has a pauses block), and the
+        // three offsets (sentence_add_ms, comma_add_ms, paragraph_add_ms; 0 where it says nothing). The
+        // absolute sentence_ms and the like a voice's file had before 0.19.13 are not read (reset, his choice).
+        public static Pauses GetVoicePauses(string dir)
+        {
+            string text = VoiceText(dir);
+            Pauses p = new Pauses();
+            p.Own = (Read(text, "own_pauses") ?? 0) >= 1;
+            p.Stored = Regex.IsMatch(text, "\"pauses\"\\s*:");
+            p.Sentence = Read(text, "sentence_add_ms") ?? 0;
+            p.Comma = Read(text, "comma_add_ms") ?? 0;
+            p.Paragraph = Read(text, "paragraph_add_ms") ?? 0;
+            return p;
+        }
 
         static void CheckPauses(double sentence, double comma, double paragraph)
         {
             if (sentence < 0 || sentence > SentenceLimit) { throw new ArgumentException("The sentence gap must be from 0 to " + SentenceLimit + " ms (it is " + Format(sentence) + ")."); }
             if (comma < 0 || comma > CommaLimit) { throw new ArgumentException("The comma gap must be from 0 to " + CommaLimit + " ms (it is " + Format(comma) + ")."); }
             if (paragraph < 0 || paragraph > ParagraphLimit) { throw new ArgumentException("The paragraph gap must be from 0 to " + ParagraphLimit + " ms (it is " + Format(paragraph) + ")."); }
+        }
+
+        static void CheckOffsets(double sentence, double comma, double paragraph)
+        {
+            if (Math.Abs(sentence) > SentenceOffsetLimit) { throw new ArgumentException("The sentence offset must be from -" + SentenceOffsetLimit + " to +" + SentenceOffsetLimit + " ms (it is " + Format(sentence) + ")."); }
+            if (Math.Abs(comma) > CommaOffsetLimit) { throw new ArgumentException("The comma offset must be from -" + CommaOffsetLimit + " to +" + CommaOffsetLimit + " ms (it is " + Format(comma) + ")."); }
+            if (Math.Abs(paragraph) > ParagraphOffsetLimit) { throw new ArgumentException("The paragraph offset must be from -" + ParagraphOffsetLimit + " to +" + ParagraphOffsetLimit + " ms (it is " + Format(paragraph) + ")."); }
         }
 
         // Puts a "pauses" block in a settings file (made if missing), in place of the one there.
@@ -954,17 +977,20 @@ namespace ModernVoicesConfig
             SetPausesBlock(path, PausesBlock(sentence, comma, paragraph, null));
         }
 
-        // A voice's own pauses (own true) or not (the global ones apply; its values are kept for next time).
+        // A voice's own pause offsets, + or - ms on the pauses for every voice (own true) or not (the pauses
+        // for every voice as they are; its offsets are kept for next time).
         public static void SetVoicePauses(string dir, bool own, double sentence, double comma, double paragraph)
         {
-            CheckPauses(sentence, comma, paragraph);
-            SetPausesBlock(App.VoiceFile(dir), PausesBlock(sentence, comma, paragraph, own));
+            CheckOffsets(sentence, comma, paragraph);
+            SetPausesBlock(App.VoiceFile(dir), "\"pauses\": {\n    \"own_pauses\": " + (own ? "1" : "0") + ",\n    \"sentence_add_ms\": " + Format(sentence) +
+                ",\n    \"comma_add_ms\": " + Format(comma) + ",\n    \"paragraph_add_ms\": " + Format(paragraph) + "\n  }");
         }
 
         // ---- A speaker's own settings (a voice of several speakers; since 0.18.13): a block
         // "speaker_<number>": { ... } in the voice's own settings file. The number is the model's (the
         // token's SpeakerId). Its keys are the voice's own with s_ in front (s_peak, s_boost,
-        // s_length_scale, s_own_pauses, s_sentence_ms, s_comma_ms, s_paragraph_ms), so that a search for a
+        // s_length_scale, s_own_pauses, s_sentence_add_ms, s_comma_add_ms, s_paragraph_add_ms: offsets
+        // since 0.19.13), so that a search for a
         // voice's key never finds a speaker's. A speaker without a block, or whatever a block leaves out,
         // is as the voice has it (so settings from before 0.18.13 still hold for every speaker until one
         // is changed). The engine (text::speaker_block) and VoiceConvert.ps1 read it the same way.
@@ -980,7 +1006,7 @@ namespace ModernVoicesConfig
             s.Peak = Read(text, "s_peak"); s.Boost = Read(text, "s_boost"); s.LengthScale = Read(text, "s_length_scale");
             double? own = Read(text, "s_own_pauses");
             if (own.HasValue) { s.Own = own.Value >= 1; }
-            s.Sentence = Read(text, "s_sentence_ms"); s.Comma = Read(text, "s_comma_ms"); s.Paragraph = Read(text, "s_paragraph_ms");
+            s.Sentence = Read(text, "s_sentence_add_ms"); s.Comma = Read(text, "s_comma_add_ms"); s.Paragraph = Read(text, "s_paragraph_add_ms");
             return s;
         }
 
@@ -990,12 +1016,12 @@ namespace ModernVoicesConfig
         {
             if (number < 0) { throw new ArgumentException("no speaker number"); }
             CheckVoice(peak, boost, lengthScale);
-            CheckPauses(sentence, comma, paragraph);
+            CheckOffsets(sentence, comma, paragraph);
             string path = App.VoiceFile(dir);
             string text = ToChange(path);
             string block = "\"speaker_" + number + "\": { \"s_peak\": " + Format(peak) + ", \"s_boost\": " + Format(boost) + ", \"s_length_scale\": " + Format(lengthScale) +
-                ", \"s_own_pauses\": " + (own ? "1" : "0") + ", \"s_sentence_ms\": " + Format(sentence) + ", \"s_comma_ms\": " + Format(comma) +
-                ", \"s_paragraph_ms\": " + Format(paragraph) + " }";
+                , \"s_own_pauses\": " + (own ? "1" : "0") + ", \"s_sentence_add_ms\": " + Format(sentence) + ", \"s_comma_add_ms\": " + Format(comma) +
+                ", \"s_paragraph_add_ms\": " + Format(paragraph) + " }";
             Match existing = Regex.Match(text, SpeakerPattern(number));
             text = existing.Success ? text.Substring(0, existing.Index) + block + text.Substring(existing.Index + existing.Length) : WithBlock(text, block);
             Replace(path, text);
@@ -2097,7 +2123,7 @@ namespace ModernVoicesConfig
         public int FrameGap { get { return 2 * (Px(10) + 3 + NameInset); } }
         int FramePad { get { return FrameGap - 3 - NameInset; } }
         // The value column of a framed section: the widest value its sliders show.
-        public static readonly string[] ValueSamples = { "MAX", "off (default)", "150%", "200%", "2.5x", "none", "+3000 ms", "none added", "none (as said)" };
+        public static readonly string[] ValueSamples = { "MAX", "off (default)", "150%", "200%", "2.5x", "none", "+3000 ms", "\u22121500 ms", "none added", "no change", "none (as said)" };
         public string WidestValue
         {
             get
@@ -2114,7 +2140,7 @@ namespace ModernVoicesConfig
         }
         int ValueFit { get { return 6 + ValueLabelWidth; } }
         // (0.18.20) The value column of a framed section: room for the widest value that stays on one line.
-        public static readonly string[] OneLineValues = { "MAX", "150%", "200%", "2.5x", "+3000 ms", "none added" };
+        public static readonly string[] OneLineValues = { "MAX", "150%", "200%", "2.5x", "+3000 ms", "\u22121500 ms", "none added", "no change" };
         int OneLineValueFit
         {
             get
@@ -3071,12 +3097,13 @@ namespace ModernVoicesConfig
             OwnBox.AutoSize = true; OwnBox.Enabled = false; OwnBox.Checked = false;
             OwnBox.Margin = new Padding(3 + NameInset, 3, 3, 3);      // (its box, not its words, starts at that edge)
             gapGrid = Line("auto", "fill", "auto");
-            Sliders["Sentence gap"] = AddSlider(gapGrid, "Sentence pause", 0, Store.SentenceLimit, 50, 250, 250, true);
-            Sliders["Comma gap"] = AddSlider(gapGrid, "Comma pause", 0, Store.CommaLimit, 50, 250, 250, true);
-            Sliders["Paragraph gap"] = AddSlider(gapGrid, "Paragraph gap", 0, Store.ParagraphLimit, 50, 250, 250, true);
-            Describe(Sliders["Sentence gap"], "Extra silence after each sentence, for this voice.");
-            Describe(Sliders["Comma gap"], "Extra silence at each comma, semicolon and colon, for this voice.");
-            Describe(Sliders["Paragraph gap"], "Extra silence when a new line or paragraph starts, for this voice.");
+            // (0.19.13) + or - ms on the pauses for all voices (Speed & Pauses), 0 in the middle.
+            Sliders["Sentence gap"] = AddSlider(gapGrid, "Sentence pause", -Store.SentenceOffsetLimit, Store.SentenceOffsetLimit, 10, 50, 250, true);
+            Sliders["Comma gap"] = AddSlider(gapGrid, "Comma pause", -Store.CommaOffsetLimit, Store.CommaOffsetLimit, 10, 50, 250, true);
+            Sliders["Paragraph gap"] = AddSlider(gapGrid, "Paragraph gap", -Store.ParagraphOffsetLimit, Store.ParagraphOffsetLimit, 10, 50, 250, true);
+            Describe(Sliders["Sentence gap"], "Longer or shorter than the sentence pause for all voices, for this voice.");
+            Describe(Sliders["Comma gap"], "Longer or shorter than the comma pause for all voices, for this voice.");
+            Describe(Sliders["Paragraph gap"], "Longer or shorter than the paragraph gap for all voices, for this voice.");
             PauseFrame = Frame();
             FrameSliders(PauseFrame, gapGrid, sectionLeft, Px(16));
             // The default voice's box starts where the frames' lines do; the speaker and the output volume
@@ -4519,8 +4546,14 @@ namespace ModernVoicesConfig
             if (ms <= 0) { return kind == "Comma gap" ? "none (as said)" : "none added"; }
             return "+" + ms + " ms";
         }
+        // (0.19.13) An override slider's value: "+20 ms", "\u221210 ms" (a minus sign), "no change".
+        public static string FormatOffset(int ms)
+        {
+            if (ms == 0) { return "no change"; }
+            return (ms > 0 ? "+" : "\u2212") + Math.Abs(ms) + " ms";
+        }
 
-        void UpdateSliderLabels()
+        public void UpdateSliderLabels()
         {
             if (SpeedBar == null || Sliders.Count < 6 || GlobalBars.Count < 3) { return; }
             int volume = Sliders["Volume"].Bar.Value;
@@ -4532,7 +4565,7 @@ namespace ModernVoicesConfig
             SpeedValue.Text = SpeedBar.Value + "%";
             foreach (string k in GapKeys)
             {
-                Sliders[k].Value.Text = FormatGap(RoundedMs(Sliders[k].Bar.Value), k);
+                Sliders[k].Value.Text = FormatOffset(RoundedMs(Sliders[k].Bar.Value));
                 Slider g = GlobalBars[k];
                 int ms = RoundedMs(g.Bar.Value);
                 g.Value.Text = FormatGap(ms, k);
@@ -4772,7 +4805,7 @@ namespace ModernVoicesConfig
                 if (settings.LengthScale.HasValue && settings.LengthScale.Value > 0) { lengthScale = settings.LengthScale.Value; }
             }
             Pauses voicePauses = Store.GetVoicePauses(row.Dir);
-            Pauses shown = voicePauses.Own || voicePauses.Stored ? voicePauses : Store.GetPauses(App.SettingsFile);
+            Pauses shown = voicePauses;
             bool own = voicePauses.Own;
             int number = SpeakerNumber(row);
             if (number >= 0)
@@ -4791,9 +4824,10 @@ namespace ModernVoicesConfig
             int speed = Clamp(Math.Round(100 / lengthScale), 25, 200);
             string sound = "Speed: " + speed + "%    Boost: " + (boostShown <= 1.0 ? "none" : boostShown.ToString("0.0", CultureInfo.InvariantCulture) + "x") +
                 "    Amplify: " + (volume == 0 ? "off" : volume >= 100 ? "MAX" : volume + "%");
-            string pauses = own ? "Pauses: sentence " + FormatGap(RoundedMs(Clamp(shown.Sentence, 0, Store.SentenceLimit)), "Sentence gap") +
-                    ", comma " + FormatGap(RoundedMs(Clamp(shown.Comma, 0, Store.CommaLimit)), "Comma gap") +
-                    ", paragraph " + FormatGap(RoundedMs(Clamp(shown.Paragraph, 0, Store.ParagraphLimit)), "Paragraph gap")
+            // (0.19.13: its offsets on the pauses for all voices. The file is UTF-8, so the minus sign is kept.)
+            string pauses = own ? "Pauses: sentence " + FormatOffset(RoundedMs(Clamp(shown.Sentence, -Store.SentenceOffsetLimit, Store.SentenceOffsetLimit))) +
+                    ", comma " + FormatOffset(RoundedMs(Clamp(shown.Comma, -Store.CommaOffsetLimit, Store.CommaOffsetLimit))) +
+                    ", paragraph " + FormatOffset(RoundedMs(Clamp(shown.Paragraph, -Store.ParagraphOffsetLimit, Store.ParagraphOffsetLimit)))
                 : "Pauses: Default";
             return new string[] { sound, pauses };
         }
@@ -4839,7 +4873,7 @@ namespace ModernVoicesConfig
                 if (settings.LengthScale.HasValue && settings.LengthScale.Value > 0) { lengthScale = settings.LengthScale.Value; }
             }
             Pauses voicePauses = Store.GetVoicePauses(row.Dir);
-            Pauses shown = voicePauses.Own || voicePauses.Stored ? voicePauses : Store.GetPauses(App.SettingsFile);
+            Pauses shown = voicePauses;      // (offsets: 0 when it has none)
             // A speaker of a voice of several: what it has of its own, over the voice's.
             int number = SpeakerNumber(row);
             if (number >= 0)
@@ -4857,9 +4891,9 @@ namespace ModernVoicesConfig
             try
             {
                 OwnBox.Checked = voicePauses.Own;      // (its sliders show either way since 0.19.5, greyed when unticked)
-                Sliders["Sentence gap"].Bar.Value = Clamp(shown.Sentence, 0, Store.SentenceLimit);
-                Sliders["Comma gap"].Bar.Value = Clamp(shown.Comma, 0, Store.CommaLimit);
-                Sliders["Paragraph gap"].Bar.Value = Clamp(shown.Paragraph, 0, Store.ParagraphLimit);
+                Sliders["Sentence gap"].Bar.Value = Clamp(shown.Sentence, -Store.SentenceOffsetLimit, Store.SentenceOffsetLimit);
+                Sliders["Comma gap"].Bar.Value = Clamp(shown.Comma, -Store.CommaOffsetLimit, Store.CommaOffsetLimit);
+                Sliders["Paragraph gap"].Bar.Value = Clamp(shown.Paragraph, -Store.ParagraphOffsetLimit, Store.ParagraphOffsetLimit);
                 Sliders["Volume"].Bar.Value = Clamp(Math.Round(peak * 10, MidpointRounding.AwayFromZero) * 10, 0, (int)(Store.MaxPeak * 100));
                 Sliders["Boost"].Bar.Value = Clamp(Math.Round(boost * 10), 10, (int)(App.MaxBoost * 10));
                 Sliders["Speed"].Bar.Value = Clamp(Math.Round(100 / lengthScale), 25, 200);
@@ -7296,7 +7330,12 @@ namespace ModernVoicesConfig
                 ui.OwnBox.Checked = true;
                 ui.UpdateOwnPauses();
                 bool shown = ui.OwnPausesShown && ui.Sliders["Sentence gap"].Bar.Enabled;
-                ui.Sliders["Sentence gap"].Bar.Value = 300;
+                ui.Sliders["Sentence gap"].Bar.Value = -300;
+                ui.Sliders["Comma gap"].Bar.Value = 40;
+                ui.UpdateSliderLabels();
+                string offsetWords = ui.Sliders["Sentence gap"].Value.Text + " / " + ui.Sliders["Comma gap"].Value.Text + " / " + ui.Sliders["Paragraph gap"].Value.Text;
+                Check(offsetWords == "\u2212300 ms / +40 ms / no change" && ui.Sliders["Sentence gap"].Bar.Minimum == -1000 && ui.Sliders["Comma gap"].Bar.Maximum == 500 &&
+                    ui.Sliders["Paragraph gap"].Bar.Minimum == -1500, "the override sliders are + or - ms on the pauses for all voices: " + offsetWords);
                 ui.SaveSettings();
                 ui.StopTimers();
                 Pauses own = Store.GetVoicePauses(dir);
@@ -7310,7 +7349,10 @@ namespace ModernVoicesConfig
                 ui.StopTimers();
                 Pauses back = Store.GetVoicePauses(dir);
                 bool greyedAgain = ui.OwnPausesGreyed;
-                Check(offFirst && shown && own.Own && own.Sentence == 300 && !back.Own && greyedAgain,
+                string ownFile = File.ReadAllText(App.VoiceFile(dir));
+                Check(ownFile.Contains("\"sentence_add_ms\": -300") && ownFile.Contains("\"comma_add_ms\": 40") && !ownFile.Contains("\"sentence_ms\""),
+                    "the voice's own file has the offsets (sentence_add_ms -300, comma_add_ms 40), no absolute gaps");
+                Check(offFirst && shown && own.Own && own.Sentence == -300 && own.Comma == 40 && !back.Own && greyedAgain,
                     "own pauses: off at first, greyed " + offFirst + "; ticked: sliders usable " + shown + ", own " + own.Own + ", sentence " + own.Sentence + " ms; unticked: own " + back.Own + ", greyed again " + greyedAgain);
                 // (0.19.6) Greyed out while dark: drawn in the darker grey (a picture of it, the tab at its foot).
                 if (pictures)
@@ -7393,7 +7435,7 @@ namespace ModernVoicesConfig
                     if (spWas.Stored)
                     {
                         Store.SetSpeaker(spDir, spNumber, spWas.Peak ?? App.DefaultPeak, spWas.Boost ?? App.DefaultBoost, spWas.LengthScale ?? 1, spWas.Own ?? false,
-                            spWas.Sentence ?? Store.SentenceDefault, spWas.Comma ?? Store.CommaDefault, spWas.Paragraph ?? Store.ParagraphDefault);
+                            spWas.Sentence ?? 0, spWas.Comma ?? 0, spWas.Paragraph ?? 0);
                     }
                 }
 

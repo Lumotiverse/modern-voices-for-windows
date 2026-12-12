@@ -196,7 +196,10 @@ says so, with a button to set it to 0. Set the speed here instead, and leave Win
 program's at 0 unless you want faster still.
 
 A voice can have its own (each speaker of a voice of several speakers likewise): in the Voice Modifier,
-tick "Override pause duration for the selected voice" and set its three pauses (greyed until it is ticked). Changes apply straight away, like volume. Preview on this tab says the Voice
+tick "Override pause duration for the selected voice" and make its three pauses longer or shorter
+than the ones for all voices: each slider is + or - milliseconds on those ("no change" in the middle;
+a pause never goes below none). The sliders are greyed until it is ticked. Changes apply straight away,
+like volume. (Own pauses set before 0.19.13 were reset by the update.) Preview on this tab says the Voice
 manager's line with the voice chosen beside it (top right, "Preview with").
 
 The window opens no larger than the screen; a tab that doesn't fit in it scrolls. The mouse wheel

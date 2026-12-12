@@ -163,7 +163,8 @@ struct Settings {
     peak: f32,
     boost: f32,
     length_scale: f32,
-    /// The voice's own pauses (`"own_pauses": 1` in its voice.json), else the global ones.
+    /// The voice's own pause offsets (`"own_pauses": 1` in its settings): + or - ms on the pauses for
+    /// every voice (since 0.19.13); None: the pauses for every voice as they are.
     own_pauses: Option<Pauses>,
 }
 
@@ -174,7 +175,7 @@ impl Settings {
             peak: number(info, "peak", 0.0).min(1.0),
             boost: number(info, "boost", 1.0).clamp(1.0, 5.0),
             length_scale: number(info, "length_scale", 1.0).clamp(0.3, 4.0),
-            own_pauses: (number(info, "own_pauses", 0.0) >= 1.0).then(|| Pauses::read(info)),
+            own_pauses: (number(info, "own_pauses", 0.0) >= 1.0).then(|| Pauses::offsets(info)),
         }
     }
 
@@ -191,7 +192,7 @@ impl Settings {
             peak: number(own, "s_peak", voice.peak).min(1.0),
             boost: number(own, "s_boost", voice.boost).clamp(1.0, 5.0),
             length_scale: number(own, "s_length_scale", voice.length_scale).clamp(0.3, 4.0),
-            own_pauses: speaker_pauses(own, Pauses::read(info)).unwrap_or(voice.own_pauses),
+            own_pauses: speaker_pauses(own, Pauses::offsets(info)).unwrap_or(voice.own_pauses),
         }
     }
 }
@@ -750,7 +751,7 @@ impl Engine_Impl {
         let gain = base_volume * (run.volume.min(100) as f32 / 100.0);
         let settings = voice.model.settings(voice.settings_file.as_deref(), voice.speaker);
         let global = global_settings(voice.settings_file.as_deref());
-        let pauses = settings.own_pauses.unwrap_or(global.pauses);
+        let pauses = settings.own_pauses.map_or(global.pauses, |offsets| global.pauses.plus(offsets));
         let dictionary = dictionary(voice.settings_file.as_deref(), &voice.language);
         // The program's rate on top of the speed set for every voice (the window's Speed and pauses
         // tab): 100% unless set; 125% is about as fast as rate +2.
@@ -993,20 +994,23 @@ mod tests {
         let set = r#"{ "inference": { "noise_scale": 0.667, "length_scale": 1.2, "noise_w": 0.8 },
             "loudness": { "peak": 0.9, "boost": 2 } }"#;
         assert_eq!(Settings::from(set), Settings { peak: 0.9, boost: 2.0, length_scale: 1.2, own_pauses: None });
-        let own = r#"{ "pauses": { "own_pauses": 1, "sentence_ms": 300, "comma_ms": 0, "paragraph_ms": 900 } }"#;
-        assert_eq!(Settings::from(own).own_pauses, Some(Pauses { sentence_ms: 300.0, comma_ms: 0.0, paragraph_ms: 900.0 }));
+        let own = r#"{ "pauses": { "own_pauses": 1, "sentence_add_ms": 300, "comma_add_ms": -20, "paragraph_add_ms": 900 } }"#;
+        assert_eq!(Settings::from(own).own_pauses, Some(Pauses { sentence_ms: 300.0, comma_ms: -20.0, paragraph_ms: 900.0 }));
+        // (A voice's absolute gaps from before 0.19.13 are not read: ticked, it has no offsets.)
+        let old = r#"{ "pauses": { "own_pauses": 1, "sentence_ms": 300, "comma_ms": 0, "paragraph_ms": 900 } }"#;
+        assert_eq!(Settings::from(old).own_pauses, Some(Pauses { sentence_ms: 0.0, comma_ms: 0.0, paragraph_ms: 0.0 }));
         assert_eq!(Settings::from(""), Settings { peak: 0.0, boost: 1.0, length_scale: 1.0, own_pauses: None });
         assert_eq!(Settings::from(r#"{ "loudness": { "peak": 1.7, "boost": 1 } }"#).peak, 1.0);
         // A speaker's own: what its block sets, the voice's for the rest; a speaker without one, the voice's.
         let several = r#"{ "loudness": { "peak": 0.9, "boost": 2 }, "inference": { "length_scale": 1.2 },
-            "pauses": { "own_pauses": 1, "sentence_ms": 300, "comma_ms": 0, "paragraph_ms": 900 },
-            "speaker_4": { "s_peak": 0.5, "s_boost": 1, "s_length_scale": 0.8, "s_own_pauses": 0, "s_sentence_ms": 100 },
-            "speaker_5": { "s_boost": 9, "s_own_pauses": 1, "s_comma_ms": 40 } }"#;
+            "pauses": { "own_pauses": 1, "sentence_add_ms": 300, "comma_add_ms": 0, "paragraph_add_ms": -900 },
+            "speaker_4": { "s_peak": 0.5, "s_boost": 1, "s_length_scale": 0.8, "s_own_pauses": 0, "s_sentence_add_ms": 100 },
+            "speaker_5": { "s_boost": 9, "s_own_pauses": 1, "s_comma_add_ms": -40 } }"#;
         let voice = Settings::from(several);
         assert_eq!(Settings::of(several, 0), voice);
         assert_eq!(Settings::of(several, 4), Settings { peak: 0.5, boost: 1.0, length_scale: 0.8, own_pauses: None });
         assert_eq!(Settings::of(several, 5), Settings { peak: 0.9, boost: 5.0, length_scale: 1.2,
-            own_pauses: Some(Pauses { sentence_ms: 300.0, comma_ms: 40.0, paragraph_ms: 900.0 }) });
+            own_pauses: Some(Pauses { sentence_ms: 300.0, comma_ms: -40.0, paragraph_ms: -900.0 }) });
         assert_eq!(Settings::of("", 3), Settings::from(""));
         assert_eq!(own_file(r"C:\ProgramData\Modern Voices for Windows\settings.json", r"C:\Program Files\Modern Voices for Windows\voices\en_GB-alba-medium"),
             std::path::PathBuf::from(r"C:\ProgramData\Modern Voices for Windows\voices\en_GB-alba-medium.json"));

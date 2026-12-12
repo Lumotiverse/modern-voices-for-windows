@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (12 Dec 2026): 0.19.12 built (comma 100 ms; see its section for the job split), 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (12 Dec 2026): 0.19.13 built (pause offsets; see its section; ask how it went), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -41,17 +41,40 @@ What changed across them, newest first, is in the sections below; the main thing
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
 
+## 0.19.13 (12 Dec 2026): override pauses are + / - ms; old own pauses reset; comma 60 -> 100 (Opus 5.5)
+
+Voices AND speakers in one build (the planned 0.19.14 is folded in: Config's speaker rows save the same
+sliders, so switching only voices would have written offsets into the old absolute s_ keys).
+1. Keys: a voice's own file `"pauses": { "own_pauses", "sentence_add_ms", "comma_add_ms", "paragraph_add_ms" }`;
+   a speaker block `s_own_pauses`, `s_sentence_add_ms`, `s_comma_add_ms`, `s_paragraph_add_ms`. The old
+   absolute voice keys (sentence_ms ... in a voice file) and s_sentence_ms ... are NOT read any more (a
+   ticked old voice = offsets 0 = the all-voices pauses). settings.json keeps sentence_ms/comma_ms/paragraph_ms.
+2. Engine: `text::signed` (number() refuses < 0), `Pauses::offsets`, `Pauses::plus` (clamped 0..10000),
+   `speaker_pauses` reads the _add_ keys; say(): `own_pauses.map_or(global, |o| global.plus(o))`.
+3. Ranges (his): sentence +-1000, comma +-500, paragraph +-1500 (`Store.*OffsetLimit`, VoiceConvert
+   `$OffsetLimits`, `Test-Offsets`). Sliders step 10 / 50, ticks 250, 0 in the middle. Values:
+   `FormatOffset` "+20 ms", "\u221210 ms" (minus sign), "no change". Tick KEPT (his choice).
+   Installed voices.txt's Pauses line shows the offsets the same way.
+4. Install.ps1 `Initialize-SettingsFolder` (every install): once, unless settings.json has
+   `"pause_offsets": 1`, a saved comma of exactly 60 becomes 100 (he never picked 60; he said "go"),
+   then the mark is written (a new install gets it too). `Reset-OldOwnPauses` (VoiceConvert) every time:
+   a voice file's pauses block without _add_ keys -> own_pauses 0 and offsets 0; old speaker pause keys ->
+   s_own_pauses 0 and offsets 0 (rest of the block kept). Files already new are untouched.
+5. Tests: text.rs `pause_offsets`, lib.rs Settings tests; Config self-test (-300 / +40 / no change, ranges,
+   the file's keys); Test-Kit (Alba -700 = 300 ms, +400 = 1400, -1000 = none, +600 comma refused, the old
+   form ignored then reset and idempotent, p239 -700, Repair keeps -300, fresh settings.json comma 100 +
+   mark, Update step: 60 without the mark -> 100).
+
 ## 0.19.12 (12 Dec 2026): default comma pause 100 ms (Opus 5.5)
 
 HE SPLIT the pause-offsets job (see 0.19.11's NEXT JOB) into smaller Opus builds:
   0.19.12 comma default 100 ms (this); 0.19.13 voice-level + / - offsets (engine, Config, VoiceConvert,
   Test-Kit, Installed voices.txt, kit README; saved own pauses reset to 0; new key names);
-  0.19.14 the same for speaker blocks (s_ keys). Until 0.19.14 the engine keeps reading speaker blocks'
-  old absolute s_ keys as before.
+  0.19.14 the same for speaker blocks (s_ keys): FOLDED INTO 0.19.13 (see its section).
 Comma default 60 -> 100: engine DEFAULT_PAUSES, Config Store.CommaDefault + the defaults note,
 VoiceConvert $PauseDefaults and Set-SpeakerSettings' default, kit README. A new install writes 100 to
 settings.json; Reset to defaults sets 100. An existing settings.json keeps its saved value (60 stays 60):
-he was asked whether to move a saved 60 to 100, not yet answered. kit README's first line had lagged at
+he was asked whether to move a saved 60 to 100: done in 0.19.13. kit README's first line had lagged at
 0.19.8: now 0.19.12.
 
 ## 0.19.11 (12 Dec 2026): a voice's own speed no longer changes its pauses (Opus 5.5)

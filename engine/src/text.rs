@@ -149,17 +149,23 @@ pub fn word_starts(audio: &[f32], weights: &[f32]) -> Vec<usize> {
 /// A number from a voice.json (`"length_scale": 1.2`, wherever it is), else `default`. The keys
 /// used are unique in that file, so a plain search does; no JSON parser for a few numbers.
 pub fn number(info: &str, key: &str, default: f32) -> f32 {
+    let v = signed(info, key, default);
+    if v >= 0.0 { v } else { default }
+}
+
+/// As `number`, but a number below 0 is taken as it is (the + / - pause offsets, since 0.19.13).
+pub fn signed(info: &str, key: &str, default: f32) -> f32 {
     let Some(at) = info.find(&format!("\"{key}\"")) else { return default };
     let rest = info[at + key.len() + 2..].trim_start().strip_prefix(':').unwrap_or("").trim_start();
     let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-')).unwrap_or(rest.len());
-    rest[..end].parse().ok().filter(|v: &f32| v.is_finite() && *v >= 0.0).unwrap_or(default)
+    rest[..end].parse().ok().filter(|v: &f32| v.is_finite()).unwrap_or(default)
 }
 
 /// What a voice's own settings file sets for one speaker of a voice of several, as text: the inside of
 /// its `"speaker_<number>": { ... }` block (the number is the model's, as in the token's SpeakerId),
 /// or "" when the speaker has none. The keys in there are the voice's own with `s_` in front
-/// (`s_peak`, `s_boost`, `s_length_scale`, `s_own_pauses`, `s_sentence_ms`, `s_comma_ms`,
-/// `s_paragraph_ms`), so that a search for the voice's own key never finds a speaker's.
+/// (`s_peak`, `s_boost`, `s_length_scale`, `s_own_pauses`, `s_sentence_add_ms`, `s_comma_add_ms`,
+/// `s_paragraph_add_ms`), so that a search for the voice's own key never finds a speaker's.
 pub fn speaker_block(info: &str, speaker: i32) -> &str {
     let key = format!("\"speaker_{speaker}\"");
     let Some(at) = info.find(&key) else { return "" };
@@ -168,20 +174,26 @@ pub fn speaker_block(info: &str, speaker: i32) -> &str {
     &body[..body.find('}').unwrap_or(body.len())]
 }
 
-/// A speaker's own pauses, from its block (`speaker_block`): Some(Some(pauses)) with `s_own_pauses` 1
-/// (any gap the block leaves out is `voice`'s, what the voice's own settings give), Some(None) with
-/// `s_own_pauses` 0 (the pauses for every voice, whatever the voice itself has), None when the block
-/// does not say (as the voice has it).
+/// A speaker's own pause offsets (+ or - ms on the pauses for every voice, since 0.19.13), from its
+/// block (`speaker_block`): Some(Some(offsets)) with `s_own_pauses` 1 (any the block leaves out is
+/// `voice`'s, the voice's own offsets), Some(None) with `s_own_pauses` 0 (the pauses for every voice,
+/// whatever the voice itself has), None when the block does not say (as the voice has it). The
+/// absolute `s_sentence_ms` and the like from before 0.19.13 are not read: such a speaker has 0 offsets.
 pub fn speaker_pauses(block: &str, voice: Pauses) -> Option<Option<Pauses>> {
     let own = number(block, "s_own_pauses", -1.0);
     if own < 0.0 {
         return None;
     }
     Some((own >= 1.0).then(|| Pauses {
-        sentence_ms: number(block, "s_sentence_ms", voice.sentence_ms).min(10_000.0),
-        comma_ms: number(block, "s_comma_ms", voice.comma_ms).min(10_000.0),
-        paragraph_ms: number(block, "s_paragraph_ms", voice.paragraph_ms).min(10_000.0),
+        sentence_ms: offset(block, "s_sentence_add_ms", voice.sentence_ms),
+        comma_ms: offset(block, "s_comma_add_ms", voice.comma_ms),
+        paragraph_ms: offset(block, "s_paragraph_add_ms", voice.paragraph_ms),
     }))
+}
+
+/// One pause offset by its key, `default` when not set.
+fn offset(info: &str, key: &str, default: f32) -> f32 {
+    signed(info, key, default).clamp(-10_000.0, 10_000.0)
 }
 
 /// How loud a piece of speech is on the whole: the level (rms) of the louder half of its 1024-sample
@@ -277,6 +289,26 @@ impl Pauses {
             sentence_ms: number(info, "sentence_ms", DEFAULT_PAUSES.sentence_ms).min(10_000.0),
             comma_ms: number(info, "comma_ms", DEFAULT_PAUSES.comma_ms).min(10_000.0),
             paragraph_ms: number(info, "paragraph_ms", DEFAULT_PAUSES.paragraph_ms).min(10_000.0),
+        }
+    }
+
+    /// (0.19.13) A voice's own offsets, + or - ms on the pauses for every voice: the keys
+    /// sentence_add_ms, comma_add_ms, paragraph_add_ms of its settings (0 for any not set). The absolute
+    /// sentence_ms and the like a voice's file had before 0.19.13 are not read (his choice: reset to 0).
+    pub fn offsets(info: &str) -> Pauses {
+        Pauses {
+            sentence_ms: offset(info, "sentence_add_ms", 0.0),
+            comma_ms: offset(info, "comma_add_ms", 0.0),
+            paragraph_ms: offset(info, "paragraph_add_ms", 0.0),
+        }
+    }
+
+    /// These pauses with `offsets` added, none below 0.
+    pub fn plus(self, offsets: Pauses) -> Pauses {
+        Pauses {
+            sentence_ms: (self.sentence_ms + offsets.sentence_ms).clamp(0.0, 10_000.0),
+            comma_ms: (self.comma_ms + offsets.comma_ms).clamp(0.0, 10_000.0),
+            paragraph_ms: (self.paragraph_ms + offsets.paragraph_ms).clamp(0.0, 10_000.0),
         }
     }
 }
@@ -746,11 +778,28 @@ mod tests {
     }
 
     #[test]
+    fn pause_offsets() {
+        let own = r#"{ "pauses": { "own_pauses": 1, "sentence_add_ms": 200, "comma_add_ms": -40, "paragraph_add_ms": -2000 } }"#;
+        let o = Pauses::offsets(own);
+        assert_eq!(o, Pauses { sentence_ms: 200.0, comma_ms: -40.0, paragraph_ms: -2000.0 });
+        let all = Pauses { sentence_ms: 500.0, comma_ms: 100.0, paragraph_ms: 1200.0 };
+        // Added on, never below 0.
+        assert_eq!(all.plus(o), Pauses { sentence_ms: 700.0, comma_ms: 60.0, paragraph_ms: 0.0 });
+        // A voice's file from before 0.19.13 (absolute gaps): read as no offsets at all.
+        let old = r#"{ "pauses": { "own_pauses": 1, "sentence_ms": 300, "comma_ms": 0, "paragraph_ms": 900 } }"#;
+        assert_eq!(Pauses::offsets(old), Pauses { sentence_ms: 0.0, comma_ms: 0.0, paragraph_ms: 0.0 });
+        assert_eq!(all.plus(Pauses::offsets(old)), all);
+        // number() still refuses below 0; signed() takes it.
+        assert_eq!(number(own, "comma_add_ms", 7.0), 7.0);
+        assert_eq!(signed(own, "comma_add_ms", 7.0), -40.0);
+    }
+
+    #[test]
     fn speakers_own_settings() {
         let info = r#"{ "loudness": { "peak": 1, "boost": 1.5 },
   "inference": { "length_scale": 1 },
-  "pauses": { "own_pauses": 0, "sentence_ms": 400, "comma_ms": 50, "paragraph_ms": 900 },
-  "speaker_1": { "s_peak": 0.3, "s_boost": 2, "s_length_scale": 1.25, "s_own_pauses": 1, "s_sentence_ms": 300, "s_comma_ms": 0 },
+  "pauses": { "own_pauses": 0, "sentence_add_ms": 400, "comma_add_ms": 50, "paragraph_add_ms": 900 },
+  "speaker_1": { "s_peak": 0.3, "s_boost": 2, "s_length_scale": 1.25, "s_own_pauses": 1, "s_sentence_add_ms": -300, "s_comma_add_ms": 0 },
   "speaker_12" : {"s_peak": 0.6, "s_own_pauses": 0},
   "speaker_3": { "s_length_scale": 0.8 }
 }
@@ -759,7 +808,7 @@ mod tests {
         assert_eq!(number(info, "peak", 0.0), 1.0);
         assert_eq!(number(info, "length_scale", 0.0), 1.0);
         assert_eq!(number(info, "own_pauses", 9.0), 0.0);
-        assert_eq!(number(info, "sentence_ms", 0.0), 400.0);
+        assert_eq!(signed(info, "sentence_add_ms", 0.0), 400.0);
         // Each speaker's block is its own: 1 is not 12.
         let one = speaker_block(info, 1);
         assert_eq!((number(one, "s_peak", 9.0), number(one, "s_boost", 9.0), number(one, "s_length_scale", 9.0)), (0.3, 2.0, 1.25));
@@ -771,8 +820,11 @@ mod tests {
         assert_eq!(speaker_block("", 0), "");
         assert_eq!(speaker_block(r#"{ "speaker_0": 5 }"#, 0), "");
         // Its pauses: its own (a gap it leaves out is the voice's), those for every voice, or as the voice has it.
-        let voice = Pauses::read(info);
-        assert_eq!(speaker_pauses(one, voice), Some(Some(Pauses { sentence_ms: 300.0, comma_ms: 0.0, paragraph_ms: 900.0 })));
+        let voice = Pauses::offsets(info);
+        assert_eq!(speaker_pauses(one, voice), Some(Some(Pauses { sentence_ms: -300.0, comma_ms: 0.0, paragraph_ms: 900.0 })));
+        // (Before 0.19.13 a speaker's gaps were absolute, s_sentence_ms: no longer read, so 0 on the voice's.)
+        let old = r#"{ "s_own_pauses": 1, "s_sentence_ms": 300, "s_comma_ms": 20, "s_paragraph_ms": 700 }"#;
+        assert_eq!(speaker_pauses(old, Pauses::offsets("")), Some(Some(Pauses { sentence_ms: 0.0, comma_ms: 0.0, paragraph_ms: 0.0 })));
         assert_eq!(speaker_pauses(speaker_block(info, 12), voice), Some(None));
         assert_eq!(speaker_pauses(speaker_block(info, 3), voice), None);
         assert_eq!(speaker_pauses("", voice), None);
