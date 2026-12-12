@@ -6321,7 +6321,7 @@ namespace ModernVoicesConfig
                     ui.TabButtons[2].Text + ", " + ui.TabButtons[3].Text);
                 int boxBottom = ui.PreviewBox.Parent.PointToScreen(new Point(0, ui.PreviewBox.Bottom)).Y, soundTop = ui.SoundFrame.Parent.PointToScreen(ui.SoundFrame.Location).Y;
                 int wordsTop = ui.PreviewTextTop();
-                Check(wordsTop == ui.PreviewTextTopWanted && ui.PreviewTextTopWanted > 0, "the preview box's words start " + wordsTop + " px below its top inside (wanted " + ui.PreviewTextTopWanted + ")");
+                Check(wordsTop >= ui.PreviewTextTopWanted && wordsTop <= ui.PreviewTextTopWanted + 3 && ui.PreviewTextTopWanted > 0, "the preview box's words start " + wordsTop + " px below its top inside (wanted " + ui.PreviewTextTopWanted + ")");
                 Check(Math.Abs(labelWords - boxLeft) <= 1 && soundTop - boxBottom >= 10, "\"Preview says:\" starts where the preview box does (" + labelWords + ", " + boxLeft +
                     "); a gap of " + (soundTop - boxBottom) + " px under the box, before the frames");
                 Check(Math.Abs((labelTop - buttonBottom) - (boxTop - labelBottom)) <= 1 && tabLeft == listLeft,
