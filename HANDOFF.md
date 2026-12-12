@@ -53,6 +53,8 @@ line ending on the frame line, frames' contents, frames/names/sliders where the 
 Pronunciation: column "Conditions" (was Matches); list Px(14) lower; the ticks/buttons flow right-
 aligned (`WordTools`); instructions (`WordHelp`) Px(20) under them, left. Self-test checks.
 Installer: "  Please wait..." after "testing each voice through Windows' speech API".
+(First build's pictures: the override sliders were still hidden: FillInstalled also set gapGrid.Visible,
+removed. The title's room above: + Px(10) to reach double the 23 px seen from the tabs before.)
 
 ## After 0.19.4 (12 Dec 2026, no build yet; goes in the next one)
 

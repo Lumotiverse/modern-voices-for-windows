@@ -3093,7 +3093,9 @@ namespace ModernVoicesConfig
             SpeedTitle.Margin = new Padding(Math.Max(0, namesWords - InsetFor(SpeedTitle.Font)), SpeedTitle.Margin.Top, SpeedTitle.Margin.Right, SpeedTitle.Margin.Bottom);
             int titleRow = Math.Max(SpeedTitle.PreferredSize.Height + SpeedTitle.Margin.Vertical, hearRoom);
             int titleBelow = (titleRow - SpeedTitle.PreferredSize.Height - SpeedTitle.Margin.Vertical) / 2;
-            titleLine.Margin = new Padding(0, titleAbove, GlobalFrame.Margin.Right, 0);
+            // (titleAbove is the room inside the page; above the page there is as much again, about Px(10) on
+            // screen, measured in 0.19.5's pictures: 23 px from the tabs to the title's words before.)
+            titleLine.Margin = new Padding(0, titleAbove + Px(10), GlobalFrame.Margin.Right, 0);
             GlobalFrame.Margin = new Padding(GlobalFrame.Margin.Left, Math.Max(0, hearRoom - titleBelow - GlobalFrame.Padding.Top), GlobalFrame.Margin.Right, 0);
             TableLayoutPanel resetLine = Line("auto", "fill");
             resetLine.Margin = new Padding(GlobalFrame.Margin.Left, Px(14), resetLine.Margin.Right, resetLine.Margin.Bottom);
@@ -4663,8 +4665,7 @@ namespace ModernVoicesConfig
             Filling = true;
             try
             {
-                OwnBox.Checked = voicePauses.Own;
-                gapGrid.Visible = voicePauses.Own;
+                OwnBox.Checked = voicePauses.Own;      // (its sliders show either way since 0.19.5, greyed when unticked)
                 Sliders["Sentence gap"].Bar.Value = Clamp(shown.Sentence, 0, Store.SentenceLimit);
                 Sliders["Comma gap"].Bar.Value = Clamp(shown.Comma, 0, Store.CommaLimit);
                 Sliders["Paragraph gap"].Bar.Value = Clamp(shown.Paragraph, 0, Store.ParagraphLimit);
