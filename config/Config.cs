@@ -4516,8 +4516,9 @@ namespace ModernVoicesConfig
             }
         }
         // (Whether the override sliders can be moved: ticked, with a voice selected.)
-        public bool OwnPausesShown { get { return gapGrid.Visible && Sliders["Sentence gap"].Bar.Enabled; } }
-        public bool OwnPausesGreyed { get { return gapGrid.Visible && !Sliders["Sentence gap"].Bar.Enabled && Sliders["Sentence gap"].Name.ForeColor == (palette != null ? palette.Muted : Color.DimGray); } }
+        // (Not Visible: that is false while the tab isn't showing.)
+        public bool OwnPausesShown { get { return Sliders["Sentence gap"].Bar.Enabled; } }
+        public bool OwnPausesGreyed { get { return !Sliders["Sentence gap"].Bar.Enabled && Sliders["Sentence gap"].Name.ForeColor == (palette != null ? palette.Muted : Color.DimGray); } }
         // (For a picture of the override sliders: they always show since 0.19.5; nothing to do.)
         public void PeekOwnPauses(bool on) { }
         public string TipOf(Control c) { return tips.GetToolTip(c) ?? ""; }
