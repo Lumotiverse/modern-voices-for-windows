@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.19.3
+Modern Voices (for Windows) 0.19.4
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -269,6 +269,7 @@ Modern Voices: Reader (Start menu > Modern Voices for Windows > Modern Voices Re
     Mixer), and applies to Save as audio too.
   * The bar under the play buttons is what is left to read: full as reading starts, emptying
     towards the right, empty when the reading has finished.
+  * Text size (beside the nickname's tick): the size of the text in the box, kept for next time.
   * "Instantly read on copy": while the Reader is open (minimised is fine), anything copied in
     another program is read straight away.
   * "Don't read links" (which also leaves out code and symbols): web addresses are read as "link", blocks of code are

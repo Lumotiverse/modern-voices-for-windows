@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.3.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.4.0")]
 
 namespace ModernVoicesReader
 {
@@ -1078,6 +1078,7 @@ namespace ModernVoicesReader
         public bool SaveOnClose = true;      // (before 0.18.12: "Save text on close" was ticked; read once into SaveText)
         public string SaveText = "";         // "Save text on close": "Ask", "Always" or "Never" ("": not chosen yet)
         public string AudioKind = "mp3";     // what Save as audio last made: "mp3" or "wav"
+        public float TextSize = 10.5f;       // the box's text size, in points (0.19.3; one of MainForm.TextSizes)
         public int[] Bounds = new int[0];
         public Dictionary<string, Place> Places = new Dictionary<string, Place>();
     }
@@ -1411,6 +1412,21 @@ namespace ModernVoicesReader
         volatile bool stopEncoding;
         CheckBox autoBox, tidyBox;
         ComboBox saveChoice;
+        ComboBox sizeChoice;             // the text's size (0.19.3)
+        public static readonly float[] TextSizes = { 9f, 10f, 10.5f, 11f, 12f, 14f, 16f, 18f, 20f, 24f, 28f };
+        public const float DefaultTextSize = 10.5f;
+        static string SizeWords(float size) { return size.ToString("0.#", CultureInfo.InvariantCulture); }
+        void SetTextSize(float size)
+        {
+            if (Math.Abs(box.Font.Size - size) < 0.01f) { return; }
+            int keep = box.SelectionStart, length = box.SelectionLength;
+            box.Font = new Font(box.Font.FontFamily, size);
+            box.Select(keep, length);
+            box.ScrollToCaret();
+        }
+        public float TextSizeNow { get { return box.Font.Size; } }
+        public float KeptTextSize { get { return store.State.TextSize; } }
+        public void TestTextSize(float size) { sizeChoice.SelectedIndex = Array.IndexOf(TextSizes, size); }
         ProgressBar progress;
         Timer tick;
 
@@ -1789,14 +1805,15 @@ namespace ModernVoicesReader
 
         void DrawSaveChoice(object sender, DrawItemEventArgs e)
         {
-            if (e.Index < 0 || e.Index >= saveChoice.Items.Count) { return; }
+            ComboBox list = (ComboBox)sender;
+            if (e.Index < 0 || e.Index >= list.Items.Count) { return; }
             Palette p = Theme.Get(Theme.IsDark());
             bool closed = (e.State & DrawItemState.ComboBoxEdit) != 0;
             bool lit = !closed && (e.State & DrawItemState.Selected) != 0;
             Color back = lit ? p.Accent : p.Input, fore = lit ? Color.White : p.Text;
             using (SolidBrush fill = new SolidBrush(back)) { e.Graphics.FillRectangle(fill, e.Bounds); }
             Rectangle area = new Rectangle(e.Bounds.Left + Px(2), e.Bounds.Top, e.Bounds.Width - Px(2), e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, Convert.ToString(saveChoice.Items[e.Index]), saveChoice.Font, area, fore,
+            TextRenderer.DrawText(e.Graphics, Convert.ToString(list.Items[e.Index]), list.Font, area, fore,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         }
 
@@ -1978,7 +1995,7 @@ namespace ModernVoicesReader
             int row = 0;
 
             // The voice (left, after the triangles that go back and forward through the list) and the speed (right).
-            TableLayoutPanel top = NewLine(false, false, false, false, false, false, true, false, false, false);
+            TableLayoutPanel top = NewLine(false, false, false, false, false, false, false, false, true, false, false, false);
             voiceBox = new ComboBox();
             voiceBox.DropDownStyle = ComboBoxStyle.DropDownList; voiceBox.Width = Px(260); voiceBox.Anchor = AnchorStyles.Left;
             voiceBox.SelectedIndexChanged += delegate { if (!loading) { VoiceChosen(); } };
@@ -2044,17 +2061,40 @@ namespace ModernVoicesReader
             if (symbols) { nickButton.Font = new Font("Segoe MDL2 Assets", 8.5f); }
             top.Controls.Add(nickBox, 4, 0);
             top.Controls.Add(nickButton, 5, 0);
-            top.Controls.Add(NewLabel("Speed", false), 7, 0);
+            // (0.19.3) The text's size: a label and its dropdown, right of the nickname's tick.
+            Label sizeLabel = NewLabel("Text size", false);
+            sizeLabel.Margin = new Padding(Px(16), sizeLabel.Margin.Top, sizeLabel.Margin.Right, sizeLabel.Margin.Bottom);
+            top.Controls.Add(sizeLabel, 6, 0);
+            sizeChoice = new ComboBox();
+            sizeChoice.DropDownStyle = ComboBoxStyle.DropDownList; sizeChoice.Anchor = AnchorStyles.Left;
+            foreach (float size in TextSizes) { sizeChoice.Items.Add(SizeWords(size)); }
+            int sizeWidest = 0;
+            foreach (object item in sizeChoice.Items) { sizeWidest = Math.Max(sizeWidest, TextRenderer.MeasureText(Convert.ToString(item), sizeChoice.Font).Width); }
+            sizeChoice.Width = sizeWidest + SystemInformation.VerticalScrollBarWidth + Px(14);
+            sizeChoice.DrawMode = DrawMode.OwnerDrawFixed;
+            sizeChoice.ItemHeight = sizeChoice.Font.Height + Px(5);
+            sizeChoice.DrawItem += DrawSaveChoice;      // (drawn as the save dropdown is: dark too)
+            sizeChoice.MaxDropDownItems = TextSizes.Length;
+            sizeChoice.SelectedIndexChanged += delegate
+            {
+                if (sizeChoice.SelectedIndex < 0) { return; }
+                float size = TextSizes[sizeChoice.SelectedIndex];
+                SetTextSize(size);
+                if (!loading) { store.State.TextSize = size; store.Save(); }
+            };
+            tips.SetToolTip(sizeChoice, "The size of the text in the box");
+            top.Controls.Add(sizeChoice, 7, 0);
+            top.Controls.Add(NewLabel("Speed", false), 9, 0);
             rateBar = new TrackBar();
             rateBar.Minimum = -10; rateBar.Maximum = 10; rateBar.TickFrequency = 5; rateBar.LargeChange = 1;
-            rateBar.AutoSize = false; rateBar.Width = Px(150); rateBar.Height = Px(30); rateBar.Anchor = AnchorStyles.Left;
+            rateBar.AutoSize = false; rateBar.Width = Px(110);      // (was 150: room for Text size, 0.19.3) rateBar.Height = Px(30); rateBar.Anchor = AnchorStyles.Left;
             rateBar.Margin = new Padding(3, Px(13), 3, 0);     // (its bar is drawn above its middle: lowered to line up with the labels)
             rateBar.TickStyle = TickStyle.None;
             rateBar.ValueChanged += delegate { RateChanged(); };
-            top.Controls.Add(rateBar, 8, 0);
+            top.Controls.Add(rateBar, 10, 0);
             rateLabel = NewLabel("0", false);
             rateLabel.MinimumSize = new Size(Px(26), 0);
-            top.Controls.Add(rateLabel, 9, 0);
+            top.Controls.Add(rateLabel, 11, 0);
             page.RowStyles.Add(new RowStyle(SizeType.AutoSize)); page.Controls.Add(top, 0, row++);
 
             // The text.
@@ -2370,6 +2410,8 @@ namespace ModernVoicesReader
             // (A settings file from before 0.18.12 has only SaveOnClose: ticked was Ask, unticked Never.)
             if (Array.IndexOf(SaveTextModes, s.SaveText) < 0) { s.SaveText = s.SaveOnClose ? "Ask" : "Never"; }
             saveChoice.SelectedIndex = Array.IndexOf(SaveTextModes, s.SaveText);
+            int sizeAt = Array.IndexOf(TextSizes, s.TextSize);
+            sizeChoice.SelectedIndex = sizeAt >= 0 ? sizeAt : Array.IndexOf(TextSizes, DefaultTextSize);
             int chosen = StartVoiceIndex(s.Voice);
             voiceBox.SelectedIndex = chosen;
             voiceIndex = chosen;
@@ -3788,6 +3830,12 @@ namespace ModernVoicesReader
                     Check(!form.CanRedo, "a new change after undoing: nothing left to redo");
                     form.TestLoad(text, paused);
                     Check(form.PlayLabel == (form.PlayLabel.Length == 1 ? "\uE768" : "Play"), "the play button shows play when nothing is being read");
+                    // (0.19.3) Text size: the box's words change size, and it is kept.
+                    form.TestTextSize(14f);
+                    float sizeSet = form.TextSizeNow, sizeKept = form.KeptTextSize;
+                    form.TestTextSize(MainForm.DefaultTextSize);
+                    Check(Math.Abs(sizeSet - 14f) < 0.01f && Math.Abs(sizeKept - 14f) < 0.01f && Math.Abs(form.TextSizeNow - MainForm.DefaultTextSize) < 0.01f,
+                        "Text size sets the box's text size (" + sizeSet + " pt, kept " + sizeKept + "), and back (" + form.TextSizeNow + " pt)");
                     Check(form.ShapeOf("start") == "start" && form.ShapeOf("stop") == "stop" && form.ShapeOf("play") == "play" || form.ShapeOf("play") == "Play",
                         "from the start, play and stop are drawn solid (" + form.ShapeOf("start") + ", " + form.ShapeOf("play") + ", " + form.ShapeOf("stop") + ")");
                     // "Save text for next time?": Yes keeps the box's text for the next start (once); No, or no
