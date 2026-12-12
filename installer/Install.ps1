@@ -86,7 +86,7 @@ $Voices = @($Voices | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Tri
 . (Join-Path $Here 'VoiceConvert.ps1')
 . (Join-Path $Here 'Languages.ps1')
 
-$Version = '0.19.4'
+$Version = '0.19.5'
 $AppName = 'Modern Voices for Windows'      # its folders' and Start menu folder's name (kept: updates find them by it)
 $ProductName = 'Modern Voices'             # the program's name, where it is shown
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
@@ -965,6 +965,7 @@ function Set-InstalledVoices([string[]]$Wanted, [bool]$UsTags, $ByKey) {
     $allGood = $true
     if ($Wanted.Count -gt 0) {
         Write-Status "`n  testing each voice through Windows' speech API"
+        Write-Status "  Please wait..."      # (0.19.5: nothing shows until every voice has been tried)
         foreach ($r in (Invoke-SelfTest $has32)) {
             $ok = -not $r['error'] -and [double]$r['seconds'] -gt 0.5 -and [int]$r['words'] -ge 5 -and [string]$r['bookmark'] -eq '7'
             if ($r['none']) { $ok = $false; $r['name'] = '(no voices found)'; $r['error'] = "none listed for $($r['bits'])-bit programs" }

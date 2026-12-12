@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.4.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.5.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1730,7 +1730,9 @@ namespace ModernVoicesConfig
         public FlowLayoutPanel DefaultBox;
         public Label PreviewLabel;
         int previewGap;      // Windows' default voice, in its box
-        public TableLayoutPanel SoundFrame, PauseFrame, GlobalGrid, AdvancedGrid;      // the framed sections, and the Speed tab's sliders
+        public TableLayoutPanel SoundFrame, PauseFrame, GlobalGrid, AdvancedGrid, GlobalFrame, AdvancedFrame;
+        public FlowLayoutPanel WordTools;      // Pronunciation's ticks and buttons (at the right since 0.19.5)
+        public Label WordHelp;                 // and the instructions under them      // the framed sections, and the Speed tab's sliders
         public TableLayoutPanel OutLine;
         public int NameInset;
         public Font HeadingFont, StatusFont;
@@ -1824,6 +1826,24 @@ namespace ModernVoicesConfig
         }
 
         int Px(double n) { return (int)Math.Round(n * scale); }
+
+        // (0.19.5) As it opens, the window is made tall enough for the Voice manager, Speed & Pauses and
+        // Pronunciation tabs to show all they have without a scroll bar, as far as the screen allows; then
+        // centred again. Made smaller by hand, a tab scrolls as before.
+        public void FitHeight()
+        {
+            int need = 0;
+            for (int i = 0; i < Pages.Count && i < 3; i++)
+            {
+                if (Pages[i].Controls.Count == 0) { continue; }
+                Control inside = Pages[i].Controls[0];
+                need = Math.Max(need, inside.PreferredSize.Height + inside.Margin.Vertical - Pages[0].ClientSize.Height);
+            }
+            if (need <= 0) { return; }
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+            int height = Math.Min(area.Height, Height + need + Px(2));
+            Bounds = new Rectangle(Left, area.Y + (area.Height - height) / 2, Width, height);
+        }
 
         // ---- the window's building blocks. Rows are laid out by what is in them (grids that size
         // themselves), so text and sliders can't overlap whatever the display's text size.
@@ -2184,7 +2204,7 @@ namespace ModernVoicesConfig
             voiceListFont = new Font("Segoe UI", 12f);
             symbolFont = new Font("Segoe MDL2 Assets", 11f);
             HeadingFont = new Font("Segoe UI", 12f, FontStyle.Bold);      // (the sections' headings, 0.18.22)
-            StatusFont = new Font("Segoe UI", 11f);                       // (the message at the bottom, 0.18.22)
+            StatusFont = new Font("Segoe UI", 12f);                       // (the message at the bottom: 11 pt in 0.18.22, 12 since 0.19.5)
             tips.AutoPopDelay = 20000;
 
             // The tabs: a button each and a page each (drawn by the program, so that they can be dark too).
@@ -2345,6 +2365,7 @@ namespace ModernVoicesConfig
             ApplyButton.Click += delegate { Apply(); };
             // In front of whatever started it (else it can open behind, unseen).
             TopMost = true;
+            Load += delegate { FitHeight(); };
             Shown += delegate { Activate(); TopMost = false; applyTimer.Start(); AlignStatus(); InsetPreview(); };
             Resize += delegate { if (IsHandleCreated) { AlignStatus(); } };
             FormClosing += WindowClosing;
@@ -2609,9 +2630,9 @@ namespace ModernVoicesConfig
             }
         }
 
-        // The Voice manager's cells. A voice of several speakers shows its name and size on its first
-        // row only while its rows stand together (as installed, or sorted by voice); sorted by anything
-        // else, on every row, so that each row says whose speaker it is.
+        // The Voice manager's cells. Every row names its voice (0.19.5, his ask: a voice of several speakers
+        // used to name itself on its first row only while its rows stood together). Its size, one file for
+        // all its speakers, is still shown once while they stand together (as installed, or sorted by voice).
         void ShowInstalledCells()
         {
             bool grouped = InstalledSorter.Column < 0 || InstalledSorter.Column == VoiceColumn;
@@ -2619,7 +2640,7 @@ namespace ModernVoicesConfig
             {
                 InstalledRow row = (InstalledRow)item.Tag;
                 bool all = row.First || !grouped;
-                SetCell(item, VoiceColumn, all ? row.Voice : "");
+                SetCell(item, VoiceColumn, row.Voice);
                 SetCell(item, SizeColumn, all ? row.SizeMb + " MB" : "");
             }
         }
@@ -2975,7 +2996,6 @@ namespace ModernVoicesConfig
             Describe(Sliders["Sentence gap"], "Extra silence after each sentence, for this voice.");
             Describe(Sliders["Comma gap"], "Extra silence at each comma, semicolon and colon, for this voice.");
             Describe(Sliders["Paragraph gap"], "Extra silence when a new line or paragraph starts, for this voice.");
-            gapGrid.Visible = false;
             PauseFrame = Frame();
             FrameSliders(PauseFrame, gapGrid, sectionLeft, Px(16));
             // The default voice's box starts where the frames' lines do; the speaker and the output volume
@@ -3010,20 +3030,29 @@ namespace ModernVoicesConfig
         void BuildSpeedAndPauses(Panel tab)
         {
             TableLayoutPanel page = Rows(tab);
-            // The title, larger, and "Preview with" under it: their words start where the sliders' names'
-            // words do (0.18.22; the margins are set below, once that column is known).
+            // (0.19.5) The title, larger, with "Preview with" on its line, at the right (ending on the frames'
+            // line); twice the room above it there was. The sliders are framed as the Voice manager's are, in
+            // the same columns: the four at the top in one frame, Reset outside it, the advanced setting in
+            // another. The title's words start where the sliders' names' words do.
             SpeedTitle = Words("Speed and pauses for all voices", false, true);
             SpeedTitle.Font = HeadingFont;
-            Row(page, SpeedTitle);
+            SpeedTitle.Dock = DockStyle.None; SpeedTitle.Anchor = AnchorStyles.Left;
             FlowLayoutPanel hearLine = Flow();
+            hearLine.WrapContents = false; hearLine.Dock = DockStyle.None; hearLine.Anchor = AnchorStyles.Right;
             SpeedHearLine = hearLine;
             PreviewVoiceBox = new ComboBox();
             PreviewVoiceBox.DropDownStyle = ComboBoxStyle.DropDownList; PreviewVoiceBox.Width = Px(280); PreviewVoiceBox.Anchor = AnchorStyles.Left;
             GlobalPreview = Btn("Preview");
             GlobalPreview.Enabled = false;
+            GlobalPreview.Margin = new Padding(GlobalPreview.Margin.Left, GlobalPreview.Margin.Top, 0, GlobalPreview.Margin.Bottom);
             hearLine.Controls.Add(Beside("Preview with")); hearLine.Controls.Add(PreviewVoiceBox); hearLine.Controls.Add(GlobalPreview);
-            Row(page, hearLine);
             KeepWidth(GlobalPreview);
+            TableLayoutPanel titleLine = Line("auto", "fill", "auto");
+            titleLine.Controls.Add(SpeedTitle, 0, 0); titleLine.Controls.Add(hearLine, 2, 0);
+            Row(page, titleLine);
+            // (How far the title's line was from Dictation speed's before 0.19.5: "Preview with" stood between them.)
+            int hearRoom = hearLine.PreferredSize.Height + hearLine.Margin.Vertical;
+
             TableLayoutPanel globalGrid = Line("auto", "fill", "auto");
             Slider speed = AddSlider(globalGrid, "Dictation speed", 25, 200, 5, 25, 25, true);
             SpeedBar = speed.Bar; SpeedValue = speed.Value;
@@ -3049,24 +3078,27 @@ namespace ModernVoicesConfig
                 AddNote(globalGrid, gap.Example);
                 GlobalBars[specs[i][0]] = gap;
             }
-            // The sliders stand in the middle of the window, in the same columns as the Voice manager's; what
-            // follows them starts where their names do.
+            AddNote(globalGrid, Words("Pauses get shorter when speech is faster and longer when it is slower. A long comma pause can make sentences " +
+                "sound a little less smooth.", true));
             int sectionLeft = previewColumn - NameInset;
-            Centre(globalGrid, 0);
-            globalGrid.Margin = new Padding(sectionLeft, 0, 0, 0);
-            // (A name's words: sectionLeft + its label's margin 3 + NameInset. The title's larger words start
-            // further inside their label: InsetFor its font.)
-            SpeedTitle.Margin = new Padding(Math.Max(0, sectionLeft + 3 + NameInset - InsetFor(SpeedTitle.Font)), SpeedTitle.Margin.Top, SpeedTitle.Margin.Right, SpeedTitle.Margin.Bottom);
-            hearLine.Margin = new Padding(sectionLeft, hearLine.Margin.Top, hearLine.Margin.Right, hearLine.Margin.Bottom);
+            GlobalFrame = Frame();
+            FrameSliders(GlobalFrame, globalGrid, sectionLeft, 0);
             GlobalGrid = globalGrid;
-            Row(page, globalGrid);
-            Label pausesNote = Words("Pauses get shorter when speech is faster and longer when it is slower. A long comma pause can make sentences " +
-                "sound a little less smooth.", true);
-            pausesNote.Margin = new Padding(sectionLeft + 3, pausesNote.Margin.Top, pausesNote.Margin.Right, pausesNote.Margin.Bottom);
-            Row(page, pausesNote);
+            Row(GlobalFrame, globalGrid);
+            Row(page, GlobalFrame);
+            // The title's line: its words on the names' line (inside the frame), "Preview with" ending on the
+            // frame's right line; above it twice the room it had; below it, the room "Preview with" took.
+            int namesWords = GlobalFrame.Margin.Left + GlobalFrame.Padding.Left + 3 + NameInset;
+            int titleAbove = page.Padding.Top + SpeedTitle.Margin.Top;
+            SpeedTitle.Margin = new Padding(Math.Max(0, namesWords - InsetFor(SpeedTitle.Font)), SpeedTitle.Margin.Top, SpeedTitle.Margin.Right, SpeedTitle.Margin.Bottom);
+            int titleRow = Math.Max(SpeedTitle.PreferredSize.Height + SpeedTitle.Margin.Vertical, hearRoom);
+            int titleBelow = (titleRow - SpeedTitle.PreferredSize.Height - SpeedTitle.Margin.Vertical) / 2;
+            titleLine.Margin = new Padding(0, titleAbove, GlobalFrame.Margin.Right, 0);
+            GlobalFrame.Margin = new Padding(GlobalFrame.Margin.Left, Math.Max(0, hearRoom - titleBelow - GlobalFrame.Padding.Top), GlobalFrame.Margin.Right, 0);
             TableLayoutPanel resetLine = Line("auto", "fill");
-            resetLine.Margin = new Padding(sectionLeft, Px(18), resetLine.Margin.Right, resetLine.Margin.Bottom);
+            resetLine.Margin = new Padding(GlobalFrame.Margin.Left, Px(14), resetLine.Margin.Right, resetLine.Margin.Bottom);
             Button pausesReset = Btn("Reset to defaults");
+            pausesReset.Margin = new Padding(0, pausesReset.Margin.Top, pausesReset.Margin.Right, pausesReset.Margin.Bottom);
             resetLine.Controls.Add(pausesReset, 0, 0);
             // (Its words level with the button's: in the middle of the row's height.)
             Label defaultsNote = Words("Defaults: speed 100%, sentence 500 ms, comma 60 ms, paragraph 1200 ms, variation 60%. Changes are saved straight away.", true);
@@ -3075,10 +3107,8 @@ namespace ModernVoicesConfig
             resetLine.Controls.Add(defaultsNote, 1, 0);
             Row(page, resetLine);
 
-            // Advanced: how much the voices vary from one saying to the next.
+            // Advanced: how much the voices vary from one saying to the next; framed, its heading inside.
             Label advanced = Words("Advanced setting", false, true);
-            advanced.Margin = new Padding(sectionLeft + 3, Px(22), advanced.Margin.Right, advanced.Margin.Bottom);
-            Row(page, advanced);
             TableLayoutPanel advancedGrid = Line("auto", "fill", "auto");
             Slider variation = AddSlider(advancedGrid, "Voice variation", 0, Store.VariationLimit, 5, 25, 25, true);
             VariationBar = variation.Bar;
@@ -3086,10 +3116,12 @@ namespace ModernVoicesConfig
             AddNote(advancedGrid, Words("How much a voice changes its tone and rhythm each time it speaks. Lower is steadier and more even, higher is " +
                 "livelier but less predictable. 100% is how the voices were made; 60% is this program's default.", true));
             AddNote(advancedGrid, Words("Preview uses the new value straight away. Programs that are already open use it after you restart them.", true));
-            Centre(advancedGrid, 0);
-            advancedGrid.Margin = new Padding(sectionLeft, 0, 0, 0);
+            AdvancedFrame = Frame();
+            FrameSliders(AdvancedFrame, advancedGrid, sectionLeft, Px(22));
             AdvancedGrid = advancedGrid;
-            Row(page, advancedGrid);
+            Row(AdvancedFrame, advanced);
+            Row(AdvancedFrame, advancedGrid);
+            Row(page, AdvancedFrame);
             EventHandler variationShown = delegate
             {
                 int percent = VariationBar.Value;
@@ -3143,7 +3175,9 @@ namespace ModernVoicesConfig
             WordList.MinimumSize = new Size(0, Px(390));
             WordList.Columns.Add("Word or phrase (ticked: in use)", Px(250));
             WordList.Columns.Add("Said as", Px(270));
-            WordList.Columns.Add("Matches", Px(260));
+            WordList.Columns.Add("Conditions", Px(260));      // (named Matches until 0.19.5)
+            // (0.19.5) More room above the list.
+            WordList.Margin = new Padding(WordList.Margin.Left, Px(14), WordList.Margin.Right, WordList.Margin.Bottom);
             Row(page, WordList);
             TableLayoutPanel wordLine = Line("auto", "fill", "auto", "fill");
             WordFrom = new TextBox();
@@ -3164,16 +3198,22 @@ namespace ModernVoicesConfig
             HearButton = Btn("Hear it");
             WordRemove.Enabled = false;
             foreach (Control c in new Control[] { WordWhole, WordCase, WordSave, wordNew, WordRemove, HearButton }) { wordTools.Controls.Add(c); }
+            // (0.19.5) The ticks and buttons at the right, ending where the list does; room under them.
+            wordTools.WrapContents = false; wordTools.Dock = DockStyle.None; wordTools.Anchor = AnchorStyles.Right;
             Row(page, wordTools);
             KeepWidth(HearButton);
             // One instruction a paragraph, with an empty line between them, so that each can be read on its own.
-            Row(page, Words("To add a rule, type a word and how it should sound (for example Thx as \"Thanks\"), then press Add rule.\r\n\r\n" +
+            Label wordHelp = Words("To add a rule, type a word and how it should sound (for example Thx as \"Thanks\"), then press Add rule.\r\n\r\n" +
                 "To change a rule, select it, edit it and press Save rule.\r\n\r\n" +
                 "To have something not read at all, type it as the word or phrase and leave \"Say it as\" empty, then press Add rule " +
                 "(for example *** is then skipped).\r\n\r\n" +
                 "Untick a rule to turn it off.\r\n\r\n" +
                 "Hear it plays your spelling, so you can try it first.\r\n\r\n" +
-                "Whole words only: \"cat\" won't change \"catalogue\". Match capitals: \"US\" won't change \"us\".", true));
+                "Whole words only: \"cat\" won't change \"catalogue\". Match capitals: \"US\" won't change \"us\".", true);
+            wordHelp.Margin = new Padding(wordHelp.Margin.Left, Px(20), wordHelp.Margin.Right, wordHelp.Margin.Bottom);
+            WordHelp = wordHelp;
+            WordTools = wordTools;
+            Row(page, wordHelp);
 
             WordList.SelectedIndexChanged += delegate { UpdateWordFields(); };
             WordList.ItemChecked += WordTicked;
@@ -3698,6 +3738,7 @@ namespace ModernVoicesConfig
             }
             catch (Exception) { }
             foreach (Control child in Controls) { ThemeOn(child, palette); }
+            if (gapGrid != null && Sliders.ContainsKey("Sentence gap")) { ShadeOwnPauses(); }      // (greyed or not, after the theme's colours)
             ThemeMenu();
             ShowSortArrow(InstalledList); ShowSortArrow(AddList);
             SpeakerList.SelectedBack = palette.Selected;
@@ -4455,17 +4496,30 @@ namespace ModernVoicesConfig
             RateReset.Visible = true;
         }
 
-        // The selected voice's pauses: its own (ticked: its three sliders show), else those for every voice.
+        // The selected voice's pauses: its own (ticked: its three sliders can be moved), else those for every
+        // voice. (0.19.5, his ask: unticked, the sliders still show, greyed; they were hidden.)
         public void UpdateOwnPauses()
         {
-            bool own = OwnBox.Checked;
-            foreach (string k in GapKeys) { Sliders[k].Bar.Enabled = CurrentInstalled != null && own; }
-            gapGrid.Visible = own;
+            ShadeOwnPauses();
             if (!Filling && CurrentInstalled != null) { saveTimer.Stop(); saveTimer.Start(); }
         }
-        public bool OwnPausesShown { get { return gapGrid.Visible; } }
-        // (For a picture of the override sliders: shown or hidden, nothing saved.)
-        public void PeekOwnPauses(bool on) { gapGrid.Visible = on; }
+        void ShadeOwnPauses() { ShadeOwnPauses(CurrentInstalled != null && OwnBox.Checked); }
+        void ShadeOwnPauses(bool on)
+        {
+            Color words = palette != null ? palette.Text : SystemColors.ControlText, grey = palette != null ? palette.Muted : Color.DimGray;
+            foreach (string k in GapKeys)
+            {
+                Slider own = Sliders[k];
+                own.Bar.Enabled = on;
+                own.Name.ForeColor = on ? words : grey;
+                own.Value.ForeColor = on ? words : grey;
+            }
+        }
+        // (Whether the override sliders can be moved: ticked, with a voice selected.)
+        public bool OwnPausesShown { get { return gapGrid.Visible && Sliders["Sentence gap"].Bar.Enabled; } }
+        public bool OwnPausesGreyed { get { return gapGrid.Visible && !Sliders["Sentence gap"].Bar.Enabled && Sliders["Sentence gap"].Name.ForeColor == (palette != null ? palette.Muted : Color.DimGray); } }
+        // (For a picture of the override sliders: they always show since 0.19.5; nothing to do.)
+        public void PeekOwnPauses(bool on) { }
         public string TipOf(Control c) { return tips.GetToolTip(c) ?? ""; }
 
         // ---- the Voice manager
@@ -4522,7 +4576,7 @@ namespace ModernVoicesConfig
                     // Windows default (drawn as a dot; "yes" kept for sorting and the test), size.)
                     ListViewItem item = new ListViewItem("");
                     item.SubItems.Add(row.Voice);
-                    item.SubItems.Add(speaker ?? "n/a");
+                    item.SubItems.Add(speaker ?? "");      // (a voice of one speaker: empty, 0.19.5; was "n/a")
                     item.SubItems.Add(nick.Length > 0 ? "(" + nick + ")" : "");
                     item.SubItems.Add(row.Gender);
                     item.SubItems.Add(row.Accent);
@@ -4572,7 +4626,7 @@ namespace ModernVoicesConfig
             bool on = InstalledList.SelectedItems.Count > 0;
             Sliders["Volume"].Bar.Enabled = on; Sliders["Boost"].Bar.Enabled = on; Sliders["Speed"].Bar.Enabled = on;
             OwnBox.Enabled = on;
-            foreach (string k in GapKeys) { Sliders[k].Bar.Enabled = false; }
+            ShadeOwnPauses(false);
             ResetButton.Enabled = on;
             if (!on) { return; }
             InstalledRow row = (InstalledRow)InstalledList.SelectedItems[0].Tag;
@@ -4620,7 +4674,7 @@ namespace ModernVoicesConfig
             }
             finally { Filling = false; }
             CurrentInstalled = row;
-            foreach (string k in GapKeys) { Sliders[k].Bar.Enabled = OwnBox.Checked; }
+            ShadeOwnPauses();
             // (A speaker of a voice of several is named as Windows lists it: its settings are its own.)
             SoundLabel.Text = "Modify " + (number >= 0 && row.Entry != null ? Voices.DisplayName(row.Entry, row.Speaker) : row.Title);
             UpdatePreviewButtons();
@@ -6197,6 +6251,17 @@ namespace ModernVoicesConfig
             Check(!ui.ApplyButton.Enabled, "Apply changes is greyed out as the window opens");
             if (real.Count > 0)
             {
+                // (0.19.5) The window opened tall enough for the first tabs to need no scroll bar, as far as the screen allows.
+                {
+                    Rectangle fitArea = Screen.FromControl(ui).WorkingArea;
+                    ui.FitHeight();
+                    Settle(50);
+                    int fitNeed = 0;
+                    for (int i = 0; i < 3; i++) { Control inside = ui.Pages[i].Controls[0]; fitNeed = Math.Max(fitNeed, inside.PreferredSize.Height + inside.Margin.Vertical); }
+                    bool fits = ui.Pages[0].ClientSize.Height >= fitNeed || ui.Height >= fitArea.Height;
+                    Check(fits, "the window is tall enough for the first three tabs without a scroll bar (needs " + fitNeed + ", has " + ui.Pages[0].ClientSize.Height +
+                        "; window " + ui.Height + " of the screen's " + fitArea.Height + ")");
+                }
                 int nickWidth = ui.InstalledList.Columns[ConfigForm.NickColumn].Width, hintWidth = TextRenderer.MeasureText(ConfigForm.NickHint, ui.InstalledList.Font).Width;
                 // (0.18.24) The tip over a name shows with a row selected, after a click, as it does without.
                 if (ui.InstalledList.Items.Count > 1)
@@ -6535,13 +6600,39 @@ namespace ModernVoicesConfig
                 Note("Speed and pauses: names at " + speedName + ", sliders end at " + speedRight + " and " + variationRight);
                 Check(Math.Abs(speedRight - variationRight) <= 1,
                     "Speed and pauses: its sliders stand in the same columns");
-                // (0.18.22) Its title, larger, and "Preview with" start where the names' words do.
+                // (0.19.5) Its title's words start where the names' words do; "Preview with" is on the title's line,
+                // ending on the frame's right line; the four sliders framed, Reset outside, the advanced one framed.
                 int speedWords = speedName + ui.NameInset;
                 int titleWords = ui.SpeedTitle.PointToScreen(Point.Empty).X + ConfigForm.InsetFor(ui.SpeedTitle.Font);
-                Control previewWith = ui.SpeedHearLine.Controls[0];
-                int withWords = previewWith.PointToScreen(Point.Empty).X + ui.NameInset;
-                Check(Math.Abs(titleWords - speedWords) <= 1 && Math.Abs(withWords - speedWords) <= 1 && ui.SpeedTitle.Font.Size > ui.Font.Size,
-                    "Speed and pauses: the title (" + ui.SpeedTitle.Font.Size + " pt) and \"Preview with\" start where the sliders' names do (" + titleWords + ", " + withWords + ", names " + speedWords + ")");
+                int globalRight = ui.GlobalFrame.PointToScreen(new Point(ui.GlobalFrame.Width, 0)).X;
+                int hearRight = ui.SpeedHearLine.PointToScreen(new Point(ui.SpeedHearLine.Width, 0)).X;
+                int titleMiddle = ui.SpeedTitle.PointToScreen(new Point(0, ui.SpeedTitle.Height / 2)).Y, hearMiddle = ui.SpeedHearLine.PointToScreen(new Point(0, ui.SpeedHearLine.Height / 2)).Y;
+                Check(Math.Abs(titleWords - speedWords) <= 1 && Math.Abs(hearRight - globalRight) <= 2 && Math.Abs(titleMiddle - hearMiddle) <= 3 && ui.SpeedTitle.Font.Size > ui.Font.Size,
+                    "Speed and pauses: the title (" + ui.SpeedTitle.Font.Size + " pt) starts where the names do (" + titleWords + ", names " + speedWords + "); \"Preview with\" on its line (" +
+                    titleMiddle + ", " + hearMiddle + "), ending on the frame's line (" + hearRight + ", " + globalRight + ")");
+                Check(ui.GlobalFrame.Contains(ui.SpeedBar) && ui.GlobalFrame.Contains(ui.GlobalBars["Paragraph gap"].Bar) && !ui.GlobalFrame.Contains(ui.VariationBar) &&
+                    ui.AdvancedFrame.Contains(ui.VariationBar) && HasText(ui.AdvancedFrame, "Advanced setting") && !HasText(ui.GlobalFrame, "Reset to defaults") &&
+                    ui.GlobalFrame.Width == ui.AdvancedFrame.Width,
+                    "Speed and pauses: the four sliders in a frame, Reset to defaults outside it, Voice variation in a frame of its own with its heading");
+                int speedPageFrameLeft = ui.GlobalFrame.PointToScreen(Point.Empty).X;
+                ui.ShowPage(0);
+                Settle(50);
+                int managerFrameLeft = ui.SoundFrame.PointToScreen(Point.Empty).X, managerName = ui.Sliders["Volume"].Name.PointToScreen(Point.Empty).X,
+                    managerBarRight = ui.Sliders["Volume"].Bar.PointToScreen(new Point(ui.Sliders["Volume"].Bar.Width, 0)).X;
+                Check(Math.Abs(managerFrameLeft - speedPageFrameLeft) <= 1 && Math.Abs(managerName - speedName) <= 1 && Math.Abs(managerBarRight - speedRight) <= 1,
+                    "Speed and pauses' frames, names and sliders stand where the Voice manager's do (frames " + speedPageFrameLeft + ", " + managerFrameLeft + "; names " + speedName + ", " +
+                    managerName + "; sliders end " + speedRight + ", " + managerBarRight + ")");
+                // (0.19.5) Pronunciation: Conditions; the ticks and buttons end where the list does; the instructions on the left.
+                ui.ShowPage(2);
+                Settle(100);
+                int listRight = ui.WordList.PointToScreen(new Point(ui.WordList.Width, 0)).X, toolsRight = ui.WordTools.PointToScreen(new Point(ui.WordTools.Width, 0)).X;
+                int listLeft2 = ui.WordList.PointToScreen(Point.Empty).X, helpLeft = ui.WordHelp.PointToScreen(Point.Empty).X;
+                int toolsGap = ui.WordHelp.PointToScreen(Point.Empty).Y - ui.WordTools.PointToScreen(new Point(0, ui.WordTools.Height)).Y;
+                Check(ui.WordList.Columns[2].Text == "Conditions" && Math.Abs(listRight - toolsRight) <= 3 && Math.Abs(helpLeft - listLeft2) <= 3 && toolsGap >= 20,
+                    "Pronunciation: the third column is Conditions; the ticks and buttons end where the list does (" + toolsRight + ", " + listRight + "); the instructions start on the left (" +
+                    helpLeft + ", " + listLeft2 + "), " + toolsGap + " px under them");
+                ui.ShowPage(0);
+                Settle(50);
                 ui.ShowPage(0);
                 Settle(50);
                 ui.ShowPage(applyPage);
@@ -6981,7 +7072,7 @@ namespace ModernVoicesConfig
 
                 // A voice's own pauses: off to begin with (its sliders hidden); ticked, its sentence gap moved
                 // and saved to its voice.json; unticked again.
-                bool offFirst = !ui.OwnBox.Checked && !ui.OwnPausesShown;
+                bool offFirst = !ui.OwnBox.Checked && !ui.OwnPausesShown && ui.OwnPausesGreyed;      // (0.19.5: shown, greyed)
                 ui.OwnBox.Checked = true;
                 ui.UpdateOwnPauses();
                 bool shown = ui.OwnPausesShown && ui.Sliders["Sentence gap"].Bar.Enabled;
@@ -6998,8 +7089,9 @@ namespace ModernVoicesConfig
                 ui.SaveSettings();
                 ui.StopTimers();
                 Pauses back = Store.GetVoicePauses(dir);
-                Check(offFirst && shown && own.Own && own.Sentence == 300 && !back.Own,
-                    "own pauses: off at first " + offFirst + "; ticked: sliders shown " + shown + ", own " + own.Own + ", sentence " + own.Sentence + " ms; unticked: own " + back.Own);
+                bool greyedAgain = ui.OwnPausesGreyed;
+                Check(offFirst && shown && own.Own && own.Sentence == 300 && !back.Own && greyedAgain,
+                    "own pauses: off at first, greyed " + offFirst + "; ticked: sliders usable " + shown + ", own " + own.Own + ", sentence " + own.Sentence + " ms; unticked: own " + back.Own + ", greyed again " + greyedAgain);
 
                 // A speaker of a voice of several speakers has settings of its own (since 0.18.13): its
                 // sliders are saved for it alone, the voice's own and another speaker's left as they were.
@@ -7541,8 +7633,13 @@ namespace ModernVoicesConfig
             if (pictures) { ui.Picture(Path.Combine(folder, "voice-manager-sorted.png")); }
             ui.SortInstalledAsListed();
             bool grouped = true;
-            foreach (ListViewItem item in list.Items) { if (((InstalledRow)item.Tag).First != (item.SubItems[ConfigForm.VoiceColumn].Text.Length > 0)) { grouped = false; } }
-            Check(grouped && ListLayout.Get("VoiceSort") == "", "as installed again, a voice of several speakers names itself on its first row only (" + grouped + ")");
+            foreach (ListViewItem item in list.Items)
+            {
+                InstalledRow named = (InstalledRow)item.Tag;
+                if (item.SubItems[ConfigForm.VoiceColumn].Text != named.Voice || named.First != (item.SubItems[ConfigForm.SizeColumn].Text.Length > 0) ||
+                    (named.Speaker == null && item.SubItems[ConfigForm.SpeakerColumn].Text.Length > 0)) { grouped = false; }
+            }
+            Check(grouped && ListLayout.Get("VoiceSort") == "", "as installed again, every row names its voice, a voice of several speakers shows its size once, one speaker's Speaker cell is empty (" + grouped + ")");
 
             // The column order: as it was left last time (Nickname dragged to the left, after the speakers),
             // the last one filling the row.

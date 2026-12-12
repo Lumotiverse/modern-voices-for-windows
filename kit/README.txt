@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.19.4
+Modern Voices (for Windows) 0.19.5
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -120,8 +120,8 @@ triangle at the left of a voice's row, under the speaker heading), double-click 
 on a selected row, to hear it say the text in the "Preview says" box
 as it now is (Enter in the box starts a new line, which gets the paragraph gap). While it speaks, its
 play button is a stop square: click it to stop. Clicking another voice's play button stops the one
-speaking and starts that one. Reset puts back 100%, 1.5x, 100%. Each installed speaker of a voice has its own row (the
-voice named on the first). Each speaker has its own settings too: the
+speaking and starts that one. Reset puts back 100%, 1.5x, 100%. Each installed speaker of a voice has its own row, each
+naming the voice (a voice with one speaker leaves Speaker empty). Each speaker has its own settings too: the
 sliders, Reset and the pause override below are for the speaker selected, and its section is headed
 "Modify" and its name. A speaker you haven't changed is as its voice was set before (add or remove speakers on
 "Add/Remove Voices"). A program's own volume and speed still adjust from there.
@@ -194,8 +194,8 @@ says so, with a button to set it to 0. Set the speed here instead, and leave Win
 program's at 0 unless you want faster still.
 
 A voice can have its own (each speaker of a voice of several speakers likewise): in the Voice Manager,
-tick "Override pause duration for the selected voice" and set its three pauses. Changes apply straight away, like volume. Preview on this tab says the Voice
-manager's line with the voice chosen beside it.
+tick "Override pause duration for the selected voice" and set its three pauses (greyed until it is ticked). Changes apply straight away, like volume. Preview on this tab says the Voice
+manager's line with the voice chosen beside it (top right, "Preview with").
 
 The window opens no larger than the screen; a tab that doesn't fit in it scrolls. The mouse wheel
 scrolls the tab even over a slider (sliders move by dragging, clicking or the arrow keys). Preview

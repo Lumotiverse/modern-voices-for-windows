@@ -1,7 +1,7 @@
 # Handoff: Modern Voices for Windows
 
 For a fresh Claude session continuing this project. Read this first, then the code it points to.
-Last updated at version 0.19.4 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
+Last updated at version 0.19.5 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
 starting; Opus-level work while he is on Fable: recommend switching and wait (he often answers
 "build on Fable": then go ahead).
 
@@ -11,7 +11,7 @@ used the current one for a few days. Ask/confirm before calling a build 1.0.
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (12 Dec 2026): 0.19.4 delivered (see its section), 0.19.3 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (12 Dec 2026): 0.19.5 delivered (see its section), 0.19.4 and 0.19.3 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -31,6 +31,28 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.19.5 (12 Dec 2026): Voice Manager rows, Speed & Pauses framed, Pronunciation tidy (Opus 5.5)
+
+Voice Manager:
+1. Every row names its voice (`ShowInstalledCells`; size still once per voice while grouped); a voice of
+   one speaker has an EMPTY Speaker cell (was "n/a").
+2. The override pauses always show; unticked (or no voice) they are greyed: `ShadeOwnPauses` (bars
+   disabled, name and value in palette.Muted; re-applied after ApplyTheme). `OwnPausesShown` = usable,
+   `OwnPausesGreyed` for the test; `PeekOwnPauses` is now a no-op.
+3. `FitHeight` (on Load): the window grows to fit the first three tabs' content, capped at the working
+   area, centred again. Self-test checks it.
+4. Bottom message 12 pt (`StatusFont`).
+Speed & Pauses (rebuilt top): title + "Preview with" line on one row (`titleLine`; the preview flow ends
+on the frame's right line); room above the title doubled (page padding + its margin, added again); the
+frame's top margin keeps the old title-to-Dictation-speed distance (the height "Preview with" had). The
+four sliders, their notes and the "pauses get shorter" note are in `GlobalFrame` (FrameSliders, so the
+same columns as the Voice manager's); Reset to defaults below it, outside; "Advanced setting" heading +
+Voice variation in `AdvancedFrame`. Self-test: title words on the names' line, preview on the title's
+line ending on the frame line, frames' contents, frames/names/sliders where the Voice manager's are.
+Pronunciation: column "Conditions" (was Matches); list Px(14) lower; the ticks/buttons flow right-
+aligned (`WordTools`); instructions (`WordHelp`) Px(20) under them, left. Self-test checks.
+Installer: "  Please wait..." after "testing each voice through Windows' speech API".
 
 ## After 0.19.4 (12 Dec 2026, no build yet; goes in the next one)
 
@@ -638,7 +660,7 @@ right-click (the test drives the menu's items), the UAC prompt for a gender.
 
 **Version numbers (his rule, 18 Nov 2026):** the middle number (0.18 -> 0.19) goes up only for a major
 new feature or change; everything else is 0.18.1, 0.18.2, ... Engine Cargo.toml, both AssemblyVersions
-(0.19.4.0), Install.ps1 $Version and kit/README.txt's first line carry it.
+(0.19.5.0), Install.ps1 $Version and kit/README.txt's first line carry it.
 
 ## 0.18.1 (18 Nov 2026), delivered, not yet confirmed by him: the Opus half of his 18 Nov batch
 
