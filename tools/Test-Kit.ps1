@@ -225,7 +225,9 @@ Set-SpeakerSettings $vctkDir $vctkNumber 1 1.5 2
 $ownSlow = Test-Speech $PS64 64 3
 $ratio = $ownSlow[$vctkName].seconds / $normal[$vctkName].seconds
 $albaRatio = $ownSlow[$albaName].seconds / $normal[$albaName].seconds
-Check ($ratio -gt 1.45 -and [math]::Abs($albaRatio - 1) -lt 0.15) ("p239's own length_scale 2: p239 {0:N2}x as long, Alba {1:N2}x" -f $ratio, $albaRatio)
+# (0.19.11: a voice's own speed no longer stretches the pauses, which stay as set: so the whole is less than
+# twice as long. p239's speech here has a large share of pause: 1.35x measured. Unchanged would be 1.0x.)
+Check ($ratio -gt 1.25 -and [math]::Abs($albaRatio - 1) -lt 0.15) ("p239's own length_scale 2: p239 {0:N2}x as long, Alba {1:N2}x" -f $ratio, $albaRatio)
 # Its block taken out: as the voice has it again.
 Clear-SpeakerSettings $vctkDir $vctkNumber
 Clear-SpeakerSettings $vctkDir $vctkOther
