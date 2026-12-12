@@ -1912,6 +1912,7 @@ namespace ModernVoicesConfig
         // (0.19.15) Whether the selected row has a variation of its own saved, or its slider was moved since
         // it was selected: until then it shows (and follows) the one for all voices, and saves nothing.
         bool variationMoved, variationStoredForRow;
+        public string VariationState { get { return "slider " + Sliders["Own variation"].Bar.Value + ", all voices " + VariationBar.Value + ", moved " + variationMoved + ", own saved " + variationStoredForRow + ", row " + (CurrentInstalled != null ? CurrentInstalled.Key : "none"); } }
 
         // Where the window opens, and its size: centred on the main screen, 900 x 1000 at 100% scaling (scaled
         // up with the display), never larger than the screen. (The installer puts its console there first.)
@@ -7425,6 +7426,7 @@ namespace ModernVoicesConfig
                 // (0.19.15) The override section has a Voice variation of its own, in place of the one for all voices:
                 // untouched, nothing saved (it shows the one for all voices); moved to 20, saved as 20.
                 double? variationFirst = Store.GetVoiceVariation(dir);
+                string variationStateFirst = ui.VariationState;
                 bool variationAsAll = ui.Sliders["Own variation"].Bar.Value == ui.VariationBar.Value;
                 // (It follows the one for all voices while it has none of its own and is not moved.)
                 int allWas = ui.VariationBar.Value;
@@ -7440,7 +7442,8 @@ namespace ModernVoicesConfig
                 ui.StopTimers();
                 Check(HasText(ui.PauseFrame, "Voice variation") && ui.OwnBox.Text.Contains("variation") && !variationFirst.HasValue && variationAsAll && variationSnapped == 20 &&
                     Store.GetVoiceVariation(dir) == 20 && ui.Sliders["Own variation"].Value.Text == "20%" && ui.Sliders["Own variation"].Bar.Enabled,
-                    "the override section has its own Voice variation: untouched, none saved (shows the one for all voices: " + variationAsAll + "); 22 snaps to " + variationSnapped +
+                    "the override section has its own Voice variation: untouched, none saved (" + (variationFirst.HasValue ? "saved " + variationFirst : "none") + "; shows the one for all voices: " + variationAsAll +
+                    " [" + variationStateFirst + "]); 22 snaps to " + variationSnapped +
                     "; 20 saved as " + Store.GetVoiceVariation(dir));
                 Store.ClearVoiceVariation(dir);
                 ui.UpdateApply();
