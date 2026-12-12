@@ -1,7 +1,7 @@
 # Handoff: Modern Voices for Windows
 
 For a fresh Claude session continuing this project. Read this first, then the code it points to.
-Last updated at version 0.18.21 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
+Last updated at version 0.18.22 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
 starting; Opus-level work while he is on Fable: recommend switching and wait (he often answers
 "build on Fable": then go ahead).
 
@@ -11,7 +11,7 @@ used the current one for a few days. Ask/confirm before calling a build 1.0.
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (11 Dec 2026): 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (12 Dec 2026): 0.18.22 delivered (see its section); 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -31,6 +31,24 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.18.22 (12 Dec 2026): play buttons, headings, bigger words (Opus 5.5)
+
+1. Voice Manager list: the play column draws a SOLID triangle (play) or a SOLID square (stop) itself
+   (`DrawSpeaker`, FillPolygon / FillRectangle; no font sign). Its heading is the speaker (MDL2 E767,
+   `DrawHeadingSpeaker`; light: `e.DrawBackground()` then the sign, every other heading still Windows').
+2. Resting on a Voice or Speaker cell: tooltip `NameTip`, his words "Double click or press voice's 'play'
+   button to preview".
+3. An empty nickname (a row with an Entry) is drawn as `NickHint` "Add nickname" in grey (Muted; a pale
+   blue-white on light's focused selection). Only drawn: the cell's text stays "" (sorting, tests).
+4. "How X sounds" is now "Modify X" (no quotes: his quotes were taken as a placeholder), in `HeadingFont`
+   (Segoe UI 12 pt bold); Reset's left margin Px(16) (its auto column follows the words anyway).
+5. The bottom message is `StatusFont` (11 pt). Its words' inset is `StatusInset` (`InsetFor(font)`:
+   Height / 5, as NameInset), used by AlignStatus and the self-test, so it still lines up.
+6. Speed & Pauses: the title (`SpeedTitle`, HeadingFont) and the "Preview with" line (`SpeedHearLine`)
+   start where the sliders' names' words do (margins from sectionLeft; the title corrected for its larger
+   inset). Self-test checks both, +-1.
+7. "Changes are saved..." says "click the play button"; kit/README.txt updated for all of it.
 
 ## 0.18.21 (12 Dec 2026): section names back left (Opus 5.5)
 
@@ -525,7 +543,7 @@ right-click (the test drives the menu's items), the UAC prompt for a gender.
 
 **Version numbers (his rule, 18 Nov 2026):** the middle number (0.18 -> 0.19) goes up only for a major
 new feature or change; everything else is 0.18.1, 0.18.2, ... Engine Cargo.toml, both AssemblyVersions
-(0.18.21.0), Install.ps1 $Version and kit/README.txt's first line carry it.
+(0.18.22.0), Install.ps1 $Version and kit/README.txt's first line carry it.
 
 ## 0.18.1 (18 Nov 2026), delivered, not yet confirmed by him: the Opus half of his 18 Nov batch
 

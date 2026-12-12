@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.18.21.0")]
+[assembly: System.Reflection.AssemblyVersion("0.18.22.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1733,6 +1733,12 @@ namespace ModernVoicesConfig
         public TableLayoutPanel SoundFrame, PauseFrame, GlobalGrid, AdvancedGrid;      // the framed sections, and the Speed tab's sliders
         public TableLayoutPanel OutLine;
         public int NameInset;
+        public Font HeadingFont, StatusFont;
+        public Label SpeedTitle;                // Speed & Pauses' title (0.18.22: larger, in line with the sliders' names)
+        public FlowLayoutPanel SpeedHearLine;   // its "Preview with" line, in line with them too
+        // How far inside a label its words start, for a label of this font (as NameInset is for the window's).
+        public static int InsetFor(Font font) { return Math.Max(1, (int)Math.Round(font.Height / 5.0)); }
+        public int StatusInset { get { return StatusLabel != null ? InsetFor(StatusLabel.Font) : NameInset; } }
         int labelColumn, valueColumn, previewColumn;      // the sliders' columns, the same on both tabs
         // Each installed voice's language, by the name programs see (for the preview text in its language).
         readonly Dictionary<string, string> languageOfVoice = new Dictionary<string, string>();
@@ -2175,6 +2181,8 @@ namespace ModernVoicesConfig
             // The Voice manager's list larger still (0.18.16), and its speakers (Segoe MDL2 Assets, as Windows 10 has it).
             voiceListFont = new Font("Segoe UI", 12f);
             symbolFont = new Font("Segoe MDL2 Assets", 11f);
+            HeadingFont = new Font("Segoe UI", 12f, FontStyle.Bold);      // (the sections' headings, 0.18.22)
+            StatusFont = new Font("Segoe UI", 11f);                       // (the message at the bottom, 0.18.22)
             tips.AutoPopDelay = 20000;
 
             // The tabs: a button each and a page each (drawn by the program, so that they can be dark too).
@@ -2267,6 +2275,7 @@ namespace ModernVoicesConfig
             bottom.Controls.Add(Progress, 0, 0);
             bottom.SetColumnSpan(Progress, 5);
             StatusLabel = Words("", true);
+            StatusLabel.Font = StatusFont;
             StatusLabel.MinimumSize = new Size(0, Px(34));
             // Each message stays a while (longer for a longer one), then fades away; not while changes are
             // being applied (its progress stays). Its left: the Voice manager's frames' line (AlignStatus).
@@ -2451,7 +2460,7 @@ namespace ModernVoicesConfig
                 int frameX = PointToClient(Pages[0].PointToScreen(Point.Empty)).X + SoundFrame.Parent.Padding.Left + SoundFrame.Margin.Left;
                 int barX = PointToClient(bar.PointToScreen(Point.Empty)).X + bar.Padding.Left;
                 // (A label's words start a little inside it: NameInset.)
-                int left = Math.Max(0, frameX - barX - NameInset - SectionShift + SectionNudge);
+                int left = Math.Max(0, frameX - barX - StatusInset - SectionShift + SectionNudge);
                 if (StatusLabel.Margin.Left != left) { StatusLabel.Margin = new Padding(left, StatusLabel.Margin.Top, StatusLabel.Margin.Right, StatusLabel.Margin.Bottom); }
             }
             catch (Exception) { }
@@ -2917,9 +2926,11 @@ namespace ModernVoicesConfig
             TableLayoutPanel soundLine = Line("auto", "auto", "fill");
             SoundLabel = Words("Select a voice above to set how it sounds.", false, true);
             SoundLabel.Dock = DockStyle.None; SoundLabel.Anchor = AnchorStyles.Left;
+            SoundLabel.Font = HeadingFont;      // (larger since 0.18.22, "Modify X")
             ResetButton = Btn("Reset");
             ResetButton.Enabled = false;
-            ResetButton.Margin = new Padding(Px(10), ResetButton.Margin.Top, ResetButton.Margin.Right, ResetButton.Margin.Bottom);
+            // (Its column follows the heading's words, so the larger heading moves it right; a little more room too.)
+            ResetButton.Margin = new Padding(Px(16), ResetButton.Margin.Top, ResetButton.Margin.Right, ResetButton.Margin.Bottom);
             soundLine.Controls.Add(SoundLabel, 0, 0); soundLine.Controls.Add(ResetButton, 1, 0);
             TableLayoutPanel soundGrid = Line("auto", "fill", "auto");
             // (Named Amplify since 0.18.9; still "Volume" in Sliders, and peak in the voice's file.)
@@ -2972,7 +2983,7 @@ namespace ModernVoicesConfig
                 if (volume.Value != snapped) { volume.Value = snapped; }
             };
             // Under the sections, starting where the sliders' names do, with room above.
-            SavedNote = Words("Changes are saved straight away: click the speaker beside a voice to hear them.", true);
+            SavedNote = Words("Changes are saved straight away: click the play button beside a voice to hear them.", true);
             SavedNote.Margin = new Padding(PauseFrame.Margin.Left + PauseFrame.Padding.Left + 3, Px(16), SavedNote.Margin.Right, SavedNote.Margin.Bottom);      // (with the sections' insides)
             Row(page, SavedNote);
 
@@ -2984,8 +2995,13 @@ namespace ModernVoicesConfig
         void BuildSpeedAndPauses(Panel tab)
         {
             TableLayoutPanel page = Rows(tab);
-            Row(page, Words("Speed and pauses for all voices", false, true));
+            // The title, larger, and "Preview with" under it: their words start where the sliders' names'
+            // words do (0.18.22; the margins are set below, once that column is known).
+            SpeedTitle = Words("Speed and pauses for all voices", false, true);
+            SpeedTitle.Font = HeadingFont;
+            Row(page, SpeedTitle);
             FlowLayoutPanel hearLine = Flow();
+            SpeedHearLine = hearLine;
             PreviewVoiceBox = new ComboBox();
             PreviewVoiceBox.DropDownStyle = ComboBoxStyle.DropDownList; PreviewVoiceBox.Width = Px(280); PreviewVoiceBox.Anchor = AnchorStyles.Left;
             GlobalPreview = Btn("Preview");
@@ -3023,6 +3039,10 @@ namespace ModernVoicesConfig
             int sectionLeft = previewColumn - NameInset;
             Centre(globalGrid, 0);
             globalGrid.Margin = new Padding(sectionLeft, 0, 0, 0);
+            // (A name's words: sectionLeft + its label's margin 3 + NameInset. The title's larger words start
+            // further inside their label: InsetFor its font.)
+            SpeedTitle.Margin = new Padding(Math.Max(0, sectionLeft + 3 + NameInset - InsetFor(SpeedTitle.Font)), SpeedTitle.Margin.Top, SpeedTitle.Margin.Right, SpeedTitle.Margin.Bottom);
+            hearLine.Margin = new Padding(sectionLeft, hearLine.Margin.Top, hearLine.Margin.Right, hearLine.Margin.Bottom);
             GlobalGrid = globalGrid;
             Row(page, globalGrid);
             Label pausesNote = Words("Pauses get shorter when speech is faster and longer when it is slower. A long comma pause can make sentences " +
@@ -3958,8 +3978,15 @@ namespace ModernVoicesConfig
         void DrawHeading(object sender, DrawListViewColumnHeaderEventArgs e)
         {
             ListView view = (ListView)sender;
-            // (Light: Windows' own heading, arrows and all.)
-            if (!palette.Dark) { e.DrawDefault = true; return; }
+            // (Light: Windows' own heading, arrows and all; the play column's speaker on Windows' background.)
+            bool speakerHeading = view == InstalledList && e.ColumnIndex == IconColumn;
+            if (!palette.Dark)
+            {
+                if (!speakerHeading) { e.DrawDefault = true; return; }
+                e.DrawBackground();
+                DrawHeadingSpeaker(e.Graphics, e.Bounds, SystemColors.ControlText);
+                return;
+            }
             using (SolidBrush fill = new SolidBrush(palette.Raised)) { e.Graphics.FillRectangle(fill, e.Bounds); }
             using (Pen line = new Pen(palette.Border)) { e.Graphics.DrawLine(line, e.Bounds.Right - 1, e.Bounds.Top + 3, e.Bounds.Right - 1, e.Bounds.Bottom - 4); }
             TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
@@ -3978,6 +4005,7 @@ namespace ModernVoicesConfig
                 using (SolidBrush mark = new SolidBrush(palette.Muted)) { e.Graphics.FillPolygon(mark, arrow); }
                 e.Graphics.SmoothingMode = was;
             }
+            if (speakerHeading) { DrawHeadingSpeaker(e.Graphics, e.Bounds, palette.Text); return; }
             Rectangle inside = new Rectangle(e.Bounds.X + 4, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height);
             TextRenderer.DrawText(e.Graphics, e.Header.Text, view.Font, inside, palette.Text, flags);
         }
@@ -4008,6 +4036,16 @@ namespace ModernVoicesConfig
                 InstalledRow row = (InstalledRow)e.Item.Tag;
                 if (e.ColumnIndex == IconColumn) { DrawSpeaker(e.Graphics, cell, RowSpeaking(row), fore); return; }
                 if (e.ColumnIndex == DefaultColumn) { DrawDot(e.Graphics, cell, row.IsDefault, fore); return; }
+                if (e.ColumnIndex == NickColumn && e.SubItem.Text.Length == 0 && row.Entry != null)
+                {
+                    // (Grey; on a light list's blue selection, a paler white.)
+                    Color hint = !palette.Dark && e.Item.Selected && view.Focused ? Color.FromArgb(200, 215, 235) : palette.Muted;
+                    Rectangle hintBox = new Rectangle(cell.X + 4, cell.Y, Math.Max(0, cell.Width - 8), cell.Height);
+                    TextFormatFlags hintFlags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+                    if (column.TextAlign == HorizontalAlignment.Center) { hintFlags |= TextFormatFlags.HorizontalCenter; }
+                    TextRenderer.DrawText(e.Graphics, NickHint, e.Item.Font, hintBox, hint, hintFlags);
+                    return;
+                }
             }
             int left = cell.X + 4;
             if (e.ColumnIndex == 0 && view.CheckBoxes)
@@ -4024,13 +4062,35 @@ namespace ModernVoicesConfig
 
         // ---- the Voice manager list's speakers, dots and nickname cells (0.18.16)
 
-        // A row's speaker: a stop square while its voice is speaking.
+        // A row's play button: a solid triangle, or a solid stop square while its voice is speaking (0.18.22;
+        // drawn, not a font's sign, so both are filled).
         void DrawSpeaker(Graphics g, Rectangle cell, bool speaking, Color colour)
         {
+            float mid = cell.X + cell.Width / 2f, middle = cell.Y + cell.Height / 2f;
+            System.Drawing.Drawing2D.SmoothingMode was = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (SolidBrush ink = new SolidBrush(colour))
+            {
+                if (speaking)
+                {
+                    float side = Px(11);
+                    g.FillRectangle(ink, mid - side / 2f, middle - side / 2f, side, side);
+                }
+                else
+                {
+                    // (Its point to the right; moved a little right, so it looks centred.)
+                    float h = Px(13), w = h * 0.87f, left = mid - w / 2f + w / 8f;
+                    g.FillPolygon(ink, new PointF[] { new PointF(left, middle - h / 2f), new PointF(left + w, middle), new PointF(left, middle + h / 2f) });
+                }
+            }
+            g.SmoothingMode = was;
+        }
+        // The play column's heading: a speaker (Segoe MDL2 Assets E767, else the word "Play").
+        void DrawHeadingSpeaker(Graphics g, Rectangle bounds, Color colour)
+        {
             bool mdl2 = symbolFont.Name == "Segoe MDL2 Assets";
-            string glyph = mdl2 ? (speaking ? "" : "") : (speaking ? "■" : "▶");
-            Font font = mdl2 ? symbolFont : InstalledList.Font;
-            TextRenderer.DrawText(g, glyph, font, cell, colour, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, mdl2 ? "\uE767" : "Play", mdl2 ? symbolFont : InstalledList.Font, bounds, colour,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
         }
         // A ring in the middle of the cell, filled for Windows' default voice (as the Reader's voice list has them).
         void DrawDot(Graphics g, Rectangle cell, bool filled, Color colour)
@@ -4084,6 +4144,11 @@ namespace ModernVoicesConfig
             return new Rectangle(x, line.Y, wanted.Width, line.Height);
         }
 
+        // What the pointer resting on a voice's name or speaker says (0.18.22, his words).
+        public const string NameTip = "Double click or press voice's 'play' button to preview";
+        // An empty nickname cell says this, in grey (0.18.22).
+        public const string NickHint = "Add nickname";
+
         int rowSelectedAt;      // (when the selected row last changed: a click on its nickname then only selects it)
         int pointerCell = -1;
 
@@ -4104,7 +4169,7 @@ namespace ModernVoicesConfig
         {
             ListViewHitTestInfo hit = InstalledList.HitTest(e.Location);
             int column = hit.Item != null ? ColumnAt(InstalledList, hit.Item, e.X) : -1;
-            int cell = hit.Item != null && (column == IconColumn || column == DefaultColumn || column == NickColumn) ? hit.Item.Index * 16 + column : -1;
+            int cell = hit.Item != null && (column == IconColumn || column == DefaultColumn || column == NickColumn || column == VoiceColumn || column == SpeakerColumn) ? hit.Item.Index * 16 + column : -1;
             InstalledList.Cursor = column == IconColumn || column == DefaultColumn ? Cursors.Hand : Cursors.Default;
             if (cell == pointerCell) { return; }
             pointerCell = cell;
@@ -4114,6 +4179,7 @@ namespace ModernVoicesConfig
                 InstalledRow row = (InstalledRow)hit.Item.Tag;
                 if (column == IconColumn) { tip = RowSpeaking(row) ? "Stop" : "Hear this voice say the text below"; }
                 else if (column == DefaultColumn) { tip = row.IsDefault ? "Windows' default voice" : "Make this Windows' default voice"; }
+                else if (column == VoiceColumn || column == SpeakerColumn) { tip = NameTip; }
                 else if (row.Entry != null) { tip = "Click the selected voice's nickname to type one (or press F2).\r\nEnter saves it, Esc leaves it as it was; save it empty to remove it.\r\n" +
                     "Windows asks for permission. Programs that were open show the new name after a restart."; }
             }
@@ -4498,7 +4564,7 @@ namespace ModernVoicesConfig
             CurrentInstalled = row;
             foreach (string k in GapKeys) { Sliders[k].Bar.Enabled = OwnBox.Checked; }
             // (A speaker of a voice of several is named as Windows lists it: its settings are its own.)
-            SoundLabel.Text = "How " + (number >= 0 && row.Entry != null ? Voices.DisplayName(row.Entry, row.Speaker) : row.Title) + " sounds";
+            SoundLabel.Text = "Modify " + (number >= 0 && row.Entry != null ? Voices.DisplayName(row.Entry, row.Speaker) : row.Title);
             UpdatePreviewButtons();
         }
 
@@ -6081,7 +6147,7 @@ namespace ModernVoicesConfig
             Check(!ui.ApplyButton.Enabled, "Apply changes is greyed out as the window opens");
             if (real.Count > 0)
             {
-                Check(ui.CurrentInstalled != null && ui.Sliders["Volume"].Bar.Enabled && ui.SoundLabel.Text.StartsWith("How ", StringComparison.Ordinal),
+                Check(ui.CurrentInstalled != null && ui.Sliders["Volume"].Bar.Enabled && ui.SoundLabel.Text.StartsWith("Modify ", StringComparison.Ordinal) && ui.SoundLabel.Font.Size > ui.Font.Size,
                     "the first installed voice is selected, its sliders ready (" + ui.SoundLabel.Text + ")");
             }
 
@@ -6326,7 +6392,7 @@ namespace ModernVoicesConfig
                 int pageLeft = pageGrid.PointToScreen(Point.Empty).X, pageRight = pageLeft + pageGrid.ClientSize.Width;
                 int boxLeft2 = ui.DefaultBox.PointToScreen(Point.Empty).X;
                 // The message at the bottom: its words on the frames' line; it fades away and goes.
-                int statusWords = ui.StatusLabel.PointToScreen(Point.Empty).X + ui.NameInset;
+                int statusWords = ui.StatusLabel.PointToScreen(Point.Empty).X + ui.StatusInset;
                 ConfigForm.StatusFades = true;
                 string statusWas = ui.StatusLabel.Text;
                 ui.StatusLabel.Text = "A message that fades.";
@@ -6389,6 +6455,13 @@ namespace ModernVoicesConfig
                 Note("Speed and pauses: names at " + speedName + ", sliders end at " + speedRight + " and " + variationRight);
                 Check(Math.Abs(speedRight - variationRight) <= 1,
                     "Speed and pauses: its sliders stand in the same columns");
+                // (0.18.22) Its title, larger, and "Preview with" start where the names' words do.
+                int speedWords = speedName + ui.NameInset;
+                int titleWords = ui.SpeedTitle.PointToScreen(Point.Empty).X + ConfigForm.InsetFor(ui.SpeedTitle.Font);
+                Control previewWith = ui.SpeedHearLine.Controls[0];
+                int withWords = previewWith.PointToScreen(Point.Empty).X + ui.NameInset;
+                Check(Math.Abs(titleWords - speedWords) <= 1 && Math.Abs(withWords - speedWords) <= 1 && ui.SpeedTitle.Font.Size > ui.Font.Size,
+                    "Speed and pauses: the title (" + ui.SpeedTitle.Font.Size + " pt) and \"Preview with\" start where the sliders' names do (" + titleWords + ", " + withWords + ", names " + speedWords + ")");
                 ui.ShowPage(0);
                 Settle(50);
                 ui.ShowPage(applyPage);

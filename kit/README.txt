@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.18.21
+Modern Voices (for Windows) 0.18.22
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -115,21 +115,22 @@ Rest the pointer on a slider, or on its name, to read what it does. The Windows 
 reads "Default windows voice" while none of these voices is installed.
 
 Changes are saved as you move a slider and take effect straight away, also in programs that are already
-using the voice (from the next thing they say): no restarting, no repair. Click the speaker at the left
-of a voice's row (or double-click the row, or press Enter on a selected row) to hear it say the text in the "Preview says" box
+using the voice (from the next thing they say): no restarting, no repair. Click the play button (the
+triangle at the left of a voice's row, under the speaker heading), double-click the row, or press Enter
+on a selected row, to hear it say the text in the "Preview says" box
 as it now is (Enter in the box starts a new line, which gets the paragraph gap). While it speaks, its
-speaker is a stop square: click it to stop. Clicking another voice's speaker stops the one speaking
-and starts that one. Reset puts back 100%, 1.5x, 100%. Each installed speaker of a voice has its own row (the
+play button is a stop square: click it to stop. Clicking another voice's play button stops the one
+speaking and starts that one. Reset puts back 100%, 1.5x, 100%. Each installed speaker of a voice has its own row (the
 voice named on the first). Each speaker has its own settings too: the
 sliders, Reset and the pause override below are for the speaker selected, and its section is headed
-with its name. A speaker you haven't changed is as its voice was set before (add or remove speakers on
+"Modify" and its name. A speaker you haven't changed is as its voice was set before (add or remove speakers on
 "Add/Remove Voices"). A program's own volume and speed still adjust from there.
 
-The list of installed voices shows each voice's speaker (to hear it), name, speaker, nickname, gender,
+The list of installed voices shows each voice's play button (to hear it), name, speaker, nickname, gender,
 accent (or language), a dot for Windows' default voice, and its size. Click a column's heading to sort
 the list by it, and again to sort it the other way (sizes sort as numbers). Drag a heading left or
-right to move its column: put Nickname first, say (the speakers stay at the far left). The order and
-the sorting are kept for next time.
+right to move its column: put Nickname first, say (the play buttons stay at the far left). The order and
+the sorting are kept for next time. Rest the pointer on a voice's name to be reminded how to preview it.
 
 Right-click a voice in the list for:
   Set nickname        opens the voice's nickname for typing (see below).
@@ -145,7 +146,8 @@ Right-click a voice in the list for:
                       Add/Remove Voices but not yet applied stays ticked, waiting for Apply changes.
                       Windows asks for permission, as for Apply changes.
 
-A nickname is typed in the Nickname column: click the selected voice's nickname (or press F2, or
+A nickname is typed in the Nickname column (a voice without one shows "Add nickname" in grey there):
+click the selected voice's nickname (or press F2, or
 right-click and Set nickname), type, and press Enter (or click away); Esc leaves it as it was. It is
 shown in brackets in the voice's name in place of its accent: "VCTK p262 (Irish Female)" for
 "VCTK p262 (British)". It renames the voice where Windows lists it (restart programs that were open to
