@@ -2676,7 +2676,7 @@ namespace ModernVoicesConfig
 
         TableLayoutPanel voicePage;
         int previewTextTop;
-        public void InsetPreview() { if (PreviewBox != null) { Native.TextInset(PreviewBox, previewTextTop, 1); } }
+        public void InsetPreview() { if (PreviewBox != null) { Native.TextInset(PreviewBox, previewTextTop, 4); } }      // (left 4: where Windows had the words before)
         // (For the build's test: where the preview box's words start, from its top, as Windows has it now.)
         public int PreviewTextTop() { return Native.TextTop(PreviewBox); }
         public int PreviewTextTopWanted { get { return previewTextTop; } }
