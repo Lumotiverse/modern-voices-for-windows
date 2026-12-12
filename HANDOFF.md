@@ -1,7 +1,7 @@
 # Handoff: Modern Voices for Windows
 
 For a fresh Claude session continuing this project. Read this first, then the code it points to.
-Last updated at version 0.18.23 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
+Last updated at version 0.18.24 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
 starting; Opus-level work while he is on Fable: recommend switching and wait (he often answers
 "build on Fable": then go ahead).
 
@@ -11,7 +11,7 @@ used the current one for a few days. Ask/confirm before calling a build 1.0.
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (12 Dec 2026): 0.18.23 delivered (see its section), 0.18.22 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (12 Dec 2026): 0.18.24 delivered (see its section), 0.18.23 and 0.18.22 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -31,6 +31,16 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.18.24 (12 Dec 2026): the Voice Manager list's tooltips after a click (Opus 5.5)
+
+He: the mouseover tips in the list don't show once a row is selected. Cause (most likely): Windows' tooltip
+goes quiet after a click until the pointer leaves the control, and the list is one control. Now the list's
+tips are shown by the program: `ShowListTip` (a timer of tips.InitialDelay, then `tips.Show` under the
+pointer if it is still in the list), `HideListTip` on MouseDown and MouseLeave, pointerCell reset on MouseUp
+(so a play button's tip becomes "Stop" on the next move). The list no longer uses SetToolTip. Self-test
+(installed run): row 0 selected and a click, the pointer put on row 1's name, then its play button: both
+tips shown (`ListTipShown`). Not covered: a real mouse.
 
 ## 0.18.23 (12 Dec 2026): start-up log in detail, Uninstall clears logs (Opus 5.5)
 
@@ -562,7 +572,7 @@ right-click (the test drives the menu's items), the UAC prompt for a gender.
 
 **Version numbers (his rule, 18 Nov 2026):** the middle number (0.18 -> 0.19) goes up only for a major
 new feature or change; everything else is 0.18.1, 0.18.2, ... Engine Cargo.toml, both AssemblyVersions
-(0.18.23.0), Install.ps1 $Version and kit/README.txt's first line carry it.
+(0.18.24.0), Install.ps1 $Version and kit/README.txt's first line carry it.
 
 ## 0.18.1 (18 Nov 2026), delivered, not yet confirmed by him: the Opus half of his 18 Nov batch
 

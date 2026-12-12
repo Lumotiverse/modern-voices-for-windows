@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.18.23.0")]
+[assembly: System.Reflection.AssemblyVersion("0.18.24.0")]
 
 namespace ModernVoicesConfig
 {
@@ -2823,7 +2823,11 @@ namespace ModernVoicesConfig
                 RowDoubleClicked(hit.Item, ColumnAt(InstalledList, hit.Item, e.X));
             };
             InstalledList.MouseMove += InstalledPointer;
-            InstalledList.MouseLeave += delegate { InstalledList.Cursor = Cursors.Default; pointerCell = -1; tips.SetToolTip(InstalledList, ""); };
+            InstalledList.MouseLeave += delegate { InstalledList.Cursor = Cursors.Default; pointerCell = -1; listTip = ""; HideListTip(); };
+            // (A click hides the tip; the next movement, even in the same cell, shows it again: its words may
+            // have changed, a play button now a stop.)
+            InstalledList.MouseDown += delegate { listTip = ""; HideListTip(); };
+            InstalledList.MouseUp += delegate { pointerCell = -1; };
             InstalledList.KeyDown += delegate(object sender, KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.F2) { e.Handled = true; BeginNickEdit(); }
@@ -4206,7 +4210,43 @@ namespace ModernVoicesConfig
                 else if (row.Entry != null) { tip = "Click the selected voice's nickname to type one (or press F2).\r\nEnter saves it, Esc leaves it as it was; save it empty to remove it.\r\n" +
                     "Windows asks for permission. Programs that were open show the new name after a restart."; }
             }
-            tips.SetToolTip(InstalledList, tip);
+            ShowListTip(tip);
+        }
+        // The list's tooltips are shown by the program (0.18.24): Windows' own goes quiet after a click until
+        // the pointer leaves the control, and the whole list is one control, so once a row had been clicked
+        // (selected) none showed. Now: after the usual pause in a cell, its tip shows beneath the pointer; a
+        // click hides it, and moving on after the click shows the next one.
+        Timer listTipTimer;
+        string listTip = "";
+        public string ListTipShown = "";      // (for the build's test: what the last shown tip said)
+        void ShowListTip(string tip)
+        {
+            HideListTip();
+            listTip = tip;
+            if (tip.Length == 0) { return; }
+            if (listTipTimer == null)
+            {
+                listTipTimer = new Timer();
+                listTipTimer.Tick += delegate
+                {
+                    listTipTimer.Stop();
+                    if (listTip.Length == 0 || InstalledList.IsDisposed || !InstalledList.IsHandleCreated) { return; }
+                    Point at = InstalledList.PointToClient(Cursor.Position);
+                    if (!InstalledList.ClientRectangle.Contains(at)) { return; }
+                    tips.Show(listTip, InstalledList, at.X, at.Y + (Cursor.Current ?? Cursors.Default).Size.Height * 2 / 3, tips.AutoPopDelay);
+                    ListTipShown = listTip;
+                };
+            }
+            listTipTimer.Interval = Math.Max(1, tips.InitialDelay);
+            listTipTimer.Start();
+        }
+        // (For the build's test: the pointer at a place in the list, and a click there, as the mouse makes them.)
+        public void PointerInList(Point at) { InstalledPointer(InstalledList, new MouseEventArgs(MouseButtons.None, 0, at.X, at.Y, 0)); }
+        public void PressInList() { listTip = ""; HideListTip(); pointerCell = -1; }
+        void HideListTip()
+        {
+            if (listTipTimer != null) { listTipTimer.Stop(); }
+            try { tips.Hide(InstalledList); } catch (Exception) { }
         }
         // Selects a row (as a click on it does) and makes it the one the sliders show.
         void SelectRow(ListViewItem item)
@@ -6181,6 +6221,33 @@ namespace ModernVoicesConfig
             if (real.Count > 0)
             {
                 int nickWidth = ui.InstalledList.Columns[ConfigForm.NickColumn].Width, hintWidth = TextRenderer.MeasureText(ConfigForm.NickHint, ui.InstalledList.Font).Width;
+                // (0.18.24) The tip over a name shows with a row selected, after a click, as it does without.
+                if (ui.InstalledList.Items.Count > 1)
+                {
+                    ui.ShowPage(0);
+                    Settle(50);
+                    ui.InstalledList.Focus();
+                    ui.InstalledList.Items[0].Selected = true;
+                    ui.PressInList();
+                    Rectangle nameCell = ConfigForm.CellBounds(ui.InstalledList, ui.InstalledList.Items[1], ConfigForm.VoiceColumn);
+                    Point inName = new Point(nameCell.X + nameCell.Width / 2, nameCell.Y + nameCell.Height / 2);
+                    Point cursorWas = Cursor.Position;
+                    Cursor.Position = ui.InstalledList.PointToScreen(inName);
+                    ui.ListTipShown = "";
+                    ui.PointerInList(inName);
+                    Settle(1200);
+                    string nameTip = ui.ListTipShown;
+                    Rectangle playCell = ConfigForm.CellBounds(ui.InstalledList, ui.InstalledList.Items[1], ConfigForm.IconColumn);
+                    Point inPlay = new Point(playCell.X + playCell.Width / 2, playCell.Y + playCell.Height / 2);
+                    Cursor.Position = ui.InstalledList.PointToScreen(inPlay);
+                    ui.ListTipShown = "";
+                    ui.PointerInList(inPlay);
+                    Settle(1200);
+                    string playTip = ui.ListTipShown;
+                    Cursor.Position = cursorWas;
+                    Check(nameTip == ConfigForm.NameTip && playTip.Length > 0 && playTip != nameTip,
+                        "with a row selected (and a click), the tips still show: over a name '" + nameTip + "', over a play button '" + playTip + "'");
+                }
                 Check(nickWidth >= hintWidth + 8, "the Nickname column fits \"" + ConfigForm.NickHint + "\" in full (" + nickWidth + " px for " + hintWidth + ")");
                 Check(ui.CurrentInstalled != null && ui.Sliders["Volume"].Bar.Enabled && ui.SoundLabel.Text.StartsWith("Modify ", StringComparison.Ordinal) && ui.SoundLabel.Font.Size > ui.Font.Size,
                     "the first installed voice is selected, its sliders ready (" + ui.SoundLabel.Text + ")");
