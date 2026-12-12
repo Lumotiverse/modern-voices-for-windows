@@ -10,7 +10,7 @@
 #     boost: above 1, the quieter parts are lifted more than the loud ones (a soft limiter, tanh), so
 #            the voice is louder overall without its peaks clipping. 1 = none, 1.5 mild, 2-3 strong.
 #   "inference": { "length_scale": 1 }   speed: higher is slower
-#   "pauses": { "own_pauses": 1, "sentence_ms": 500, "comma_ms": 60, "paragraph_ms": 1200 }
+#   "pauses": { "own_pauses": 1, "sentence_ms": 500, "comma_ms": 100, "paragraph_ms": 1200 }
 #     this voice's own pauses (with own_pauses 1; else the program's settings.json, same keys, applies)
 #     the silence added to the voice's own pause after a sentence, at a comma (0 = commas untouched)
 #     and at a line break, in milliseconds at rate 0, 100% speed and the voice's own speed: faster
@@ -218,7 +218,7 @@ function Set-VoiceSettings([string]$Dir, [double]$Peak, [double]$Boost, [double]
 
 # --- pauses -------------------------------------------------------------------------------------------
 
-$script:PauseDefaults = @{ Sentence = 500; Comma = 60; Paragraph = 1200 }
+$script:PauseDefaults = @{ Sentence = 500; Comma = 100; Paragraph = 1200 }
 $script:PauseLimits = @{ Sentence = 2000; Comma = 1000; Paragraph = 3000 }
 
 function Test-Pauses([double]$Sentence, [double]$Comma, [double]$Paragraph) {
@@ -380,7 +380,7 @@ function Get-SpeakerSettings([string]$Dir, [int]$Number) {
 # Records everything a speaker has of its own: loudness, speed, and its pauses ($OwnPauses true: its own;
 # false: those for every voice apply, its values kept for next time).
 function Set-SpeakerSettings([string]$Dir, [int]$Number, [double]$Peak, [double]$Boost, [double]$LengthScale,
-                             [bool]$OwnPauses = $false, [double]$Sentence = 500, [double]$Comma = 60, [double]$Paragraph = 1200) {
+                             [bool]$OwnPauses = $false, [double]$Sentence = 500, [double]$Comma = 100, [double]$Paragraph = 1200) {
     if ($Number -lt 0) { throw 'no speaker number' }
     Test-VoiceSettings $Peak $Boost $LengthScale
     Test-Pauses $Sentence $Comma $Paragraph

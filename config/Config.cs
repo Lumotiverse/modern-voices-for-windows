@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.11.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.12.0")]
 
 namespace ModernVoicesConfig
 {
@@ -815,7 +815,7 @@ namespace ModernVoicesConfig
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
         const string Number = @"(-?\d+(?:\.\d+)?)";
         public const int SentenceLimit = 2000, CommaLimit = 1000, ParagraphLimit = 3000;
-        public const int SentenceDefault = 500, CommaDefault = 60, ParagraphDefault = 1200;
+        public const int SentenceDefault = 500, CommaDefault = 100, ParagraphDefault = 1200;
         public const int SpeedDefault = 100;
         public const double MaxPeak = 1;
 
@@ -3192,7 +3192,7 @@ namespace ModernVoicesConfig
             pausesReset.Margin = new Padding(0, pausesReset.Margin.Top, pausesReset.Margin.Right, pausesReset.Margin.Bottom);
             resetLine.Controls.Add(pausesReset, 0, 0);
             // (Its words level with the button's: in the middle of the row's height.)
-            Label defaultsNote = Words("Defaults: speed 100%, sentence 500 ms, comma 60 ms, paragraph 1200 ms, variation 60%. Changes are saved straight away.", true);
+            Label defaultsNote = Words("Defaults: speed 100%, sentence 500 ms, comma 100 ms, paragraph 1200 ms, variation 60%. Changes are saved straight away.", true);
             defaultsNote.Dock = DockStyle.None; defaultsNote.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             defaultsNote.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             resetLine.Controls.Add(defaultsNote, 1, 0);

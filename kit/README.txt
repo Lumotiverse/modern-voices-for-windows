@@ -174,7 +174,7 @@ On the Speed & Pauses tab, for every voice:
   Sentence pause  added after a sentence when another follows (never after the last, so short bits
                   of speech, such as a screen reader's, don't gain dead air). Default 500 ms.
   Paragraph gap   at a line break, in place of the sentence pause. Default 1200 ms.
-  Comma pause     at each , ; or : (default 60 ms; 0: commas as the voice says them). Above 0 the voice says
+  Comma pause     at each , ; or : (default 100 ms; 0: commas as the voice says them). Above 0 the voice says
                   each part of a sentence separately so the pause can go between them, which can make
                   the intonation a little more broken up.
 

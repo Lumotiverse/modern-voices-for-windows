@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (12 Dec 2026): 0.19.11 confirmed working; next job decided (see 0.19.11 section), 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (12 Dec 2026): 0.19.12 built (comma 100 ms; see its section for the job split), 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +40,19 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.19.12 (12 Dec 2026): default comma pause 100 ms (Opus 5.5)
+
+HE SPLIT the pause-offsets job (see 0.19.11's NEXT JOB) into smaller Opus builds:
+  0.19.12 comma default 100 ms (this); 0.19.13 voice-level + / - offsets (engine, Config, VoiceConvert,
+  Test-Kit, Installed voices.txt, kit README; saved own pauses reset to 0; new key names);
+  0.19.14 the same for speaker blocks (s_ keys). Until 0.19.14 the engine keeps reading speaker blocks'
+  old absolute s_ keys as before.
+Comma default 60 -> 100: engine DEFAULT_PAUSES, Config Store.CommaDefault + the defaults note,
+VoiceConvert $PauseDefaults and Set-SpeakerSettings' default, kit README. A new install writes 100 to
+settings.json; Reset to defaults sets 100. An existing settings.json keeps its saved value (60 stays 60):
+he was asked whether to move a saved 60 to 100, not yet answered. kit README's first line had lagged at
+0.19.8: now 0.19.12.
 
 ## 0.19.11 (12 Dec 2026): a voice's own speed no longer changes its pauses (Opus 5.5)
 
