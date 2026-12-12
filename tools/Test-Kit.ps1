@@ -13,7 +13,7 @@ $Kit = (Resolve-Path $Kit).Path
 # Installed somewhere other than Program Files, chosen as a person would choose a folder: the program
 # makes its own folder inside it.
 $InstallParent = 'C:\MV Test'
-$App = Join-Path $InstallParent 'Modern Voices for Windows'
+$App = Join-Path $InstallParent 'Modern Voices'
 $Tokens64 = 'HKLM:\SOFTWARE\Microsoft\Speech\Voices\Tokens'
 $Tokens32 = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Speech\Voices\Tokens'
 $has32 = Test-Path (Join-Path $Kit 'engine\x86\modern_voices.dll')
