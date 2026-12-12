@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.18.22.0")]
+[assembly: System.Reflection.AssemblyVersion("0.18.23.0")]
 
 namespace ModernVoicesConfig
 {
@@ -2163,6 +2163,7 @@ namespace ModernVoicesConfig
                 Icon = File.Exists(cog) ? new Icon(cog) : Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             }
             catch (Exception) { }
+            Startup.Mark("icon");
             Font = new Font("Segoe UI", 9f);
             AutoScaleMode = AutoScaleMode.None;
             // Sizes here are for a display at 100%; one scaled up (125%, 150%, ...) gets them scaled with its
@@ -2184,6 +2185,7 @@ namespace ModernVoicesConfig
             HeadingFont = new Font("Segoe UI", 12f, FontStyle.Bold);      // (the sections' headings, 0.18.22)
             StatusFont = new Font("Segoe UI", 11f);                       // (the message at the bottom, 0.18.22)
             tips.AutoPopDelay = 20000;
+            Startup.Mark("fonts");
 
             // The tabs: a button each and a page each (drawn by the program, so that they can be dark too).
             pageHost = new Panel();
@@ -2308,10 +2310,15 @@ namespace ModernVoicesConfig
             CancelButton = CloseButton;
             CloseButton.Click += delegate { Close(); };
 
+            Startup.Mark("header and buttons");
             BuildVoiceManager(Pages[0]);
+            Startup.Mark("Voice Manager tab");
             BuildSpeedAndPauses(Pages[1]);
+            Startup.Mark("Speed & Pauses tab");
             BuildPronunciation(Pages[2]);
+            Startup.Mark("Pronunciation tab");
             BuildAddOrRemove(Pages[3]);
+            Startup.Mark("Add/Remove Voices tab");
 
             saveTimer = new Timer();
             saveTimer.Interval = 350;
@@ -2340,6 +2347,7 @@ namespace ModernVoicesConfig
             foreach (Slider s in GlobalBars.Values) { s.Bar.ValueChanged += GlobalBarMoved; }
 
             UpdateWordList();
+            Startup.Mark("pronunciation rules");
             ApplyButton.Click += delegate { Apply(); };
             // In front of whatever started it (else it can open behind, unseen).
             TopMost = true;
@@ -2350,10 +2358,14 @@ namespace ModernVoicesConfig
             SetGlobalBars(Store.GetPauses(App.SettingsFile), Store.GetGlobalSpeed(App.SettingsFile));
             UpdateOutput();
             UpdateWindowsRate();
+            Startup.Mark("speed, pauses, volume");
             UpdateAddLayout();
+            Startup.Mark("voices to add listed");
             UpdateInstalledList();
+            Startup.Mark("installed voices listed");
             UpdateSummary();
             UpdateApply();
+            Startup.Mark("summary");
             foreach (ListView view in new ListView[] { InstalledList, AddList, WordList })
             {
                 DarkHeader(view);
@@ -2375,10 +2387,12 @@ namespace ModernVoicesConfig
                 };
             }
             ApplyTheme();
+            Startup.Mark("theme");
             // Windows' speed can be changed in its Speech settings, and the theme in the Reader, while the
             // window is open: looked at again whenever it comes to the front.
             Activated += delegate { UpdateWindowsRate(); UpdateOutput(); ApplyTheme(); };
             ShowPage(InstalledList.Items.Count == 0 ? 3 : 0);
+            Startup.Mark("first tab shown");
         }
 
         void ListMade(ListView list)
@@ -5894,7 +5908,11 @@ namespace ModernVoicesConfig
             Startup.Mark("voice list read");
             Languages.TakeInstallChoice();
             int rescued = App.RescueStrayRules(App.StrayFolder);
-            ConfigForm form = new ConfigForm(catalogue, Voices.InstalledIds(), Voices.UsEnglishTags);
+            Startup.Mark("settings checked");
+            List<string> installedIds = Voices.InstalledIds();
+            bool usTags = Voices.UsEnglishTags;
+            Startup.Mark("installed voices found");
+            ConfigForm form = new ConfigForm(catalogue, installedIds, usTags);
             Startup.Mark("window built");
             if (problem != null) { form.StatusLabel.Text = problem; }
             else if (rescued > 0) { form.StatusLabel.Text = rescued + " pronunciation rule" + (rescued == 1 ? "" : "s") + " added in the last version moved to the list the voices use."; }
@@ -5940,9 +5958,15 @@ namespace ModernVoicesConfig
                 try { BeforeMain = (int)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds; } catch (Exception) { }
                 steps.Append("Windows to program " + BeforeMain + " ms");
             }
+            static long lastMark;
+            // Each step's time on its own, and where the clock stands (0.18.23: the steps inside building the
+            // window too, to find out which one took 18 s once, on 11 Dec). A step of a second or more is
+            // marked with "SLOW".
             public static void Mark(string step)
             {
-                steps.Append(", " + step + " at " + watch.ElapsedMilliseconds + " ms");
+                long now = watch.ElapsedMilliseconds, took = now - lastMark;
+                lastMark = now;
+                steps.Append(", " + step + " " + took + " ms" + (took >= 1000 ? " SLOW" : "") + " (at " + now + ")");
             }
             public static void Save()
             {

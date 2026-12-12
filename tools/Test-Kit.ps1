@@ -525,6 +525,14 @@ Check ($code -eq 0) 'finished without errors'
 Check ((Get-OurTokens $Tokens64).Count -eq 0 -and (Get-OurTokens $Tokens32).Count -eq 0) 'no voices left'
 Check ((Test-Path $configExe) -and -not (Test-Path (Join-Path $App 'voices\en_GB-alba-medium'))) "the last voice's files are gone; the program stays"
 
+# (Read before Uninstall, which removes it since 0.18.23; shown at the end.)
+$engineLog = @(Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object {
+    "--- $($_.FullName)"
+    Get-Content $_.FullName -Tail 150 | ForEach-Object { "  $_" }
+})
+$startLog = Join-Path $env:TEMP 'ModernVoicesConfig-start.log'
+New-Item $startLog -ItemType File -Force | Out-Null      # (so that its removal is tested even if Config never wrote it here)
+
 Step 'Uninstall'
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $App 'installer\Uninstall.ps1') -NoPause
 Check ((Get-OurTokens $Tokens64).Count -eq 0 -and (Get-OurTokens $Tokens32).Count -eq 0) 'no voices left'
@@ -533,11 +541,10 @@ Check (-not (Test-Path $Data)) 'settings folder gone'
 Check (-not (Test-Path (Join-Path $env:APPDATA 'Modern Voices Reader'))) "the Reader's saved texts gone"
 Check (-not (Test-Path 'HKLM:\SOFTWARE\Classes\CLSID\{F9857585-FF01-467B-84C0-D6CA4E0572D2}')) 'engine registration gone'
 
-Step 'Engine log (last 150 lines)'
-Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object {
-    Write-Host "--- $($_.FullName)"
-    Get-Content $_.FullName -Tail 150 | ForEach-Object { Write-Host "  $_" }
-}
+Check (-not (Test-Path $logFolder) -and -not (Test-Path $startLog)) "the engine's log folder and Config's start-up log gone"
+
+Step 'Engine log (last 150 lines, read before Uninstall)'
+$engineLog | ForEach-Object { Write-Host $_ }
 
 Write-Host ''
 if ($failures.Count -gt 0) {

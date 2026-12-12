@@ -1,7 +1,7 @@
 # Handoff: Modern Voices for Windows
 
 For a fresh Claude session continuing this project. Read this first, then the code it points to.
-Last updated at version 0.18.22 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
+Last updated at version 0.18.23 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
 starting; Opus-level work while he is on Fable: recommend switching and wait (he often answers
 "build on Fable": then go ahead).
 
@@ -11,7 +11,7 @@ used the current one for a few days. Ask/confirm before calling a build 1.0.
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (12 Dec 2026): 0.18.22 delivered (see its section); 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (12 Dec 2026): 0.18.23 delivered (see its section), 0.18.22 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -31,6 +31,23 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.18.23 (12 Dec 2026): start-up log in detail, Uninstall clears logs (Opus 5.5)
+
+He asked what testing/development code still writes files. Told him: the engine's log (kept: errors and
+model loads, Install/Config point to it), Config's start-up log (%TEMP%\ModernVoicesConfig-start.log, last
+30 starts), the self-tests (only with --selftest). His start-up log showed one start of 18 s on 11 Dec
+(0.18.15), all of it in "window built" (Windows to program 34 ms, voice list 75 ms); normal starts ~1.6-1.9 s,
+almost all building the window. Asked him whether that was a first run after an install (unanswered).
+1. `Startup.Mark` now writes each step's own time and the clock ("icon 12 ms (at 80)"), "SLOW" for 1 s or
+   more; marks added: settings checked, installed voices found (Voices.InstalledIds / UsEnglishTags moved
+   out of the constructor call for it), and inside the constructor: icon, fonts, header and buttons, each
+   tab's build, pronunciation rules, speed/pauses/volume, voices to add listed, installed voices listed,
+   summary, theme, first tab shown. When he sends a slow line: the SLOW step is the one to look at.
+2. Uninstall.ps1 removes this user's %LOCALAPPDATA%\ModernVoices, AppData\LocalLow\ModernVoices,
+   %TEMP%\ModernVoices, %PUBLIC%\ModernVoices (the engine log's fallbacks), the start-up log, the cached
+   catalogue, modernvoices_sample_*, ModernVoicesReader-* temp files. Other Windows users' are not touched.
+   Test-Kit reads the engine log BEFORE Uninstall now (shown at the end as before) and checks both logs gone.
 
 ## 0.18.22 (12 Dec 2026): play buttons, headings, bigger words (Opus 5.5)
 
@@ -545,7 +562,7 @@ right-click (the test drives the menu's items), the UAC prompt for a gender.
 
 **Version numbers (his rule, 18 Nov 2026):** the middle number (0.18 -> 0.19) goes up only for a major
 new feature or change; everything else is 0.18.1, 0.18.2, ... Engine Cargo.toml, both AssemblyVersions
-(0.18.22.0), Install.ps1 $Version and kit/README.txt's first line carry it.
+(0.18.23.0), Install.ps1 $Version and kit/README.txt's first line carry it.
 
 ## 0.18.1 (18 Nov 2026), delivered, not yet confirmed by him: the Opus half of his 18 Nov batch
 

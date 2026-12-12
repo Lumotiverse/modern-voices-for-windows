@@ -64,6 +64,23 @@ try {
     $readerData = Join-Path $env:APPDATA 'Modern Voices Reader'
     if (Test-Path $readerData) { Remove-Item $readerData -Recurse -Force -ErrorAction SilentlyContinue }
     if (Test-Path 'HKCU:\Software\Modern Voices for Windows') { Remove-Item 'HKCU:\Software\Modern Voices for Windows' -Recurse -Force }
+    # The logs and left-over temporary files (this Windows user's, 0.18.23): the engine's log wherever it
+    # could be written (see engine\src\log.rs), Config's start-up times, downloads in progress, the voice list
+    # and samples Config fetched, the Reader's temporary audio and screen grabs.
+    $leftovers = @(
+        (Join-Path $env:LOCALAPPDATA 'ModernVoices'),
+        (Join-Path $env:USERPROFILE 'AppData\LocalLow\ModernVoices'),
+        (Join-Path $env:TEMP 'ModernVoices'),
+        (Join-Path $env:PUBLIC 'ModernVoices'),
+        (Join-Path $env:TEMP 'ModernVoicesConfig-start.log'),
+        (Join-Path $env:TEMP 'modernvoices_catalogue.json'))
+    foreach ($leftover in $leftovers) {
+        if ($leftover -and (Test-Path $leftover)) { Remove-Item $leftover -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    foreach ($pattern in 'modernvoices_sample_*', 'ModernVoicesReader-*') {
+        Get-ChildItem $env:TEMP -Filter $pattern -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host 'logs and temporary files removed'
     $menu = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\$AppName"
     if (Test-Path $menu) { Remove-Item $menu -Recurse -Force }
     if (-not $isOurs) {
