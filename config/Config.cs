@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.2.0")]
 
 namespace ModernVoicesConfig
 {
@@ -2163,10 +2163,9 @@ namespace ModernVoicesConfig
                 Icon = File.Exists(cog) ? new Icon(cog) : Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             }
             catch (Exception) { }
-            Program.Startup.Mark("icon");
-            // (0.19.0: "fonts" in parts. Once, 17.6 s went in it on the first start after an install.)
+            // (The first Font of a process: just after an install, Windows can take ~18 s over it once. The
+            // installer's warm-up, Program.Warm, takes that wait: see there.)
             Font = new Font("Segoe UI", 9f);
-            Program.Startup.Mark("first font (Segoe UI)");
             AutoScaleMode = AutoScaleMode.None;
             // Sizes here are for a display at 100%; one scaled up (125%, 150%, ...) gets them scaled with its
             // text. The window never opens larger than the screen, and a tab that doesn't fit scrolls.
@@ -2176,7 +2175,6 @@ namespace ModernVoicesConfig
             StartPosition = FormStartPosition.Manual;
             Bounds = WindowBounds(scale);
             Padding = new Padding(Px(8));
-            Program.Startup.Mark("screen scale and size");
             boldFont = new Font(Font, FontStyle.Bold);
             // The lists' words are a size larger than the rest (and their tick boxes: see Boxes); the speakers' larger still.
             listFont = new Font("Segoe UI", 10f);
@@ -2184,13 +2182,10 @@ namespace ModernVoicesConfig
             speakerFont = new Font("Segoe UI", 12f);
             // The Voice manager's list larger still (0.18.16), and its speakers (Segoe MDL2 Assets, as Windows 10 has it).
             voiceListFont = new Font("Segoe UI", 12f);
-            Program.Startup.Mark("other Segoe UI fonts");
             symbolFont = new Font("Segoe MDL2 Assets", 11f);
-            Program.Startup.Mark("symbol font (Segoe MDL2 Assets)");
             HeadingFont = new Font("Segoe UI", 12f, FontStyle.Bold);      // (the sections' headings, 0.18.22)
             StatusFont = new Font("Segoe UI", 11f);                       // (the message at the bottom, 0.18.22)
             tips.AutoPopDelay = 20000;
-            Program.Startup.Mark("heading fonts, tooltips");
 
             // The tabs: a button each and a page each (drawn by the program, so that they can be dark too).
             pageHost = new Panel();
@@ -2315,15 +2310,10 @@ namespace ModernVoicesConfig
             CancelButton = CloseButton;
             CloseButton.Click += delegate { Close(); };
 
-            Program.Startup.Mark("header and buttons");
             BuildVoiceManager(Pages[0]);
-            Program.Startup.Mark("Voice Manager tab");
             BuildSpeedAndPauses(Pages[1]);
-            Program.Startup.Mark("Speed & Pauses tab");
             BuildPronunciation(Pages[2]);
-            Program.Startup.Mark("Pronunciation tab");
             BuildAddOrRemove(Pages[3]);
-            Program.Startup.Mark("Add/Remove Voices tab");
 
             saveTimer = new Timer();
             saveTimer.Interval = 350;
@@ -2352,7 +2342,6 @@ namespace ModernVoicesConfig
             foreach (Slider s in GlobalBars.Values) { s.Bar.ValueChanged += GlobalBarMoved; }
 
             UpdateWordList();
-            Program.Startup.Mark("pronunciation rules");
             ApplyButton.Click += delegate { Apply(); };
             // In front of whatever started it (else it can open behind, unseen).
             TopMost = true;
@@ -2363,14 +2352,10 @@ namespace ModernVoicesConfig
             SetGlobalBars(Store.GetPauses(App.SettingsFile), Store.GetGlobalSpeed(App.SettingsFile));
             UpdateOutput();
             UpdateWindowsRate();
-            Program.Startup.Mark("speed, pauses, volume");
             UpdateAddLayout();
-            Program.Startup.Mark("voices to add listed");
             UpdateInstalledList();
-            Program.Startup.Mark("installed voices listed");
             UpdateSummary();
             UpdateApply();
-            Program.Startup.Mark("summary");
             foreach (ListView view in new ListView[] { InstalledList, AddList, WordList })
             {
                 DarkHeader(view);
@@ -2392,12 +2377,10 @@ namespace ModernVoicesConfig
                 };
             }
             ApplyTheme();
-            Program.Startup.Mark("theme");
             // Windows' speed can be changed in its Speech settings, and the theme in the Reader, while the
             // window is open: looked at again whenever it comes to the front.
             Activated += delegate { UpdateWindowsRate(); UpdateOutput(); ApplyTheme(); };
             ShowPage(InstalledList.Items.Count == 0 ? 3 : 0);
-            Program.Startup.Mark("first tab shown");
         }
 
         void ListMade(ListView list)
@@ -4180,6 +4163,8 @@ namespace ModernVoicesConfig
         public const string NameTip = "Double click or press voice's 'play' button to preview";
         // An empty nickname cell says this, in grey (0.18.22).
         public const string NickHint = "Add nickname";
+        // What the pointer resting on a nickname says (0.19.2, his words).
+        public const string NickTip = "Type nickname and press enter";
 
         int rowSelectedAt;      // (when the selected row last changed: a click on its nickname then only selects it)
         int pointerCell = -1;
@@ -4212,8 +4197,7 @@ namespace ModernVoicesConfig
                 if (column == IconColumn) { tip = RowSpeaking(row) ? "Stop" : "Hear this voice say the text below"; }
                 else if (column == DefaultColumn) { tip = row.IsDefault ? "Windows' default voice" : "Make this Windows' default voice"; }
                 else if (column == VoiceColumn || column == SpeakerColumn) { tip = NameTip; }
-                else if (row.Entry != null) { tip = "Click the selected voice's nickname to type one (or press F2).\r\nEnter saves it, Esc leaves it as it was; save it empty to remove it.\r\n" +
-                    "Windows asks for permission. Programs that were open show the new name after a restart."; }
+                else if (row.Entry != null) { tip = NickTip; }
             }
             ShowListTip(tip);
         }
@@ -4225,6 +4209,7 @@ namespace ModernVoicesConfig
         string listTip = "";
         public string ListTipShown = "";      // (for the build's test: what the last shown tip said)
         public Point ListTipAt;               // (and where, in the list's coordinates)
+        public const int ListTipDelay = 1200;  // (ms the pointer rests before a tip shows: longer since 0.19.2, his ask)
         void ShowListTip(string tip)
         {
             HideListTip();
@@ -4247,7 +4232,7 @@ namespace ModernVoicesConfig
                     ListTipShown = listTip;
                 };
             }
-            listTipTimer.Interval = Math.Max(1, tips.InitialDelay);
+            listTipTimer.Interval = ListTipDelay;
             listTipTimer.Start();
         }
         // (For the build's test: the pointer at a place in the list, and a click there, as the mouse makes them.)
@@ -5937,7 +5922,6 @@ namespace ModernVoicesConfig
             if (args.Length >= 3 && args[0] == "--speak-check") { return Speak(args[1], args[2], true); }
             // The administrator's part: this program started again by its own window (see Helper).
             if (args.Length >= 3 && args[0] == "--helper") { return Helper.Run(args[1], args[2]); }
-            Startup.Begin();
             try { Native.SetProcessDPIAware(); } catch (Exception) { }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -5956,22 +5940,17 @@ namespace ModernVoicesConfig
             Application.UseWaitCursor = true;
             Cursor.Current = Cursors.WaitCursor;
             List<Entry> catalogue = Catalogue.Load(out problem);
-            Startup.Mark("voice list read");
             Languages.TakeInstallChoice();
             int rescued = App.RescueStrayRules(App.StrayFolder);
-            Startup.Mark("settings checked");
             List<string> installedIds = Voices.InstalledIds();
             bool usTags = Voices.UsEnglishTags;
-            Startup.Mark("installed voices found");
             ConfigForm form = new ConfigForm(catalogue, installedIds, usTags);
-            Startup.Mark("window built");
             if (problem != null) { form.StatusLabel.Text = problem; }
             else if (rescued > 0) { form.StatusLabel.Text = rescued + " pronunciation rule" + (rescued == 1 ? "" : "s") + " added in the last version moved to the list the voices use."; }
             form.Shown += delegate
             {
                 Application.UseWaitCursor = false;
                 Cursor.Current = Cursors.Default;
-                Startup.Mark("window shown"); Startup.Save();
                 // The first time: "Powered by", over the window, until it is clicked. Then, with no voice
                 // installed (the window opens on Add or remove voices), where to start.
                 bool welcome = !Welcome.Seen;
@@ -5997,76 +5976,28 @@ namespace ModernVoicesConfig
         // drawn once, with no window, then it ends. The first start after an install was once 17.6 s, all of it
         // in making the fonts, and the next start fast again: so the slow part seems to be Windows' (its font
         // cache, or a virus scanner reading the new files), and is done here while the installer shows that it
-        // is getting ready. Its times go in the start-up log as a "warm-up" line.
+        // is getting ready. (0.19.0's log showed it working: 18 s in the warm-up, Config then 1.7 s.)
         static int Warm()
         {
             try
             {
-                // (Startup.Begin has run: Main's first line.)
                 Font first = new Font("Segoe UI", 9f);
-                Startup.Mark("first font (Segoe UI)");
                 ConfigForm.ScreenScale();
-                Startup.Mark("screen scale");
                 List<Font> fonts = new List<Font>();
                 fonts.Add(first);
                 fonts.Add(new Font(first, FontStyle.Bold));
                 foreach (float size in new float[] { 10f, 11f, 12f }) { fonts.Add(new Font("Segoe UI", size)); fonts.Add(new Font("Segoe UI", size, FontStyle.Bold)); }
-                Startup.Mark("other Segoe UI fonts");
                 foreach (float size in new float[] { 11f, 13f, 15f }) { fonts.Add(new Font("Segoe MDL2 Assets", size)); }
-                Startup.Mark("symbol font (Segoe MDL2 Assets)");
                 // (Measured as the window draws them: Windows' own font, not only .NET's.)
                 using (Bitmap page = new Bitmap(64, 64))
                 using (Graphics g = Graphics.FromImage(page))
                 {
                     foreach (Font f in fonts) { TextRenderer.MeasureText(g, "Modern Voices \uE767", f); }
                 }
-                Startup.Mark("drawn once");
                 foreach (Font f in fonts) { f.Dispose(); }
-                Startup.Save("warm-up (installer)");
                 return 0;
             }
             catch (Exception) { return 1; }
-        }
-
-        // How long starting took, step by step, kept in a small file (the last 30 starts): if the window is
-        // ever slow to open, it says whether the wait was before this program ran at all (Windows checking
-        // or loading it) or in a step of its own.
-        public static class Startup
-        {
-            static readonly Stopwatch watch = new Stopwatch();
-            static readonly StringBuilder steps = new StringBuilder();
-            public static int BeforeMain = -1;      // ms from Windows starting the program to its first line
-            public static string LogFile { get { return Path.Combine(Path.GetTempPath(), "ModernVoicesConfig-start.log"); } }
-
-            public static void Begin()
-            {
-                watch.Start();
-                try { BeforeMain = (int)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds; } catch (Exception) { }
-                steps.Append("Windows to program " + BeforeMain + " ms");
-            }
-            static long lastMark;
-            // Each step's time on its own, and where the clock stands (0.18.23: the steps inside building the
-            // window too, to find out which one took 18 s once, on 11 Dec). A step of a second or more is
-            // marked with "SLOW".
-            public static void Mark(string step)
-            {
-                long now = watch.ElapsedMilliseconds, took = now - lastMark;
-                lastMark = now;
-                steps.Append(", " + step + " " + took + " ms" + (took >= 1000 ? " SLOW" : "") + " (at " + now + ")");
-            }
-            public static void Save() { Save(null); }
-            public static void Save(string what)
-            {
-                try
-                {
-                    List<string> lines = new List<string>();
-                    if (File.Exists(LogFile)) { lines.AddRange(File.ReadAllLines(LogFile)); }
-                    lines.Add(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "  " + App.VersionText + "  " + (what != null ? what + ": " : "") + steps);
-                    if (lines.Count > 30) { lines.RemoveRange(0, lines.Count - 30); }
-                    File.WriteAllLines(LogFile, lines.ToArray());
-                }
-                catch (Exception) { }
-            }
         }
 
         static void ShowTheOther()
@@ -6252,8 +6183,7 @@ namespace ModernVoicesConfig
             ConfigForm ui = new ConfigForm(everything, ids, Voices.UsEnglishTags);
             Check(ui.InstalledList.Items.Count > 0 ? ui.DefaultLabel.Text != ConfigForm.NoVoicesDefault : ui.DefaultLabel.Text == ConfigForm.NoVoicesDefault,
                 "the default voice box says \"" + ConfigForm.NoVoicesDefault + "\" only while none of these voices is installed (" + ui.DefaultLabel.Text + ")");
-            Note("the window was built in " + (int)(DateTime.UtcNow - started).TotalMilliseconds + " ms; Windows took " + Program.Startup.BeforeMain +
-                " ms to start the program");
+            Note("the window was built in " + (int)(DateTime.UtcNow - started).TotalMilliseconds + " ms");
             ui.Show();
             Settle(200);
             // (Lists on tabs not yet opened are made now, as opening their tabs would.)
@@ -6282,7 +6212,7 @@ namespace ModernVoicesConfig
                     Cursor.Position = ui.InstalledList.PointToScreen(inName);
                     ui.ListTipShown = "";
                     ui.PointerInList(inName);
-                    Settle(1200);
+                    Settle(ConfigForm.ListTipDelay + 600);
                     string nameTip = ui.ListTipShown;
                     int tipRight = ui.ListTipAt.X - inName.X;
                     Rectangle playCell = ConfigForm.CellBounds(ui.InstalledList, ui.InstalledList.Items[1], ConfigForm.IconColumn);
@@ -6290,7 +6220,7 @@ namespace ModernVoicesConfig
                     Cursor.Position = ui.InstalledList.PointToScreen(inPlay);
                     ui.ListTipShown = "";
                     ui.PointerInList(inPlay);
-                    Settle(1200);
+                    Settle(ConfigForm.ListTipDelay + 600);
                     string playTip = ui.ListTipShown;
                     Cursor.Position = cursorWas;
                     Check(nameTip == ConfigForm.NameTip && playTip.Length > 0 && playTip != nameTip && tipRight >= 16,

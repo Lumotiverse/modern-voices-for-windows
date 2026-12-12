@@ -152,12 +152,11 @@ $configLink = (New-Object -ComObject WScript.Shell).CreateShortcut("$menu\Modern
 Check ($configLink.TargetPath -eq $configExe -and -not $configLink.Arguments) "Start menu: Modern Voices Config starts the program itself ($($configLink.TargetPath))"
 Check ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ModernVoicesForWindows').ModifyPath -eq "`"$configExe`"") "Installed apps' Modify opens Modern Voices Config"
 Check (Test-Path (Join-Path $App 'catalogue.json')) 'the voice list is kept in the program folder (Modern Voices Config opens from it, without the internet)'
-# (0.19.0) The installer's warm-up of Config's fonts: ends by itself, says so in the start-up log.
-$warmLog = Join-Path $env:TEMP 'ModernVoicesConfig-start.log'
+# (0.19.0) The installer's warm-up of Config's fonts: ends by itself (no log since 0.19.2).
+$warmClock = [Diagnostics.Stopwatch]::StartNew()
 $warmRun = Start-Process $configExe -ArgumentList '--warm' -PassThru -WindowStyle Hidden
 $warmEnded = $warmRun.WaitForExit(90000)
-$warmLine = if (Test-Path $warmLog) { @(Get-Content $warmLog | Where-Object { $_ -like '*warm-up (installer)*' }) | Select-Object -Last 1 } else { $null }
-Check ($warmEnded -and $warmRun.ExitCode -eq 0 -and $warmLine) "Config's warm-up (--warm) ends by itself and logs its times: $warmLine"
+Check ($warmEnded -and $warmRun.ExitCode -eq 0) "Config's warm-up (--warm) ends by itself ($($warmClock.ElapsedMilliseconds) ms)"
 Check (Test-Path (Join-Path $App 'installer\repair.ico')) "Repair's icon (the wrench) is installed"
 $rulesText = if (Test-Path $rulesFile) { Get-Content $rulesFile -Raw } else { '' }
 Check ($rulesText.Contains("1`tw`ti`t<3`tlove heart") -and $rulesText.Contains("1`tw`ti`t:D`tbig grin")) 'the pronunciation rules the program comes with (smileys) are in the list'
@@ -537,7 +536,7 @@ $engineLog = @(Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyCon
     Get-Content $_.FullName -Tail 150 | ForEach-Object { "  $_" }
 })
 $startLog = Join-Path $env:TEMP 'ModernVoicesConfig-start.log'
-New-Item $startLog -ItemType File -Force | Out-Null      # (so that its removal is tested even if Config never wrote it here)
+New-Item $startLog -ItemType File -Force | Out-Null      # (0.18.23 to 0.19.1 wrote it: Uninstall still removes one left behind)
 
 Step 'Uninstall'
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $App 'installer\Uninstall.ps1') -NoPause

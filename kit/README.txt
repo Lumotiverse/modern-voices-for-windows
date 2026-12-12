@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.19.1
+Modern Voices (for Windows) 0.19.2
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -350,9 +350,9 @@ Good to know
 * Memory: each voice in use takes about 110 MB in the program using it, loaded on its first line.
 * Something not working: %LOCALAPPDATA%\ModernVoices\engine.log. With a file named verbose in
   that folder, the log has every call and every line spoken too.
-* Config slow to open: %TEMP%\ModernVoicesConfig-start.log has the last 30 starts, each step's time
-  ("SLOW" beside any step of a second or more), and the installer's warm-up (it loads Config's fonts
-  once before opening it, as the first start after an install could be slow). Uninstall removes both logs.
+* The installer loads Config's fonts once before opening it ("Getting Modern Voices Config ready"):
+  just after an install Windows can take a while over a program's first fonts, and that wait is taken
+  there. Uninstall removes the engine's log.
 
 
 Credits and licences

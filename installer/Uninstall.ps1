@@ -65,7 +65,7 @@ try {
     if (Test-Path $readerData) { Remove-Item $readerData -Recurse -Force -ErrorAction SilentlyContinue }
     if (Test-Path 'HKCU:\Software\Modern Voices for Windows') { Remove-Item 'HKCU:\Software\Modern Voices for Windows' -Recurse -Force }
     # The logs and left-over temporary files (this Windows user's, 0.18.23): the engine's log wherever it
-    # could be written (see engine\src\log.rs), Config's start-up times, downloads in progress, the voice list
+    # could be written (see engine\src\log.rs), Config's start-up times (written by 0.18.23 to 0.19.1), downloads in progress, the voice list
     # and samples Config fetched, the Reader's temporary audio and screen grabs.
     $leftovers = @(
         (Join-Path $env:LOCALAPPDATA 'ModernVoices'),
