@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.14.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.15.0")]
 
 namespace ModernVoicesConfig
 {
@@ -800,7 +800,7 @@ namespace ModernVoicesConfig
     public class VoiceSettings { public double? Peak, Boost, LengthScale; }
     public class Pauses { public bool Own, Stored; public double Sentence, Comma, Paragraph; }
     // What a speaker's own block sets (null where it says nothing: as the voice has it); Stored: it has one.
-    public class SpeakerSettings { public bool Stored; public bool? Own; public double? Peak, Boost, LengthScale, Sentence, Comma, Paragraph; }
+    public class SpeakerSettings { public bool Stored; public bool? Own; public double? Peak, Boost, LengthScale, Sentence, Comma, Paragraph, Variation; }
     public class Rule { public bool On, Whole, Case; public string From, To; }
 
     // The files the engine reads while speaking (a change takes effect from the next thing said), all in
@@ -1007,13 +1007,16 @@ namespace ModernVoicesConfig
             double? own = Read(text, "s_own_pauses");
             if (own.HasValue) { s.Own = own.Value >= 1; }
             s.Sentence = Read(text, "s_sentence_add_ms"); s.Comma = Read(text, "s_comma_add_ms"); s.Paragraph = Read(text, "s_paragraph_add_ms");
+            s.Variation = Read(text, "s_own_variation_percent");      // (0.19.15)
             return s;
         }
 
         // Records everything a speaker has of its own: loudness, speed, and its pauses (own true: its own;
         // false: those for every voice apply, its values kept for next time).
-        public static void SetSpeaker(string dir, int number, double peak, double boost, double lengthScale, bool own, double sentence, double comma, double paragraph)
+        public static void SetSpeaker(string dir, int number, double peak, double boost, double lengthScale, bool own, double sentence, double comma, double paragraph,
+            double? variation = null)
         {
+            if (variation.HasValue && (variation.Value < 0 || variation.Value > VariationLimit)) { throw new ArgumentException("variation must be 0 to " + VariationLimit + "% (got " + Format(variation.Value) + ")"); }
             if (number < 0) { throw new ArgumentException("no speaker number"); }
             CheckVoice(peak, boost, lengthScale);
             CheckOffsets(sentence, comma, paragraph);
@@ -1021,7 +1024,8 @@ namespace ModernVoicesConfig
             string text = ToChange(path);
             string block = "\"speaker_" + number + "\": { \"s_peak\": " + Format(peak) + ", \"s_boost\": " + Format(boost) + ", \"s_length_scale\": " + Format(lengthScale) +
                 ", \"s_own_pauses\": " + (own ? "1" : "0") + ", \"s_sentence_add_ms\": " + Format(sentence) + ", \"s_comma_add_ms\": " + Format(comma) +
-                ", \"s_paragraph_add_ms\": " + Format(paragraph) + " }";
+                ", \"s_paragraph_add_ms\": " + Format(paragraph) +
+                (variation.HasValue ? ", \"s_own_variation_percent\": " + Format(variation.Value) : "") + " }";
             Match existing = Regex.Match(text, SpeakerPattern(number));
             text = existing.Success ? text.Substring(0, existing.Index) + block + text.Substring(existing.Index + existing.Length) : WithBlock(text, block);
             Replace(path, text);
@@ -1098,6 +1102,15 @@ namespace ModernVoicesConfig
         {
             if (percent < 0 || percent > VariationLimit) { throw new ArgumentException("variation must be 0 to " + VariationLimit + "% (got " + Format(percent) + ")"); }
             SetGlobalNumber(App.VoiceFile(dir), "own_variation_percent", percent);
+        }
+        // (0.19.15) Takes a voice's own variation out (the self-test's tidy-up).
+        public static void ClearVoiceVariation(string dir)
+        {
+            string path = App.VoiceFile(dir);
+            if (!File.Exists(path)) { return; }
+            string text = ToChange(path);
+            string cleared = Regex.Replace(text, "\"own_variation_percent\"\\s*:\\s*" + Number + "\\s*,?\\s*", "");
+            if (cleared != text) { Replace(path, cleared); }
         }
 
         // The output volume: how loud every voice comes out, of what its own settings make, in %
@@ -1894,6 +1907,8 @@ namespace ModernVoicesConfig
         public Button HearButton;
         ToolTip tips = new ToolTip();
         static readonly string[] GapKeys = { "Sentence gap", "Comma gap", "Paragraph gap" };
+        // (0.19.15) The override section's sliders: the pauses and the voice's own variation.
+        static readonly string[] OwnKeys = { "Sentence gap", "Comma gap", "Paragraph gap", "Own variation" };
 
         // Where the window opens, and its size: centred on the main screen, 900 x 1000 at 100% scaling (scaled
         // up with the display), never larger than the screen. (The installer puts its console there first.)
@@ -2767,7 +2782,7 @@ namespace ModernVoicesConfig
             MenuGender.DropDownItems.Add(MenuFemale); MenuGender.DropDownItems.Add(MenuMale);
             MenuGender.ToolTipText = "Click the ticked one again to leave both blank.";
             MenuOverride = new ToolStripMenuItem("Override defaults");
-            MenuOverride.ToolTipText = "Override pause duration for the selected voice";
+            MenuOverride.ToolTipText = "Override pauses and variation for the selected voice";
             MenuDefault = new ToolStripMenuItem("Make default voice");
             MenuFolder = new ToolStripMenuItem("Open file location");
             MenuFolder.ToolTipText = "Opens the voice's folder in File Explorer.";
@@ -3098,10 +3113,11 @@ namespace ModernVoicesConfig
             Row(SoundFrame, soundGrid);
             Row(page, SoundFrame);
 
-            // Its own pauses: a framed section too, with room above it. (Variation is for every voice only, on
-            // Speed and pauses: it is applied when a voice's model is loaded, so it can't differ by speaker.)
+            // Its own pauses: a framed section too, with room above it. (0.19.15) And its own Voice variation, in
+            // place of the one for all voices (not added on); a speaker its own too: the engine then loads
+            // another copy of the model (~75 MB, while in use) for each amount in use at once.
             OwnBox = new CheckBox();
-            OwnBox.Text = "Override pause duration for the selected voice";
+            OwnBox.Text = "Override pauses and variation for the selected voice";
             OwnBox.AutoSize = true; OwnBox.Enabled = false; OwnBox.Checked = false;
             OwnBox.Margin = new Padding(3 + NameInset, 3, 3, 3);      // (its box, not its words, starts at that edge)
             gapGrid = Line("auto", "fill", "auto");
@@ -3115,6 +3131,17 @@ namespace ModernVoicesConfig
             Describe(Sliders["Sentence gap"], "Longer or shorter than the sentence pause for all voices, for this voice.");
             Describe(Sliders["Comma gap"], "Longer or shorter than the comma pause for all voices, for this voice.");
             Describe(Sliders["Paragraph gap"], "Longer or shorter than the paragraph gap for all voices, for this voice.");
+            Sliders["Own variation"] = AddSlider(gapGrid, "Voice variation", 0, Store.VariationLimit, 5, 5, 25, true);
+            Describe(Sliders["Own variation"], "How much this voice changes its tone and rhythm each time it speaks, in place of the Voice variation for all voices.\r\n" +
+                "Preview uses it straight away. Programs that already have the voice open use it after you restart them.");
+            {
+                TrackBar own = Sliders["Own variation"].Bar;
+                own.ValueChanged += delegate
+                {
+                    int snapped = Math.Max(0, Math.Min(Store.VariationLimit, (int)(Math.Round(own.Value / 5.0, MidpointRounding.AwayFromZero) * 5)));
+                    if (own.Value != snapped) { own.Value = snapped; }
+                };
+            }
             PauseFrame = Frame();
             FrameSliders(PauseFrame, gapGrid, sectionLeft, Px(16));
             // The default voice's box starts where the frames' lines do; the speaker and the output volume
@@ -4557,6 +4584,11 @@ namespace ModernVoicesConfig
             if (ms <= 0) { return kind == "Comma gap" ? "none (as said)" : "none added"; }
             return "+" + ms + " ms";
         }
+        // (0.19.15) A voice's own variation as its slider shows it.
+        public static string VariationWords(int percent)
+        {
+            return percent + "%" + (percent == 100 ? " (as made)" : percent == 0 ? " (none)" : "");
+        }
         // (0.19.13) An override slider's value: "+20 ms", "\u221210 ms" (a minus sign), "no change".
         public static string FormatOffset(int ms)
         {
@@ -4572,6 +4604,7 @@ namespace ModernVoicesConfig
             double boost = Sliders["Boost"].Bar.Value / 10.0;
             Sliders["Boost"].Value.Text = boost <= 1.0 ? "none" : boost.ToString("0.0", CultureInfo.InvariantCulture) + "x";
             Sliders["Speed"].Value.Text = Sliders["Speed"].Bar.Value + "%";
+            if (Sliders.ContainsKey("Own variation")) { Sliders["Own variation"].Value.Text = VariationWords(Sliders["Own variation"].Bar.Value); }
             double speed = SpeedBar.Value / 100.0;
             SpeedValue.Text = SpeedBar.Value + "%";
             foreach (string k in GapKeys)
@@ -4650,7 +4683,7 @@ namespace ModernVoicesConfig
         void ShadeOwnPauses(bool on)
         {
             Color words = palette != null ? palette.Text : SystemColors.ControlText, grey = GreyedWords;
-            foreach (string k in GapKeys)
+            foreach (string k in OwnKeys)
             {
                 Slider own = Sliders[k];
                 own.Bar.Enabled = on;
@@ -4818,6 +4851,7 @@ namespace ModernVoicesConfig
             Pauses voicePauses = Store.GetVoicePauses(row.Dir);
             Pauses shown = voicePauses;
             bool own = voicePauses.Own;
+            double? ownVariation = Store.GetVoiceVariation(row.Dir);
             int number = SpeakerNumber(row);
             if (number >= 0)
             {
@@ -4826,6 +4860,7 @@ namespace ModernVoicesConfig
                 if (mine.Boost.HasValue) { boost = mine.Boost.Value; }
                 if (mine.LengthScale.HasValue && mine.LengthScale.Value > 0) { lengthScale = mine.LengthScale.Value; }
                 if (mine.Own.HasValue) { own = mine.Own.Value; }
+                if (mine.Own.HasValue) { ownVariation = mine.Variation; }
                 if (mine.Sentence.HasValue) { shown.Sentence = mine.Sentence.Value; }
                 if (mine.Comma.HasValue) { shown.Comma = mine.Comma.Value; }
                 if (mine.Paragraph.HasValue) { shown.Paragraph = mine.Paragraph.Value; }
@@ -4838,7 +4873,8 @@ namespace ModernVoicesConfig
             // (0.19.13: its offsets on the pauses for all voices. The file is UTF-8, so the minus sign is kept.)
             string pauses = own ? "Pauses: sentence " + FormatOffset(RoundedMs(Clamp(shown.Sentence, -Store.SentenceOffsetLimit, Store.SentenceOffsetLimit))) +
                     ", comma " + FormatOffset(RoundedMs(Clamp(shown.Comma, -Store.CommaOffsetLimit, Store.CommaOffsetLimit))) +
-                    ", paragraph " + FormatOffset(RoundedMs(Clamp(shown.Paragraph, -Store.ParagraphOffsetLimit, Store.ParagraphOffsetLimit)))
+                    ", paragraph " + FormatOffset(RoundedMs(Clamp(shown.Paragraph, -Store.ParagraphOffsetLimit, Store.ParagraphOffsetLimit))) +
+                    (ownVariation.HasValue ? ", variation " + VariationWords(Clamp(ownVariation.Value, 0, Store.VariationLimit)) : "")
                 : "Pauses: Default";
             return new string[] { sound, pauses };
         }
@@ -4885,6 +4921,8 @@ namespace ModernVoicesConfig
             }
             Pauses voicePauses = Store.GetVoicePauses(row.Dir);
             Pauses shown = voicePauses;      // (offsets: 0 when it has none)
+            // (0.19.15) Its own variation; none set: the one for all voices, as heard.
+            double? variationOwn = Store.GetVoiceVariation(row.Dir);
             // A speaker of a voice of several: what it has of its own, over the voice's.
             int number = SpeakerNumber(row);
             if (number >= 0)
@@ -4893,7 +4931,7 @@ namespace ModernVoicesConfig
                 if (own.Peak.HasValue) { peak = own.Peak.Value; }
                 if (own.Boost.HasValue) { boost = own.Boost.Value; }
                 if (own.LengthScale.HasValue && own.LengthScale.Value > 0) { lengthScale = own.LengthScale.Value; }
-                if (own.Own.HasValue) { voicePauses.Own = own.Own.Value; }
+                if (own.Own.HasValue) { voicePauses.Own = own.Own.Value; variationOwn = own.Variation; }
                 if (own.Sentence.HasValue) { shown.Sentence = own.Sentence.Value; }
                 if (own.Comma.HasValue) { shown.Comma = own.Comma.Value; }
                 if (own.Paragraph.HasValue) { shown.Paragraph = own.Paragraph.Value; }
@@ -4905,6 +4943,7 @@ namespace ModernVoicesConfig
                 Sliders["Sentence gap"].Bar.Value = Clamp(shown.Sentence, -Store.SentenceOffsetLimit, Store.SentenceOffsetLimit);
                 Sliders["Comma gap"].Bar.Value = Clamp(shown.Comma, -Store.CommaOffsetLimit, Store.CommaOffsetLimit);
                 Sliders["Paragraph gap"].Bar.Value = Clamp(shown.Paragraph, -Store.ParagraphOffsetLimit, Store.ParagraphOffsetLimit);
+                Sliders["Own variation"].Bar.Value = Clamp(Math.Round((variationOwn ?? GlobalVariation()) / 5.0) * 5, 0, Store.VariationLimit);
                 Sliders["Volume"].Bar.Value = Clamp(Math.Round(peak * 10, MidpointRounding.AwayFromZero) * 10, 0, (int)(Store.MaxPeak * 100));
                 Sliders["Boost"].Bar.Value = Clamp(Math.Round(boost * 10), 10, (int)(App.MaxBoost * 10));
                 Sliders["Speed"].Bar.Value = Clamp(Math.Round(100 / lengthScale), 25, 200);
@@ -4943,18 +4982,30 @@ namespace ModernVoicesConfig
             double sentence = RoundedMs(Sliders["Sentence gap"].Bar.Value), comma = RoundedMs(Sliders["Comma gap"].Bar.Value),
                 paragraph = RoundedMs(Sliders["Paragraph gap"].Bar.Value);
             int number = SpeakerNumber(row);
+            // (0.19.15) Its own variation is written once it has one, or once moved off the one for all voices
+            // (so a voice never touched still follows that one).
+            int variationShown = Sliders["Own variation"].Bar.Value;
+            double? variationStored = number >= 0 ? Store.GetSpeaker(row.Dir, number).Variation : Store.GetVoiceVariation(row.Dir);
+            double? variation = variationStored.HasValue || variationShown != (int)Math.Round(GlobalVariation()) ? (double?)variationShown : null;
             try
             {
                 // A speaker of a voice of several has its own; the voice's are left as they are (they are
                 // what its other speakers have until they are changed).
-                if (number >= 0) { Store.SetSpeaker(row.Dir, number, peak, boost, lengthScale, OwnBox.Checked, sentence, comma, paragraph); }
+                if (number >= 0) { Store.SetSpeaker(row.Dir, number, peak, boost, lengthScale, OwnBox.Checked, sentence, comma, paragraph, variation); }
                 else
                 {
                     Store.SetVoice(row.Dir, peak, boost, lengthScale);
                     Store.SetVoicePauses(row.Dir, OwnBox.Checked, sentence, comma, paragraph);
+                    if (variation.HasValue) { Store.SetVoiceVariation(row.Dir, variation.Value); }
                 }
             }
             catch (Exception e) { MessageBox.Show(this, "Could not save the settings: " + e.Message, App.Name); }
+        }
+
+        // (0.19.15) The Voice variation for all voices, as saved (Speed & Pauses).
+        static double GlobalVariation()
+        {
+            try { return Store.GetVariation(App.SettingsFile); } catch (Exception) { return Store.VariationDefault; }
         }
 
         // The model's number of a row's speaker, for a voice of several speakers (each has its own settings:
@@ -7353,8 +7404,21 @@ namespace ModernVoicesConfig
                 ui.SaveSettings();
                 ui.StopTimers();
                 Pauses own = Store.GetVoicePauses(dir);
-                Check(ui.PauseFrame.Controls.Count > 0 && !HasText(ui.PauseFrame, "Voice variation") && !ui.OwnBox.Text.Contains("variation") &&
-                    !Store.GetVoiceVariation(dir).HasValue, "the override section has no Voice variation (it is on Speed and pauses only), and none is saved for the voice");
+                // (0.19.15) The override section has a Voice variation of its own, in place of the one for all voices:
+                // untouched, nothing saved (it shows the one for all voices); moved to 20, saved as 20.
+                double? variationFirst = Store.GetVoiceVariation(dir);
+                bool variationAsAll = ui.Sliders["Own variation"].Bar.Value == (int)Math.Round(Store.GetVariation(App.SettingsFile));
+                ui.Sliders["Own variation"].Bar.Value = 22;
+                int variationSnapped = ui.Sliders["Own variation"].Bar.Value;
+                ui.Sliders["Own variation"].Bar.Value = 20;
+                ui.UpdateSliderLabels();
+                ui.SaveSettings();
+                ui.StopTimers();
+                Check(HasText(ui.PauseFrame, "Voice variation") && ui.OwnBox.Text.Contains("variation") && !variationFirst.HasValue && variationAsAll && variationSnapped == 20 &&
+                    Store.GetVoiceVariation(dir) == 20 && ui.Sliders["Own variation"].Value.Text == "20%" && ui.Sliders["Own variation"].Bar.Enabled,
+                    "the override section has its own Voice variation: untouched, none saved (shows the one for all voices: " + variationAsAll + "); 22 snaps to " + variationSnapped +
+                    "; 20 saved as " + Store.GetVoiceVariation(dir));
+                Store.ClearVoiceVariation(dir);
                 ui.UpdateApply();
                 if (pictures) { Pictures(ui, folder); }
                 ui.OwnBox.Checked = false;
@@ -7414,6 +7478,7 @@ namespace ModernVoicesConfig
                     ui.OwnBox.Checked = true;
                     ui.UpdateOwnPauses();
                     ui.Sliders["Comma gap"].Bar.Value = 200;
+                    ui.Sliders["Own variation"].Bar.Value = 35;
                     ui.SaveSettings();
                     ui.StopTimers();
                     SpeakerSettings spMine = Store.GetSpeaker(spDir, spNumber);
@@ -7422,8 +7487,8 @@ namespace ModernVoicesConfig
                     Pauses spPausesNow = Store.GetVoicePauses(spDir);
                     Check(spNumber >= 0 && spAsVoice && spHeading.Contains(spRow.Speaker) && !spHeading.Contains("all its speakers"),
                         "a speaker of a voice of several (" + spId + ", the model's speaker " + spNumber + ") starts as the voice has it; its section is headed '" + spHeading + "'");
-                    Check(spMine.Stored && spMine.Peak == 0.4 && spMine.Boost == 1 && spMine.LengthScale == 0.8 && spMine.Own == true && spMine.Comma == 200,
-                        "its sliders are saved as its own: peak " + spMine.Peak + ", boost " + spMine.Boost + ", length_scale " + spMine.LengthScale + ", own pauses " + spMine.Own + ", comma " + spMine.Comma + " ms");
+                    Check(spMine.Stored && spMine.Peak == 0.4 && spMine.Boost == 1 && spMine.LengthScale == 0.8 && spMine.Own == true && spMine.Comma == 200 && spMine.Variation == 35,
+                        "its sliders are saved as its own: peak " + spMine.Peak + ", boost " + spMine.Boost + ", length_scale " + spMine.LengthScale + ", own pauses " + spMine.Own + ", comma " + spMine.Comma + " ms, variation " + spMine.Variation + "%");
                     Check(spVoiceNow.Peak == spVoiceWas.Peak && spVoiceNow.Boost == spVoiceWas.Boost && spVoiceNow.LengthScale == spVoiceWas.LengthScale &&
                         spPausesNow.Own == spPausesWas.Own && spPausesNow.Sentence == spPausesWas.Sentence && spPausesNow.Comma == spPausesWas.Comma &&
                         spTheirs.Peak == 0.3 && spTheirs.Boost == 2 && spTheirs.LengthScale == 2 && spTheirs.Own == true && spTheirs.Comma == 10,
@@ -7432,7 +7497,7 @@ namespace ModernVoicesConfig
                     ui.SelectInstalledId(spFirst);
                     ui.SelectInstalledId(spId);
                     Check(ui.Sliders["Volume"].Bar.Value == 40 && ui.Sliders["Boost"].Bar.Value == 10 && ui.Sliders["Speed"].Bar.Value == 125 && ui.OwnBox.Checked &&
-                        ui.Sliders["Comma gap"].Bar.Value == 200, "selected again, the sliders show the speaker's own (volume " + ui.Sliders["Volume"].Bar.Value +
+                        ui.Sliders["Comma gap"].Bar.Value == 200 && ui.Sliders["Own variation"].Bar.Value == 35, "selected again, the sliders show the speaker's own (volume " + ui.Sliders["Volume"].Bar.Value +
                         "%, speed " + ui.Sliders["Speed"].Bar.Value + "%, comma " + ui.Sliders["Comma gap"].Bar.Value + " ms)");
                     // Its block taken out: as the voice has it again, and the file as it was.
                     ui.SelectInstalledId(spFirst);
@@ -7449,7 +7514,7 @@ namespace ModernVoicesConfig
                     if (spWas.Stored)
                     {
                         Store.SetSpeaker(spDir, spNumber, spWas.Peak ?? App.DefaultPeak, spWas.Boost ?? App.DefaultBoost, spWas.LengthScale ?? 1, spWas.Own ?? false,
-                            spWas.Sentence ?? 0, spWas.Comma ?? 0, spWas.Paragraph ?? 0);
+                            spWas.Sentence ?? 0, spWas.Comma ?? 0, spWas.Paragraph ?? 0, spWas.Variation);
                     }
                 }
 

@@ -417,20 +417,23 @@ function Get-SpeakerSettings([string]$Dir, [int]$Number) {
     $ownPauses = & $read 's_own_pauses'
     return [pscustomobject]@{ Stored = $block.Success; Peak = (& $read 's_peak'); Boost = (& $read 's_boost'); LengthScale = (& $read 's_length_scale')
         Own = $(if ($null -ne $ownPauses) { $ownPauses -ge 1 } else { $null })
-        Sentence = (& $read 's_sentence_add_ms'); Comma = (& $read 's_comma_add_ms'); Paragraph = (& $read 's_paragraph_add_ms') }
+        Sentence = (& $read 's_sentence_add_ms'); Comma = (& $read 's_comma_add_ms'); Paragraph = (& $read 's_paragraph_add_ms')
+        Variation = (& $read 's_own_variation_percent') }
 }
 
 # Records everything a speaker has of its own: loudness, speed, and its pause offsets ($OwnPauses true: they apply;
 # false: those for every voice apply, its values kept for next time).
 function Set-SpeakerSettings([string]$Dir, [int]$Number, [double]$Peak, [double]$Boost, [double]$LengthScale,
-                             [bool]$OwnPauses = $false, [double]$Sentence = 0, [double]$Comma = 0, [double]$Paragraph = 0) {
+                             [bool]$OwnPauses = $false, [double]$Sentence = 0, [double]$Comma = 0, [double]$Paragraph = 0,
+                             [double]$Variation = -1) {
     if ($Number -lt 0) { throw 'no speaker number' }
     Test-VoiceSettings $Peak $Boost $LengthScale
     Test-Offsets $Sentence $Comma $Paragraph
     $path = Get-VoiceFile $Dir
     $text = Get-SettingsText $path
     $block = "`"speaker_$Number`": { `"s_peak`": $(Format-Number $Peak), `"s_boost`": $(Format-Number $Boost), `"s_length_scale`": $(Format-Number $LengthScale), " +
-        "`"s_own_pauses`": $([int]$OwnPauses), `"s_sentence_add_ms`": $(Format-Number $Sentence), `"s_comma_add_ms`": $(Format-Number $Comma), `"s_paragraph_add_ms`": $(Format-Number $Paragraph) }"
+        "`"s_own_pauses`": $([int]$OwnPauses), `"s_sentence_add_ms`": $(Format-Number $Sentence), `"s_comma_add_ms`": $(Format-Number $Comma), `"s_paragraph_add_ms`": $(Format-Number $Paragraph)" +
+        $(if ($Variation -ge 0) { if ($Variation -gt 150) { throw "variation must be 0 to 150% (got $Variation)" }; ", `"s_own_variation_percent`": $(Format-Number $Variation)" } else { '' }) + ' }'
     $existing = [regex]::Match($text, (Get-SpeakerPattern $Number))
     if ($existing.Success) {
         $text = $text.Substring(0, $existing.Index) + $block + $text.Substring($existing.Index + $existing.Length)

@@ -138,7 +138,7 @@ Right-click a voice in the list for:
                       Windows too, so programs that choose a voice by gender find it. Windows asks for
                       permission, as for a nickname, and programs already open see it after a restart.
                       Repair and updates keep it.
-  Override defaults   ticks or unticks "Override pause duration for the selected voice".
+  Override defaults   ticks or unticks "Override pauses and variation for the selected voice".
   Make default voice  as clicking its dot (see below).
   Open file location  opens the voice's folder in File Explorer.
   Remove voice        uninstalls the selected speaker (a voice of one speaker: the voice), after
@@ -196,10 +196,14 @@ says so, with a button to set it to 0. Set the speed here instead, and leave Win
 program's at 0 unless you want faster still.
 
 A voice can have its own (each speaker of a voice of several speakers likewise): in the Voice Modifier,
-tick "Override pause duration for the selected voice" and make its three pauses longer or shorter
+tick "Override pauses and variation for the selected voice" and make its three pauses longer or shorter
 than the ones for all voices: each slider is + or - milliseconds on those ("no change" in the middle;
 a pause never goes below none), in steps of 10 ms. The sliders are greyed until it is ticked. Changes apply straight away,
-like volume. (Own pauses set before 0.19.13 were reset by the update.) Preview on this tab says the Voice
+like volume. (Own pauses set before 0.19.13 were reset by the update.) Its Voice variation is used in
+place of the one for all voices (20% means 20%); each speaker of a voice of several can have its own.
+Preview hears it straight away; a program that already has the voice open, after it is restarted. A
+speaker with a variation of its own takes a little more memory while in use (another copy of its
+voice, about 75 MB, for each amount in use at once); nothing more is stored on disk. Preview on this tab says the Voice
 manager's line with the voice chosen beside it (top right, "Preview with").
 
 The window opens no larger than the screen; a tab that doesn't fit in it scrolls. The mouse wheel

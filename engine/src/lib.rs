@@ -374,10 +374,12 @@ const NOISE_W: f32 = 0.65;
 /// and 0.8 for most), is the settings file's `variation_percent` (`text::variation`; 60% without: 0.667
 /// and 0.8 become 0.4 and 0.48). A model is loaded with it, so a change is heard from the next time a
 /// program takes up a voice (a model loaded with another amount is another model here).
-fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>) -> Option<Arc<Model>> {
-    // (A voice that overrides the settings for every voice can have its own: its own settings file's.)
+fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, speaker: i32) -> Option<Arc<Model>> {
+    // (A voice that overrides the settings for every voice can have its own: its own settings file's; a
+    // speaker of a voice of several its own too, since 0.19.15: then a model of the same voice loaded with
+    // another amount is another model in memory, ~75 MB, while it is in use.)
     let own = settings_file.and_then(|path| std::fs::read_to_string(own_file(path, model_dir)).ok()).unwrap_or_default();
-    let varied = own_variation(&own)
+    let varied = speaker_variation(&own, speaker)
         .unwrap_or_else(|| variation(&settings_file.and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default()));
     let key = format!("{model_dir}|{data_dir}|{:.0}", varied * 100.0);
     let slot = slots().lock().ok()?.entry(key.clone())
@@ -481,7 +483,7 @@ impl ISpObjectWithToken_Impl for Engine_Impl {
             };
             let speaker = token_dword(&token, w!("SpeakerId")).unwrap_or(0) as i32;
             let settings_file = token_string(&token, w!("SettingsFile"));
-            let model = load_model(&model_dir, &data_dir, settings_file.as_deref())?;
+            let model = load_model(&model_dir, &data_dir, settings_file.as_deref(), speaker)?;
             if log::enabled() {
                 log::write(&format!("voice #{number} {name}: {:?} (from {})", started.elapsed(), caller()));
             }

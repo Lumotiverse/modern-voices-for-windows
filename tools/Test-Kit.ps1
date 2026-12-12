@@ -417,12 +417,12 @@ if (Test-Path $readerExe) {
 
 Step 'Repair (registers everything again; settings kept)'
 Set-VoiceSettings $albaDir 0.8 2 1
-Set-SpeakerSettings $vctkDir $vctkNumber 0.6 1 1 $true -300 0 0
+Set-SpeakerSettings $vctkDir $vctkNumber 0.6 1 1 $true -300 0 0 35
 $code = Invoke-Install @('-Repair', '-Unattended', '-NoPause')
 Check ($code -eq 0) 'repair finished without errors'
 [void](Test-Speech $PS64 64 3 @{ $albaName = 0.8; $vctkName = 0.6 })
 $kept = Get-SpeakerSettings $vctkDir $vctkNumber
-Check ($kept.Peak -eq 0.6 -and $kept.Own -and $kept.Sentence -eq -300) "a speaker's own settings are kept too (VCTK p239: peak $($kept.Peak), own sentence offset $($kept.Sentence) ms)"
+Check ($kept.Peak -eq 0.6 -and $kept.Own -and $kept.Sentence -eq -300 -and $kept.Variation -eq 35) "a speaker's own settings are kept too (VCTK p239: peak $($kept.Peak), own sentence offset $($kept.Sentence) ms, variation $($kept.Variation)%)"
 Set-VoiceSettings $albaDir 1 1.5 1
 Clear-SpeakerSettings $vctkDir $vctkNumber
 

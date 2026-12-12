@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (12 Dec 2026): 0.19.14 built (10 ms steps; ask how it went), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (12 Dec 2026): 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +40,25 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.19.15 (12 Dec 2026): Voice variation back in the override section, per speaker too (Opus 5.5)
+
+His ask: a Voice variation slider in the override section that REPLACES the all-voices one (20 = 20%),
+not + / -. HIS CHOICE (asked; told him it is RAM, only while in use, nothing on disk): PER SPEAKER, with a
+model copy per amount in use (this reverses Nov's "variation stays per voice").
+1. Engine: `text::speaker_variation(own, speaker)`: a speaker block with s_own_pauses 1 and
+   `s_own_variation_percent` -> that; block ticked without it, or s_own_pauses 0 -> None (all voices');
+   no block / block silent on s_own_pauses -> the voice's `own_variation` (own_pauses 1 +
+   own_variation_percent, as before). `load_model` takes the speaker; the cache key already has the amount,
+   so another amount is another model (~75 MB) while in use; max_models still caps them.
+2. Config: `Sliders["Own variation"]` (0-150, steps of 5) last in gapGrid; `OwnKeys` = GapKeys + it for
+   the greying. Untouched it shows the all-voices value and nothing is saved; saved once it has a value or
+   is moved off the all-voices one (`GlobalVariation()`). Voice rows: Store.SetVoiceVariation; speaker
+   rows: SetSpeaker's new `variation` (s_own_variation_percent). Tick now reads "Override pauses and
+   variation for the selected voice" (menu tooltip, kit README too). Installed voices.txt adds ", variation 20%".
+   Store.ClearVoiceVariation for the self-test's tidy-up.
+3. VoiceConvert: Get-SpeakerSettings .Variation, Set-SpeakerSettings -Variation (-1 = none). Test-Kit: Repair keeps 35.
+Not heard live: a program already holding the voice needs to take it up again (Preview is a new process).
 
 ## 0.19.14 (12 Dec 2026): override sliders in 10 ms steps (Opus 5.5)
 

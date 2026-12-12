@@ -337,6 +337,20 @@ pub fn own_variation(info: &str) -> Option<f32> {
     (number(info, "own_pauses", 0.0) >= 1.0 && percent >= 0.0).then(|| percent.clamp(0.0, 150.0) / 100.0)
 }
 
+/// (0.19.15) The variation for one speaker of a voice: with its own block (`speaker_block`), ticked
+/// (`s_own_pauses` 1) and `s_own_variation_percent` set, that; ticked without it, or unticked
+/// (`s_own_pauses` 0), none of its own (the setting for every voice). A speaker without a block, or a
+/// block that does not say, is as the voice has it (`own_variation`). Absolute, not added on: 20 is 20%.
+pub fn speaker_variation(info: &str, speaker: i32) -> Option<f32> {
+    let block = speaker_block(info, speaker);
+    let ticked = number(block, "s_own_pauses", -1.0);
+    if block.is_empty() || ticked < 0.0 {
+        return own_variation(info);
+    }
+    let percent = number(block, "s_own_variation_percent", -1.0);
+    (ticked >= 1.0 && percent >= 0.0).then(|| percent.clamp(0.0, 150.0) / 100.0)
+}
+
 /// Samples of silence for a pause of `ms` (at normal speed) when speaking `speed` times as fast:
 /// faster speech, shorter pauses, in proportion.
 pub fn gap_samples(ms: f32, speed: f32, sample_rate: u32) -> usize {
@@ -926,6 +940,20 @@ mod tests {
         assert_eq!(own_variation(r#"{ "own_variation_percent": 0, "pauses": { "own_pauses": 1 } }"#), Some(0.0));
         // (The key for every voice is not found in a voice's own, nor the other way round.)
         assert_eq!(variation(r#"{ "own_variation_percent": 120 }"#), 0.6);
+        // A speaker's own (0.19.15): its block, ticked and set; unticked or not set: none; no block: the voice's.
+        let several = r#"{ "pauses": { "own_pauses": 1 }, "own_variation_percent": 90,
+  "speaker_2": { "s_own_pauses": 1, "s_own_variation_percent": 20 },
+  "speaker_3": { "s_own_pauses": 0, "s_own_variation_percent": 20 },
+  "speaker_4": { "s_own_pauses": 1 },
+  "speaker_5": { "s_peak": 1 } }"#;
+        assert_eq!(speaker_variation(several, 2), Some(0.2));
+        assert_eq!(speaker_variation(several, 3), None);
+        assert_eq!(speaker_variation(several, 4), None);
+        assert_eq!(speaker_variation(several, 5), Some(0.9));
+        assert_eq!(speaker_variation(several, 7), Some(0.9));
+        assert_eq!(speaker_variation("", 0), None);
+        // (The voice's own key is not a speaker's, nor the other way round.)
+        assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 }, "speaker_2": { "s_own_variation_percent": 20 } }"#), None);
     }
 
     #[test]
