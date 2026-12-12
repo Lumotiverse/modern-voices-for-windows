@@ -13,6 +13,9 @@ VOICE-LICENCES.md and licences.yml: a push changing only those starts no build. 
 THIRD-PARTY-NOTICES.md, licenses/ and kit/README.txt are NOT ignored (they go in the kit). Other pushes
 that need no build: put `[skip ci]` in the commit message. A build can always be run by hand (Actions,
 build, Run workflow).
+Do NOT push a change to build.yml while a build is running: its publish step then fails with "HTTP 403:
+Resource not accessible by integration" (the token may not tag a commit whose workflow differs from main),
+and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit this on 12 Dec 2026).
 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
