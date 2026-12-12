@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.19.5
+Modern Voices (for Windows) 0.19.6
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -59,7 +59,7 @@ Install
    The program's own words stay in English.
 4. Press Apply changes. It downloads the chosen voices from Hugging Face (rhasspy/piper-voices,
    version 1.0.0), prepares them, and tests each one through Windows' speech API, with the progress
-   shown at the bottom of the window. Done goes back to the Voice Manager.
+   shown at the bottom of the window. Done goes back to the Voice Modifier.
 
 Restart programs that were open to see the new voices. This folder can then be deleted.
 
@@ -74,7 +74,7 @@ change its files (every program that speaks loads the engine from it).
 
 Afterwards, from the Start menu (Modern Voices for Windows):
   Modern Voices Config
-                  the window: Voice Manager (installed voices, how they sound, Windows'
+                  the window: Voice Modifier (installed voices, how they sound, Windows'
                   default voice), Speed & Pauses, Pronunciation, and Add/Remove Voices.
                   A program of its own. It opens without asking for permission and without
                   the internet; Windows asks for permission once, the first time you set a
@@ -93,7 +93,7 @@ Afterwards, from the Start menu (Modern Voices for Windows):
 
 How each voice sounds
 ---------------------
-In the Modern Voices Config window, on "Voice Manager", select a voice:
+In the Modern Voices Config window, on "Voice Modifier", select a voice:
 
   Amplify  makes the voice louder: 10% to MAX (the setting a voice starts with) raise its loudest
            moments to that level (MAX = as loud as speech goes), every line as loud as the next.
@@ -169,7 +169,7 @@ On the Speed & Pauses tab, for every voice:
 
   Dictation speed how fast every voice speaks before a program's own rate. Default 100%, the
                   voices' own pace (Windows' speech speed +2 is about 125%). Each voice's own Dictation speed, on
-                  the Voice Manager, adjusts from here.
+                  the Voice Modifier, adjusts from here.
 
   Sentence pause  added after a sentence when another follows (never after the last, so short bits
                   of speech, such as a screen reader's, don't gain dead air). Default 500 ms.
@@ -193,7 +193,7 @@ Speech settings, sapi.cpl), for programs that leave the speed to Windows: when t
 says so, with a button to set it to 0. Set the speed here instead, and leave Windows' and the
 program's at 0 unless you want faster still.
 
-A voice can have its own (each speaker of a voice of several speakers likewise): in the Voice Manager,
+A voice can have its own (each speaker of a voice of several speakers likewise): in the Voice Modifier,
 tick "Override pause duration for the selected voice" and set its three pauses (greyed until it is ticked). Changes apply straight away, like volume. Preview on this tab says the Voice
 manager's line with the voice chosen beside it (top right, "Preview with").
 
@@ -219,7 +219,7 @@ these voices (the Reader, a screen reader...).
     language chosen). A voice uses the rules of its own language only. "Use these rules" unticked
     switches the whole list off without removing anything. Other languages' lists start empty.
   * Type the word or phrase and how to say it, spelt as it sounds (Thx as "Thanks"; GIF as jif), then
-    Add rule. Hear it says the "Say it as" text with the voice selected on the Voice Manager, to try
+    Add rule. Hear it says the "Say it as" text with the voice selected on the Voice Modifier, to try
     a spelling before saving.
   * The list starts with rules for smileys (:) is said as "smiley face") and for chat and trade
     abbreviations (ty as "thank you", lol as "haha", wts as "want to sell"): change, untick or
