@@ -86,6 +86,12 @@ namespace ModernVoicesConfig
             area.Left = left; area.Top = top; area.Right = box.ClientSize.Width; area.Bottom = box.ClientSize.Height;
             SendRect(box.Handle, 0xB3, IntPtr.Zero, ref area);
         }
+        public static int TextTop(TextBox box)
+        {
+            Rect area = new Rect();
+            SendRect(box.Handle, 0xB2, IntPtr.Zero, ref area);      // EM_GETRECT
+            return area.Top;
+        }
         [DllImport("user32.dll", EntryPoint = "SendMessageW")]
         public static extern IntPtr SendHeaderItem(IntPtr hwnd, int message, IntPtr index, ref HDITEM item);
         const int LVM_GETHEADER = 0x101F, HDM_GETITEMW = 0x120B, HDM_SETITEMW = 0x120C, HDI_FORMAT = 0x4, HDF_SORTDOWN = 0x200, HDF_SORTUP = 0x400;
@@ -2290,7 +2296,7 @@ namespace ModernVoicesConfig
             ApplyButton.Click += delegate { Apply(); };
             // In front of whatever started it (else it can open behind, unseen).
             TopMost = true;
-            Shown += delegate { Activate(); TopMost = false; applyTimer.Start(); AlignStatus(); };
+            Shown += delegate { Activate(); TopMost = false; applyTimer.Start(); AlignStatus(); InsetPreview(); };
             Resize += delegate { if (IsHandleCreated) { AlignStatus(); } };
             FormClosing += WindowClosing;
             FormClosed += delegate { applyTimer.Stop(); };
@@ -2669,6 +2675,11 @@ namespace ModernVoicesConfig
         }
 
         TableLayoutPanel voicePage;
+        int previewTextTop;
+        public void InsetPreview() { if (PreviewBox != null) { Native.TextInset(PreviewBox, previewTextTop, 1); } }
+        // (For the build's test: where the preview box's words start, from its top, as Windows has it now.)
+        public int PreviewTextTop() { return Native.TextTop(PreviewBox); }
+        public int PreviewTextTopWanted { get { return previewTextTop; } }
         // The gap under the tabs (the header's foot), as it has been since 0.12.6.
         public int HeaderGap { get { return Px(6) + 3; } }
         // Where the lists' left edges are in their pages (Add or remove voices'; the first tab starts there).
@@ -2773,8 +2784,13 @@ namespace ModernVoicesConfig
             fourLines += textTop;
             PreviewBox.MinimumSize = new Size(0, fourLines);
             PreviewBox.Height = fourLines;
-            PreviewBox.HandleCreated += delegate { Native.TextInset(PreviewBox, textTop, 1); };
-            PreviewBox.Resize += delegate { Native.TextInset(PreviewBox, textTop, 1); };
+            previewTextTop = textTop;
+            // (Windows puts the words' area back on a resize, a font or a theme change: it is set again after
+            // each, and once the window is up.)
+            PreviewBox.HandleCreated += delegate { InsetPreview(); try { BeginInvoke((MethodInvoker)InsetPreview); } catch (Exception) { } };
+            PreviewBox.Resize += delegate { InsetPreview(); };
+            PreviewBox.FontChanged += delegate { InsetPreview(); };
+            PreviewBox.VisibleChanged += delegate { InsetPreview(); };
             previewLine.Controls.Add(previewLabel, 0, 0);
             // The label half-way between the default voice's line above and the box below: the room there
             // was (0.18.8), shared out the same above it as below.
@@ -3616,6 +3632,7 @@ namespace ModernVoicesConfig
             if (ThemeButton.Text.Length > 1) { ThemeButton.Text = dark ? "Light" : "Dark"; }
             ShowPage(PageIndex);
             ResumeLayout();
+            InsetPreview();
             Refresh();
         }
 
@@ -6303,6 +6320,8 @@ namespace ModernVoicesConfig
                     "); Windows Speech Settings (the four panes) just left of About (" + (aboutLeft - sbRight) + " px between); the tabs read " + ui.TabButtons[0].Text + ", " + ui.TabButtons[1].Text + ", " +
                     ui.TabButtons[2].Text + ", " + ui.TabButtons[3].Text);
                 int boxBottom = ui.PreviewBox.Parent.PointToScreen(new Point(0, ui.PreviewBox.Bottom)).Y, soundTop = ui.SoundFrame.Parent.PointToScreen(ui.SoundFrame.Location).Y;
+                int wordsTop = ui.PreviewTextTop();
+                Check(wordsTop == ui.PreviewTextTopWanted && ui.PreviewTextTopWanted > 0, "the preview box's words start " + wordsTop + " px below its top inside (wanted " + ui.PreviewTextTopWanted + ")");
                 Check(Math.Abs(labelWords - boxLeft) <= 1 && soundTop - boxBottom >= 10, "\"Preview says:\" starts where the preview box does (" + labelWords + ", " + boxLeft +
                     "); a gap of " + (soundTop - boxBottom) + " px under the box, before the frames");
                 Check(Math.Abs((labelTop - buttonBottom) - (boxTop - labelBottom)) <= 1 && tabLeft == listLeft,
