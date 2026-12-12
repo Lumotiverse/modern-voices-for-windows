@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.2.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.3.0")]
 
 namespace ModernVoicesReader
 {
@@ -1503,6 +1503,66 @@ namespace ModernVoicesReader
             return t;
         }
 
+        // ---- solid play, pause, stop and "from the start" (0.19.3: drawn, filled, in place of the font's outlines)
+        Dictionary<Button, string> shapes = new Dictionary<Button, string>();
+        void Solid(Button b, string shape)
+        {
+            if (!symbols) { return; }      // (words, where Windows has no symbol font: as before)
+            // As big as it was with its symbol, then no words: the shape is painted.
+            Size size = b.PreferredSize;
+            b.AutoSize = false; b.Size = size; b.MinimumSize = size;
+            b.AccessibleName = shape == "start" ? "From the start" : shape == "play" ? "Play" : "Stop";      // (for screen readers)
+            b.Text = "";
+            shapes[b] = shape;
+            b.Paint += PaintShape;
+        }
+        void SetShape(Button b, string shape)
+        {
+            if (!shapes.ContainsKey(b) || shapes[b] == shape) { return; }
+            shapes[b] = shape;
+            b.AccessibleName = shape == "pause" ? "Pause" : shape == "play" ? "Play" : b.AccessibleName;
+            b.Invalidate();
+        }
+        void PaintShape(object sender, PaintEventArgs e)
+        {
+            Button b = (Button)sender;
+            string shape;
+            if (!shapes.TryGetValue(b, out shape)) { return; }
+            Color ink = b.ForeColor;
+            if (!b.Enabled) { Color back = b.BackColor; ink = Color.FromArgb((ink.R + back.R * 2) / 3, (ink.G + back.G * 2) / 3, (ink.B + back.B * 2) / 3); }
+            Graphics g = e.Graphics;
+            System.Drawing.Drawing2D.SmoothingMode was = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float h = Px(13), mid = b.Width / 2f, middle = b.Height / 2f, top = middle - h / 2f;
+            using (SolidBrush fill = new SolidBrush(ink))
+            {
+                if (shape == "play")
+                {
+                    float w = h * 0.87f, left = mid - w / 2f + w / 8f;
+                    g.FillPolygon(fill, new PointF[] { new PointF(left, top), new PointF(left + w, middle), new PointF(left, top + h) });
+                }
+                else if (shape == "pause")
+                {
+                    float bar = h * 0.32f, gap = h * 0.3f;
+                    g.FillRectangle(fill, mid - gap / 2f - bar, top, bar, h);
+                    g.FillRectangle(fill, mid + gap / 2f, top, bar, h);
+                }
+                else if (shape == "stop")
+                {
+                    float side = h * 0.85f;
+                    g.FillRectangle(fill, mid - side / 2f, middle - side / 2f, side, side);
+                }
+                else if (shape == "start")
+                {
+                    // A bar, then a triangle pointing to it (back to the start).
+                    float bar = h * 0.2f, w = h * 0.8f, all = bar + Px(1) + w, left = mid - all / 2f;
+                    g.FillRectangle(fill, left, top, bar, h);
+                    g.FillPolygon(fill, new PointF[] { new PointF(left + all, top), new PointF(left + all, top + h), new PointF(left + bar + Px(1), middle) });
+                }
+            }
+            g.SmoothingMode = was;
+        }
+
         // Play, pause, stop and "from the start" as the usual symbols (words, where Windows has no such symbols).
         Button NewSymbolButton(string symbol, string words, string tip, EventHandler click)
         {
@@ -1517,7 +1577,7 @@ namespace ModernVoicesReader
         }
 
         // The line under the buttons is placed against them: the progress bar as wide as the first two
-        // buttons, "Instantly read copy" starting where Paste and read does, "Don't
+        // buttons, "Instantly read on copy" starting where Paste and read does, "Don't
         // read links" where Save as audio does, and "Save text on close" where Undo does.
         bool aligning;
         void AlignLine()
@@ -1534,6 +1594,11 @@ namespace ModernVoicesReader
                 tidyBox.Left = leftOf(audioButton);
                 saveChoice.Left = leftOf(undoButton);
                 foreach (Control c in new Control[] { progress, autoBox, tidyBox, saveChoice }) { c.Top = Math.Max(0, (underPanel.Height - c.Height) / 2); }
+                if (configButton != null && configButton.Parent == underPanel)
+                {
+                    configButton.Left = underPanel.ClientSize.Width - configButton.Width - Px(4);
+                    configButton.Top = saveChoice.Top + (saveChoice.Height - configButton.Height) / 2;
+                }
             }
             finally { aligning = false; }
         }
@@ -2042,6 +2107,8 @@ namespace ModernVoicesReader
             clearButton = NewButton("Clear", delegate { ClearText(); });
             undoButton = NewSymbolButton("\uE7A7", "Undo", "Undo (Ctrl+Z)", delegate { Undo(); box.Focus(); });
             redoButton = NewSymbolButton("\uE7A6", "Redo", "Redo (Ctrl+Y)", delegate { Redo(); box.Focus(); });
+            // (0.19.3) From the start, play / pause and stop are drawn solid, not the font's outlines.
+            Solid(startButton, "start"); Solid(playButton, "play"); Solid(stopButton, "stop");
             foreach (Button b in new Button[] { startButton, playButton, stopButton, fileButton, clipboardButton, screenButton, audioButton })
             {
                 b.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;    // (all one height)
@@ -2092,7 +2159,7 @@ namespace ModernVoicesReader
             progress.Maximum = 1000; progress.Width = Px(120); progress.Height = Px(18); progress.Anchor = AnchorStyles.Left;
             progress.Margin = new Padding(3, Px(6), Px(6), Px(6));
             autoBox = new CheckBox();
-            autoBox.Text = "Instantly read copy"; autoBox.AutoSize = true; autoBox.Anchor = AnchorStyles.Left; autoBox.Font = lineFont;
+            autoBox.Text = "Instantly read on copy"; autoBox.AutoSize = true; autoBox.Anchor = AnchorStyles.Left; autoBox.Font = lineFont;
             autoBox.Margin = new Padding(Px(4), 3, Px(4), 3);
             autoBox.CheckedChanged += delegate { if (!loading) { store.State.AutoRead = autoBox.Checked; store.Save(); } };
             tidyBox = new CheckBox();
@@ -2144,7 +2211,12 @@ namespace ModernVoicesReader
             else { configButton.Font = lineFont; }
             tips.SetToolTip(configButton, "Modern Voices Config: voices, speed and pauses, pronunciation, light or dark");
             configButton.Click += delegate { OpenConfig(); };
-            last.Controls.Add(configButton, 1, 0);
+            // (0.19.3) On the line above, level with the save dropdown, at the same right edge as before; this
+            // line keeps the height it had with the cog in it, so the room under the dropdown is unchanged.
+            int lastHeight = Math.Max(statusLabel.Height + statusLabel.Margin.Vertical, configButton.PreferredSize.Height + configButton.Margin.Vertical);
+            statusLabel.Height = lastHeight - statusLabel.Margin.Vertical;
+            configButton.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+            underPanel.Controls.Add(configButton);
             page.RowStyles.Add(new RowStyle(SizeType.AutoSize)); page.Controls.Add(last, 0, row++);
             page.RowCount = row;
         }
@@ -2620,14 +2692,22 @@ namespace ModernVoicesReader
             }
         }
 
-        // A click in the text while it is being read (or paused): reading goes on from the word clicked.
+        // A click in the text while it is being read (or paused): reading stops (0.19.3, his ask; it used to
+        // go on from the word clicked). The place is the word clicked, so Play goes on from there.
         public void ClickedWhileReading(int at)
         {
-            if (mode == Mode.Stopped || loading || at < 0 || at >= box.TextLength) { return; }
+            if (mode == Mode.Stopped || loading) { return; }
             Halt();
-            finished = false;
-            position = at;
-            StartAt(at, true);
+            if (at >= 0 && at <= box.TextLength)
+            {
+                finished = false;
+                position = at;
+                placeClicked = true;
+                box.Select(at, 0);
+            }
+            Remember();
+            UpdateTime();
+            Status("Stopped. Play goes on from the word clicked.");
         }
         int pressedAt = -1;
         public void TestClick(int at)
@@ -3036,7 +3116,7 @@ namespace ModernVoicesReader
             bool has = box.TextLength > 0 && voiceBox.Items.Count > 0;
             bool playing = mode == Mode.Playing;
             playButton.Enabled = has;
-            playButton.Text = symbols ? (playing ? "\uE769" : "\uE768") : (playing ? "Pause" : "Play");
+            if (symbols) { SetShape(playButton, playing ? "pause" : "play"); } else { playButton.Text = playing ? "Pause" : "Play"; }
             tips.SetToolTip(playButton, playing ? "Pause" : (mode == Mode.Paused ? "Go on" : "Play"));
             stopButton.Enabled = mode != Mode.Stopped;
             startButton.Enabled = has;
@@ -3130,7 +3210,9 @@ namespace ModernVoicesReader
         public bool CanUndo { get { return undoButton.Enabled; } }
         public bool CanRedo { get { return redoButton.Enabled; } }
         public void TestPlace(int at) { position = at; }
-        public string PlayLabel { get { return playButton.Text; } }
+        // (The symbol it stands for, as before 0.19.3, when it is drawn: the build's test reads it.)
+        public string PlayLabel { get { string shape; return shapes.TryGetValue(playButton, out shape) ? (shape == "pause" ? "\uE769" : "\uE768") : playButton.Text; } }
+        public string ShapeOf(string which) { Button b = which == "start" ? startButton : which == "stop" ? stopButton : playButton; string shape; return shapes.TryGetValue(b, out shape) ? shape : b.Text; }
         public void TestTidy(bool on) { tidyBox.Checked = on; }
         public bool TestChooseOurs()
         {
@@ -3631,11 +3713,10 @@ namespace ModernVoicesReader
                     form.Play();
                     WaitWhile(delegate { return form.FirstWord == "" && form.Reading; }, 60);
                     Check(form.FirstWord == "Then", "Play from a place goes on from the start of its sentence (first word '" + form.FirstWord + "')");
-                    // A click on a word while it reads: it goes on from that very word. And clicked while stopped, Play does.
+                    // (0.19.3) A click on a word while it reads: reading stops, its place that word. And clicked while stopped, Play reads from there.
                     form.TestClick(text.IndexOf("second", StringComparison.Ordinal) + 2);
-                    WaitWhile(delegate { return form.FirstWord == "" && form.Reading; }, 60);
-                    Check(form.Reading && form.FirstWord == "second", "a click in the text while it reads goes on from the word clicked (first word '" + form.FirstWord + "')");
-                    form.Stop();
+                    Check(!form.Reading && form.Position == text.IndexOf("second", StringComparison.Ordinal) + 2,
+                        "a click in the text while it reads stops the reading, at the place clicked (" + form.Position + ")");
                     form.TestClick(text.IndexOf("second", StringComparison.Ordinal));
                     form.Play();
                     WaitWhile(delegate { return form.FirstWord == "" && form.Reading; }, 60);
@@ -3707,6 +3788,8 @@ namespace ModernVoicesReader
                     Check(!form.CanRedo, "a new change after undoing: nothing left to redo");
                     form.TestLoad(text, paused);
                     Check(form.PlayLabel == (form.PlayLabel.Length == 1 ? "\uE768" : "Play"), "the play button shows play when nothing is being read");
+                    Check(form.ShapeOf("start") == "start" && form.ShapeOf("stop") == "stop" && form.ShapeOf("play") == "play" || form.ShapeOf("play") == "Play",
+                        "from the start, play and stop are drawn solid (" + form.ShapeOf("start") + ", " + form.ShapeOf("play") + ", " + form.ShapeOf("stop") + ")");
                     // "Save text for next time?": Yes keeps the box's text for the next start (once); No, or no
                     // answer, starts empty.
                     form.KeepTextForNextTime(true);

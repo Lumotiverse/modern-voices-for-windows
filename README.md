@@ -120,7 +120,7 @@ nothing is asked. `README.txt` in the zip is the user's guide.
 Modern Voices Reader is a small window for reading text aloud with any of the installed voices
 (or any other Windows voice).
 
-- **Paste and read**, or tick **Instantly read copy** to have it read whatever you copy, in any
+- **Paste and read**, or tick **Instantly read on copy** to have it read whatever you copy, in any
   program. **Don't read links** skips web addresses, code and stray symbols.
 - **Open a file:** plain text, Markdown, Word documents (.docx), **PDFs**, rich text (.rtf) and web
   pages (.html). Dropping a file on the window opens it too. A file opened again carries on from
