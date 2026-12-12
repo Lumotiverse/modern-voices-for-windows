@@ -41,8 +41,8 @@ names and the sliders together (the values sit in the right-hand room, and may c
 MaximumSize to match, so "off (default)" and "none (as said)" take two lines, broken between words); the
 right gap = `TrackInset` (Px(8), where a TrackBar's track ends inside it) + that + the right padding; the
 left padding is set so the names' words are that far from the left line. `SectionNudge` = how far the left
-padding moved. The sliders are ~20 px shorter than 0.18.19's (a first try kept their length, and MAX and
-100% broke as "MA X", "100 %": run #165, not delivered). The bottom message and "Changes are
+padding moved. The sliders are ~80 px shorter than 0.18.19's (names 108 px from the left line, tracks 113 from the right on CI; a first try kept their length, and MAX and
+100% broke as "MA X", "100 %": run #165, not delivered). Delivered: run #166. The bottom message and "Changes are
 saved..." move right by the same. Speed & Pauses untouched (its names now SectionShift - SectionNudge
 from the Voice Manager's; the self-test allows for it). Self-test: left words gap = right track gap, +-3.
 
