@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (12 Dec 2026): 0.19.11 built (see its section; ask how it went), 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (12 Dec 2026): 0.19.11 confirmed working; next job decided (see 0.19.11 section), 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -52,8 +52,18 @@ keeps the 1000 ms gap. Config's labels already used only the all-voices speed.
 
 NEXT JOB (his, asked to do separately, in a fresh chat): the override pause sliders become + or - ms
 on top of the all-voices pauses (e.g. comma 60 ms for all; one voice +20 = 80 ms, another -10 = 50 ms).
-Needs: what saved own pauses (absolute today) turn into (convert, so voices sound as before), negative
-slider ranges, total clamped at 0, per-speaker blocks, engine, Config, Test-Kit, Installed voices.txt.
+Needs: negative slider ranges, total clamped at 0, per-speaker blocks, engine, Config, VoiceConvert.ps1,
+Test-Kit, Installed voices.txt, kit/README.txt. A Fable job (said so; he picks the model).
+HIS DECISIONS (12 Dec 2026, asked in the 0.19.11 follow-up chat; he confirmed 0.19.11 works well):
+- Saved own pauses (absolute today, voice-level and speaker blocks) are RESET TO 0 on update, not
+  converted: every voice follows the all-voices pauses until he sets it again. Use NEW key names for the
+  offsets (so an old absolute value is never read as an offset) and drop/ignore the old absolute keys.
+- Ranges: sentence -1000..+1000, comma -500..+500, paragraph -1500..+1500 ms. Total never below 0.
+- KEEP the "Override pause duration for the selected voice" tick: unticked = all-voices pauses, ticked =
+  his + / - offsets apply.
+- ALSO in this build: the default comma pause becomes 100 ms (was 60): engine DEFAULT_PAUSES, Config's
+  defaults/Reset, a new install's settings.json, Test-Kit, kit README. Ask whether an existing install's
+  saved 60 should become 100 too (not yet asked/answered).
 
 ## 0.19.10 (12 Dec 2026): Reset puts the speed back to the maker's (Opus 5.5)
 
