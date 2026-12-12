@@ -5997,7 +5997,7 @@ namespace ModernVoicesConfig
         {
             try
             {
-                Startup.Begin();
+                // (Startup.Begin has run: Main's first line.)
                 Font first = new Font("Segoe UI", 9f);
                 Startup.Mark("first font (Segoe UI)");
                 ConfigForm.ScreenScale();

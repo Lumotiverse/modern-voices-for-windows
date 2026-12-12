@@ -46,6 +46,8 @@ installed font list), ScreenScale / WindowBounds, the other fonts, Segoe MDL2 As
    is Windows-level (font cache / virus scanner on the new files) and so is paid once by the warm-up; if
    his next first start is still slow, the split marks say where. The installer runs it elevated (same
    user, usually). Test-Kit runs --warm and checks the exit and the log line (its install is unattended).
+   CI's warm-up line: fonts made in 17 ms, "drawn once" (TextRenderer.MeasureText, Windows' GDI text) 666 ms:
+   the cost is Windows' text drawing starting up, not .NET's fonts.
 
 ## 0.18.24 (12 Dec 2026): the Voice Manager list's tooltips after a click (Opus 5.5)
 
