@@ -2104,7 +2104,8 @@ namespace ModernVoicesReader
             top.Controls.Add(NewLabel("Speed", false), 9, 0);
             rateBar = new TrackBar();
             rateBar.Minimum = -10; rateBar.Maximum = 10; rateBar.TickFrequency = 5; rateBar.LargeChange = 1;
-            rateBar.AutoSize = false; rateBar.Width = Px(110);      // (was 150: room for Text size, 0.19.3) rateBar.Height = Px(30); rateBar.Anchor = AnchorStyles.Left;
+            // (Px(110) since 0.19.4, was 150: room for Text size.)
+            rateBar.AutoSize = false; rateBar.Width = Px(110); rateBar.Height = Px(30); rateBar.Anchor = AnchorStyles.Left;
             rateBar.Margin = new Padding(3, Px(13), 3, 0);     // (its bar is drawn above its middle: lowered to line up with the labels)
             rateBar.TickStyle = TickStyle.None;
             rateBar.ValueChanged += delegate { RateChanged(); };
@@ -3848,6 +3849,7 @@ namespace ModernVoicesReader
                     form.TestLoad(text, paused);
                     Check(form.PlayLabel == (form.PlayLabel.Length == 1 ? "\uE768" : "Play"), "the play button shows play when nothing is being read");
                     log.AppendLine(form.TopLineReport);
+                    Check(form.TopLineHeight <= 46, "the top line is as tall as before Text size was added (" + form.TopLineHeight + " px; 0.19.4's first build: 58)");
                     // (0.19.3) Text size: the box's words change size, and it is kept.
                     form.TestTextSize(14f);
                     float sizeSet = form.TextSizeNow, sizeKept = form.KeptTextSize;
