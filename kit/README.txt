@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.19.6
+Modern Voices (for Windows) 0.19.7
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -88,7 +88,7 @@ Afterwards, from the Start menu (Modern Voices for Windows):
   Modern Voices Test
                   hear each voice, with each word shown as the engine reports it (to find out
                   why a program is not speaking: whether it is the voices or the program)
-  Uninstall       removes everything (also in Windows' Installed apps)
+  Uninstall       removes everything (also in Windows' Installed apps), except the list below
 
 
 How each voice sounds
@@ -311,6 +311,11 @@ Modern Voices: Reader (Start menu > Modern Voices for Windows > Modern Voices Re
     pounds and euros.
 
 Its settings and files' places are kept in %APPDATA%\Modern Voices Reader (removed by Uninstall).
+
+A list of the voices installed, with their nicknames and settings, is kept in your Documents folder:
+Documents\Modern Voices\Installed voices.txt. Modern Voices Config saves it each time it opens, after
+changes are applied and when it closes. Uninstall leaves it, so after reinstalling (or on a new PC) it
+says which voices to tick on Add/Remove Voices, and how they were set.
 
 
 Light and dark

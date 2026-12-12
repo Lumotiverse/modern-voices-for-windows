@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.6.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.7.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1877,6 +1877,13 @@ namespace ModernVoicesConfig
 
         int Px(double n) { return (int)Math.Round(n * scale); }
 
+        // Esc closes the window, as the Close button did (not while changes are being applied).
+        protected override bool ProcessDialogKey(Keys keyData)
+        {
+            if (keyData == Keys.Escape && CloseButton != null && CloseButton.Enabled) { Close(); return true; }
+            return base.ProcessDialogKey(keyData);
+        }
+
         // (0.19.5) As it opens, the window is made tall enough for the Voice manager, Speed & Pauses and
         // Pronunciation tabs to show all they have without a scroll bar, as far as the screen allows; then
         // centred again. Made smaller by hand, a tab scrolls as before.
@@ -2267,7 +2274,7 @@ namespace ModernVoicesConfig
             headerLine = new Panel();
             headerLine.Dock = DockStyle.Top; headerLine.Height = Math.Max(1, Px(1));     // (no longer drawn: it keeps the header's spacing)
             Controls.Add(headerLine);
-            tabStrip = Line("auto", "fill", "auto", "auto", "auto");       // tabs, a stretch, Windows speech settings, About, the moon
+            tabStrip = Line("auto", "fill", "auto", "auto", "auto", "auto");       // tabs, a stretch, Open Reader (0.19.7), Windows speech settings, About, the moon
             tabStrip.Dock = DockStyle.Top;
             tabStrip.Padding = new Padding(0, 0, 0, HeaderGap - headerLine.Height);
             Controls.Add(tabStrip);
@@ -2316,9 +2323,17 @@ namespace ModernVoicesConfig
                 try { Process.Start(Path.Combine(Environment.SystemDirectory, @"Speech\SpeechUX\sapi.cpl")); }
                 catch (Exception e) { StatusLabel.Text = "Windows' speech settings did not open: " + e.Message; }
             };
-            tabStrip.Controls.Add(ThemeButton, 4, 0);
-            tabStrip.Controls.Add(AboutButton, 3, 0);
-            tabStrip.Controls.Add(SpeechButton, 2, 0);
+            tabStrip.Controls.Add(ThemeButton, 5, 0);
+            tabStrip.Controls.Add(AboutButton, 4, 0);
+            tabStrip.Controls.Add(SpeechButton, 3, 0);
+            // (0.19.7) Open Reader: up here, left of Windows' speech settings, a gap after the tabs (it was at
+            // the bottom, beside Close, which has gone: the window's own X closes it, and Esc).
+            ReaderButton = Btn("Open Reader");
+            ReaderButton.Anchor = AnchorStyles.Right;
+            ReaderButton.Margin = new Padding(Px(16), 0, Px(6), 0);
+            tips.SetToolTip(ReaderButton, "Opens Modern Voices: Reader");
+            ReaderButton.Click += delegate { OpenReader(); };
+            tabStrip.Controls.Add(ReaderButton, 2, 0);
             // (The window is never narrower than its header needs, the selected tab's bold words included, and
             // a gap before the moon.)
             int headerNeeds = Px(24) + ThemeButton.PreferredSize.Width + ThemeButton.Margin.Horizontal + AboutButton.Width + AboutButton.Margin.Horizontal;
@@ -2329,13 +2344,13 @@ namespace ModernVoicesConfig
                 headerNeeds += tabButton.PreferredSize.Width + tabButton.Margin.Horizontal;
                 tabButton.Font = plain;
             }
-            headerNeeds += SpeechButton.Width + SpeechButton.Margin.Horizontal;
+            headerNeeds += SpeechButton.Width + SpeechButton.Margin.Horizontal + ReaderButton.PreferredSize.Width + ReaderButton.Margin.Horizontal;
             headerNeeds += Padding.Horizontal + (Width - ClientSize.Width) + Px(4);
             MinimumSize = new Size(Math.Min(Math.Max(MinimumSize.Width, headerNeeds), area.Width), MinimumSize.Height);
 
             // The bottom of the window: progress while applying changes, what is happening; Apply changes and
             // Done (on Add or remove voices only), Open Reader and Close.
-            TableLayoutPanel bottom = Line("fill", "auto", "auto", "auto", "auto");
+            TableLayoutPanel bottom = Line("fill", "auto", "auto");
             bottom.Dock = DockStyle.Bottom;
             bottom.RowStyles.Clear();
             bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, Px(22)));
@@ -2346,7 +2361,7 @@ namespace ModernVoicesConfig
             // (0.19.6) Higher, with room under it before the buttons (it was on their row's top).
             Progress.Margin = new Padding(3, 0, 3, Px(8));
             bottom.Controls.Add(Progress, 0, 0);
-            bottom.SetColumnSpan(Progress, 5);
+            bottom.SetColumnSpan(Progress, 3);
             StatusLabel = Words("", true);
             StatusLabel.Font = StatusFont;
             StatusLabel.MinimumSize = new Size(0, Px(34));
@@ -2372,13 +2387,8 @@ namespace ModernVoicesConfig
             DoneButton.Visible = false;
             DoneButton.Click += delegate { if (!Busy) { ShowPage(0); } };
             bottom.Controls.Add(StatusLabel, 0, 1); bottom.Controls.Add(ApplyButton, 1, 1); bottom.Controls.Add(DoneButton, 2, 1);
-            ReaderButton = Btn("Open Reader");
-            tips.SetToolTip(ReaderButton, "Opens Modern Voices: Reader");
-            ReaderButton.Click += delegate { OpenReader(); };
-            bottom.Controls.Add(ReaderButton, 3, 1);
-            bottom.Controls.Add(CloseButton, 4, 1);
+            // (Close is no longer shown, 0.19.7: kept, greyed while changes are applied, for Esc.)
             Controls.Add(bottom);
-            CancelButton = CloseButton;
             CloseButton.Click += delegate { Close(); };
 
             BuildVoiceManager(Pages[0]);
@@ -2828,6 +2838,12 @@ namespace ModernVoicesConfig
             // (Kept tight, so that the columns fit the list's width with a scroll bar beside them, at the
             // window's usual width; Size, the last, takes what is left.)
             int[] widths = { Px(30), Px(172), Px(60), Px(115), Px(60), Px(90), Px(80), Px(60) };
+            // (0.19.7) "Default" (was "Windows default") needs far less room: the room it gave up goes to
+            // Speaker, Nickname and Accent, a third each.
+            int defaultWas = TextRenderer.MeasureText("Windows default", voiceListFont).Width + Px(10);
+            widths[DefaultColumn] = TextRenderer.MeasureText(InstalledHeadings[DefaultColumn], voiceListFont).Width + Px(16);
+            int freed = Math.Max(0, defaultWas - widths[DefaultColumn]);
+            widths[SpeakerColumn] += freed / 3; widths[NickColumn] += freed / 3; widths[AccentColumn] += freed - 2 * (freed / 3);
             // (0.18.22) Nickname as wide as "Add nickname" needs, in full; Accent gives up the room (down to
             // what its heading needs), so the rest stay as they were.
             int hintNeeds = TextRenderer.MeasureText(NickHint, voiceListFont).Width + Px(12);
@@ -2845,6 +2861,8 @@ namespace ModernVoicesConfig
             InstalledList.Columns[IconColumn].TextAlign = HorizontalAlignment.Center;
             InstalledList.Columns[SpeakerColumn].TextAlign = HorizontalAlignment.Center;
             InstalledList.Columns[DefaultColumn].TextAlign = HorizontalAlignment.Center;
+            // (0.19.7) Nickname, Gender, Accent and Size centred too, headings and all.
+            foreach (int centred in new int[] { NickColumn, GenderColumn, AccentColumn, SizeColumn }) { InstalledList.Columns[centred].TextAlign = HorizontalAlignment.Center; }
             Row(page, InstalledList);
             // Its columns can be dragged into another order (kept for next time), and it sorts by the column
             // whose heading is clicked (clicked again, the other way; kept too). The speakers' column stays
@@ -4677,6 +4695,91 @@ namespace ModernVoicesConfig
             if (InstalledList.Items.Count > 0) { InstalledList.Items[0].Selected = true; }
             else { SoundLabel.Text = "No voices installed yet: add some on the Add/Remove Voices tab."; }
             UpdateInstalled();
+            SaveVoiceList();
+        }
+
+        // ---- (0.19.7) A list of the voices installed, with their nicknames and settings, in Documents\Modern
+        // Voices\Installed voices.txt (his choice: Uninstall leaves it, and it goes to a new PC with his files).
+        // Written as the window opens (the list is filled), after changes are applied, and as it closes. With
+        // no voices installed it is left as it was: it still lists the last ones there were.
+        public static string VoiceListFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Modern Voices", "Installed voices.txt");
+        public void SaveVoiceList()
+        {
+            try
+            {
+                List<InstalledRow> rows = new List<InstalledRow>();
+                foreach (ListViewItem item in InstalledList.Items) { rows.Add((InstalledRow)item.Tag); }
+                if (rows.Count == 0 || string.IsNullOrEmpty(VoiceListFile)) { return; }
+                rows.Sort(delegate(InstalledRow a, InstalledRow b) { return a.Order.CompareTo(b.Order); });
+                StringBuilder t = new StringBuilder();
+                t.AppendLine("Modern Voices: the voices installed");
+                t.AppendLine("Saved by Modern Voices Config " + App.VersionText + " on " + DateTime.Now.ToString("d MMMM yyyy 'at' HH:mm", CultureInfo.InvariantCulture) +
+                    ". It is saved again each time Config opens, after changes are applied, and when Config closes.");
+                t.AppendLine("To have them again (after reinstalling, or on a new PC): open Modern Voices Config, tick the same voices and speakers on");
+                t.AppendLine("Add/Remove Voices, then Apply changes. Then set the nicknames and settings below again.");
+                t.AppendLine();
+                if (SpeedBar != null && GlobalBars.Count >= 3)
+                {
+                    t.AppendLine("For all voices (Speed & Pauses): speed " + SpeedBar.Value + "%, sentence pause " + FormatGap(RoundedMs(GlobalBars["Sentence gap"].Bar.Value), "Sentence gap") +
+                        ", comma pause " + FormatGap(RoundedMs(GlobalBars["Comma gap"].Bar.Value), "Comma gap") + ", paragraph gap " + FormatGap(RoundedMs(GlobalBars["Paragraph gap"].Bar.Value), "Paragraph gap") +
+                        (VariationBar != null ? ", voice variation " + VariationBar.Value + "%" : "") + ".");
+                    t.AppendLine();
+                }
+                int n = 0;
+                foreach (InstalledRow row in rows)
+                {
+                    n++;
+                    string quality = row.Entry != null && !string.IsNullOrEmpty(row.Entry.Quality) ? row.Entry.Quality + " quality" : "";
+                    string accent = string.IsNullOrEmpty(row.Accent) ? "" : " (" + row.Accent + ")";
+                    List<string> parts = new List<string>();
+                    parts.Add(row.Voice + accent);
+                    if (!string.IsNullOrEmpty(row.Speaker)) { parts.Add("speaker " + row.Speaker); }
+                    if (quality.Length > 0) { parts.Add(quality); }
+                    t.AppendLine(n + ". " + string.Join(", ", parts.ToArray()) + "   [" + row.Key + "]");
+                    t.AppendLine("   Nickname: " + (string.IsNullOrEmpty(row.Nick) ? "none" : row.Nick));
+                    t.AppendLine("   " + SettingsWords(row));
+                }
+                Directory.CreateDirectory(Path.GetDirectoryName(VoiceListFile));
+                File.WriteAllText(VoiceListFile, t.ToString().Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(true));
+            }
+            catch (Exception) { }      // (best effort: a list not saved stops nothing else)
+        }
+        // A row's settings, in the words its sliders show (a speaker's own over its voice's).
+        string SettingsWords(InstalledRow row)
+        {
+            VoiceSettings settings = Store.GetVoice(row.Dir);
+            double peak = App.DefaultPeak, boost = App.DefaultBoost, lengthScale = 1.0;
+            if (settings != null)
+            {
+                if (settings.Peak.HasValue) { peak = settings.Peak.Value; }
+                if (settings.Boost.HasValue) { boost = settings.Boost.Value; }
+                if (settings.LengthScale.HasValue && settings.LengthScale.Value > 0) { lengthScale = settings.LengthScale.Value; }
+            }
+            Pauses voicePauses = Store.GetVoicePauses(row.Dir);
+            Pauses shown = voicePauses.Own || voicePauses.Stored ? voicePauses : Store.GetPauses(App.SettingsFile);
+            bool own = voicePauses.Own;
+            int number = SpeakerNumber(row);
+            if (number >= 0)
+            {
+                SpeakerSettings mine = Store.GetSpeaker(row.Dir, number);
+                if (mine.Peak.HasValue) { peak = mine.Peak.Value; }
+                if (mine.Boost.HasValue) { boost = mine.Boost.Value; }
+                if (mine.LengthScale.HasValue && mine.LengthScale.Value > 0) { lengthScale = mine.LengthScale.Value; }
+                if (mine.Own.HasValue) { own = mine.Own.Value; }
+                if (mine.Sentence.HasValue) { shown.Sentence = mine.Sentence.Value; }
+                if (mine.Comma.HasValue) { shown.Comma = mine.Comma.Value; }
+                if (mine.Paragraph.HasValue) { shown.Paragraph = mine.Paragraph.Value; }
+            }
+            int volume = Clamp(Math.Round(peak * 10, MidpointRounding.AwayFromZero) * 10, 0, (int)(Store.MaxPeak * 100));
+            double boostShown = Clamp(Math.Round(boost * 10), 10, (int)(App.MaxBoost * 10)) / 10.0;
+            int speed = Clamp(Math.Round(100 / lengthScale), 25, 200);
+            string words = "Amplify " + (volume == 0 ? "off" : volume >= 100 ? "MAX" : volume + "%") +
+                ", Boost " + (boostShown <= 1.0 ? "none" : boostShown.ToString("0.0", CultureInfo.InvariantCulture) + "x") + ", Speed " + speed + "%";
+            words += own ? ", its own pauses: sentence " + FormatGap(RoundedMs(Clamp(shown.Sentence, 0, Store.SentenceLimit)), "Sentence gap") +
+                    ", comma " + FormatGap(RoundedMs(Clamp(shown.Comma, 0, Store.CommaLimit)), "Comma gap") +
+                    ", paragraph " + FormatGap(RoundedMs(Clamp(shown.Paragraph, 0, Store.ParagraphLimit)), "Paragraph gap")
+                : ", pauses as for all voices";
+            return words;
         }
 
         public const string NoVoicesDefault = "Default windows voice";
@@ -5731,6 +5834,7 @@ namespace ModernVoicesConfig
             if (saveTimer.Enabled) { saveTimer.Stop(); SaveSettings(); }
             if (globalTimer.Enabled) { globalTimer.Stop(); SaveGlobalSettings(); }
             if (outputTimer.Enabled) { outputTimer.Stop(); SaveOutput(); }
+            SaveVoiceList();      // (the settings as they are now)
             Sample.Stop();
             StopPreview();
             Elevated.Stop();
@@ -6229,6 +6333,7 @@ namespace ModernVoicesConfig
         {
             Running = true;
             Directory.CreateDirectory(folder);
+            ConfigForm.VoiceListFile = Path.Combine(folder, "Installed voices.txt");      // (not the test machine's Documents)
             // An error in one of the window's handlers is noted (Windows would otherwise show a box and wait
             // for a click that never comes).
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -6335,6 +6440,25 @@ namespace ModernVoicesConfig
                     bool fits = ui.Pages[0].ClientSize.Height >= fitNeed || ui.Height >= fitArea.Height;
                     Check(fits, "the window is tall enough for the first three tabs without a scroll bar (needs " + fitNeed + ", has " + ui.Pages[0].ClientSize.Height +
                         "; window " + ui.Height + " of the screen's " + fitArea.Height + ")");
+                }
+                // (0.19.7) The list of installed voices, saved as the window filled its list.
+                {
+                    string listed = File.Exists(ConfigForm.VoiceListFile) ? File.ReadAllText(ConfigForm.VoiceListFile) : "";
+                    bool allNamed = listed.Length > 0;
+                    foreach (ListViewItem item in ui.InstalledList.Items) { if (!listed.Contains(((InstalledRow)item.Tag).Key)) { allNamed = false; } }
+                    Check(allNamed && listed.Contains("Nickname:") && listed.Contains("Amplify") && listed.Contains("For all voices"),
+                        "the list of installed voices is saved (" + ConfigForm.VoiceListFile + "): every voice, its nickname and settings, the settings for all voices");
+                    log.AppendLine("--- Installed voices.txt:");
+                    foreach (string line in listed.Split('\n')) { log.AppendLine("    " + line.TrimEnd('\r')); }
+                    bool centred = true;
+                    foreach (int c in new int[] { ConfigForm.NickColumn, ConfigForm.GenderColumn, ConfigForm.AccentColumn, ConfigForm.SizeColumn, ConfigForm.DefaultColumn })
+                    {
+                        if (ui.InstalledList.Columns[c].TextAlign != HorizontalAlignment.Center) { centred = false; }
+                    }
+                    int defaultWidth = ui.InstalledList.Columns[ConfigForm.DefaultColumn].Width, defaultWords = TextRenderer.MeasureText("Default", ui.InstalledList.Font).Width;
+                    Check(centred && defaultWidth < defaultWords + 30 && ui.InstalledList.Columns[ConfigForm.DefaultColumn].Text == "Default",
+                        "Nickname, Gender, Accent, Default and Size are centred; Default is " + defaultWidth + " px; Speaker " + ui.InstalledList.Columns[ConfigForm.SpeakerColumn].Width +
+                        ", Nickname " + ui.InstalledList.Columns[ConfigForm.NickColumn].Width + ", Accent " + ui.InstalledList.Columns[ConfigForm.AccentColumn].Width);
                 }
                 int nickWidth = ui.InstalledList.Columns[ConfigForm.NickColumn].Width, hintWidth = TextRenderer.MeasureText(ConfigForm.NickHint, ui.InstalledList.Font).Width;
                 // (0.18.24) The tip over a name shows with a row selected, after a click, as it does without.
@@ -6551,10 +6675,12 @@ namespace ModernVoicesConfig
             // unmutes; the preview box lines up with the sliders. The header: the Voice manager's list starts
             // right under it.
             {
-                int readerRight = ui.ReaderButton.PointToScreen(new Point(ui.ReaderButton.Width, 0)).X;
-                int closeLeft = ui.CloseButton.PointToScreen(Point.Empty).X;
-                int readerTop = ui.ReaderButton.PointToScreen(Point.Empty).Y, closeTop = ui.CloseButton.PointToScreen(Point.Empty).Y;
-                Check(ui.ReaderButton.Visible && readerRight <= closeLeft && closeLeft - readerRight < 20 && readerTop == closeTop, "Open Reader is just left of Close");
+                // (0.19.7) Open Reader at the top, left of Windows' speech settings, a gap after the tabs; no Close.
+                int readerRight = ui.ReaderButton.PointToScreen(new Point(ui.ReaderButton.Width, 0)).X, readerLeft = ui.ReaderButton.PointToScreen(Point.Empty).X;
+                int speechLeft = ui.SpeechButton.PointToScreen(Point.Empty).X, tabsEnd = ui.TabButtons[3].PointToScreen(new Point(ui.TabButtons[3].Width, 0)).X;
+                bool readerOnTop = ui.ReaderButton.Parent == ui.SpeechButton.Parent;
+                Check(ui.ReaderButton.Visible && readerOnTop && readerRight <= speechLeft && speechLeft - readerRight < 30 && readerLeft - tabsEnd >= 10 && ui.CloseButton.Parent == null,
+                    "Open Reader is at the top, just left of Windows' speech settings (" + (speechLeft - readerRight) + " px), " + (readerLeft - tabsEnd) + " px after the tabs; no Close button");
                 int applyPage = ui.PageIndex;
                 bool[] applyShown = new bool[4];
                 for (int applyTab = 0; applyTab < 4; applyTab++) { ui.ShowPage(applyTab); Settle(20); applyShown[applyTab] = ui.ApplyButton.Visible; }
