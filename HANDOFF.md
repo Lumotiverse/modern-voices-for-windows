@@ -36,8 +36,11 @@ empty does it).
 
 1. Double-clicking a Voice Manager row plays its voice (again: stops), except on the Nickname cell (opens
    for typing) and the speaker / dot (their single click already acted): `RowDoubleClicked(item, column)`.
-2. The preview box has Px(5) above its words (`Native.TextInset`, EM_SETRECT, set again on Resize as
-   Windows resets it; the box is that much taller, so four lines still show).
+2. The preview box has Px(5) above its words (`Native.TextInset`, EM_SETRECT; left 4 = where Windows had
+   the words). Windows resets the area on resize, font and THEME changes: `InsetPreview()` runs on
+   HandleCreated (+BeginInvoke), Resize, FontChanged, VisibleChanged, the end of ApplyTheme and Shown (set
+   only on Resize, it was lost: run #160 showed no gap). Self-test reads it back (EM_GETRECT: 6 for 5 on CI).
+   The box is that much taller, so four lines still show. Delivered: run #164.
 3. The default voice box's caption and name are 11 pt (`DefaultCaption`, `DefaultLabel`); the output slider
    (a fill column) is that much shorter; "100%" still ends on the list's right edge.
 4. Everything inside the two frames moves `SectionShift` left (the width of "XX", his measure): FrameSliders
