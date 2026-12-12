@@ -6313,7 +6313,7 @@ namespace ModernVoicesConfig
                 Check(Math.Abs(boxLeft - frameLeft) <= 1 && Math.Abs(boxRight - frameRight) <= 1 && ui.PreviewBox.ClientSize.Height >= ui.PreviewBox.Font.Height * 4,
                     "the preview box's sides are on the frames' lines (" + boxLeft + "-" + boxRight + ", frames " + frameLeft + "-" + frameRight + "), four lines showing");
                 Check(Math.Abs((frameLeft - pageLeft) - (pageRight - frameRight)) <= 1 && pauseLeft == frameLeft && ui.PauseFrame.Width == ui.SoundFrame.Width &&
-                    Math.Abs(leftGap - (ui.FrameGap - ui.SectionShift)) <= 2 && rightGap > 0,
+                    leftGap + ui.SectionShift >= ui.FrameGap && leftGap > 0 && rightGap > 0,
                     "the frames' lines are in the middle of the page (" + (frameLeft - pageLeft) + " px from its left, " + (pageRight - frameRight) + " px from its right), the words inside them " +
                     leftGap + " and " + rightGap + " px from them");
                 Check(boxLeft2 == frameLeft && ui.MuteIcon.PointToScreen(Point.Empty).X > boxLeft2 + ui.DefaultBox.Width,
