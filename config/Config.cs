@@ -1909,6 +1909,9 @@ namespace ModernVoicesConfig
         static readonly string[] GapKeys = { "Sentence gap", "Comma gap", "Paragraph gap" };
         // (0.19.15) The override section's sliders: the pauses and the voice's own variation.
         static readonly string[] OwnKeys = { "Sentence gap", "Comma gap", "Paragraph gap", "Own variation" };
+        // (0.19.15) Whether the selected row has a variation of its own saved, or its slider was moved since
+        // it was selected: until then it shows (and follows) the one for all voices, and saves nothing.
+        bool variationMoved, variationStoredForRow;
 
         // Where the window opens, and its size: centred on the main screen, 900 x 1000 at 100% scaling (scaled
         // up with the display), never larger than the screen. (The installer puts its console there first.)
@@ -3140,6 +3143,7 @@ namespace ModernVoicesConfig
                 {
                     int snapped = Math.Max(0, Math.Min(Store.VariationLimit, (int)(Math.Round(own.Value / 5.0, MidpointRounding.AwayFromZero) * 5)));
                     if (own.Value != snapped) { own.Value = snapped; }
+                    if (!Filling) { variationMoved = true; }
                 };
             }
             PauseFrame = Frame();
@@ -3293,6 +3297,7 @@ namespace ModernVoicesConfig
                 int snapped = (int)(Math.Round(VariationBar.Value / 5.0, MidpointRounding.AwayFromZero) * 5);
                 if (VariationBar.Value != snapped) { VariationBar.Value = snapped; return; }
                 variationShown(null, EventArgs.Empty);
+                FollowAllVoicesVariation();
                 if (!Filling) { globalTimer.Stop(); globalTimer.Start(); }
             };
 
@@ -4944,6 +4949,7 @@ namespace ModernVoicesConfig
                 Sliders["Comma gap"].Bar.Value = Clamp(shown.Comma, -Store.CommaOffsetLimit, Store.CommaOffsetLimit);
                 Sliders["Paragraph gap"].Bar.Value = Clamp(shown.Paragraph, -Store.ParagraphOffsetLimit, Store.ParagraphOffsetLimit);
                 Sliders["Own variation"].Bar.Value = Clamp(Math.Round((variationOwn ?? GlobalVariation()) / 5.0) * 5, 0, Store.VariationLimit);
+                variationMoved = false; variationStoredForRow = variationOwn.HasValue;
                 Sliders["Volume"].Bar.Value = Clamp(Math.Round(peak * 10, MidpointRounding.AwayFromZero) * 10, 0, (int)(Store.MaxPeak * 100));
                 Sliders["Boost"].Bar.Value = Clamp(Math.Round(boost * 10), 10, (int)(App.MaxBoost * 10));
                 Sliders["Speed"].Bar.Value = Clamp(Math.Round(100 / lengthScale), 25, 200);
@@ -4986,7 +4992,8 @@ namespace ModernVoicesConfig
             // (so a voice never touched still follows that one).
             int variationShown = Sliders["Own variation"].Bar.Value;
             double? variationStored = number >= 0 ? Store.GetSpeaker(row.Dir, number).Variation : Store.GetVoiceVariation(row.Dir);
-            double? variation = variationStored.HasValue || variationShown != (int)Math.Round(GlobalVariation()) ? (double?)variationShown : null;
+            double? variation = variationStored.HasValue || variationMoved ? (double?)variationShown : null;
+            if (variation.HasValue) { variationStoredForRow = true; }
             try
             {
                 // A speaker of a voice of several has its own; the voice's are left as they are (they are
@@ -5000,6 +5007,17 @@ namespace ModernVoicesConfig
                 }
             }
             catch (Exception e) { MessageBox.Show(this, "Could not save the settings: " + e.Message, App.Name); }
+        }
+
+        // (0.19.15) A row with no variation of its own (and its slider not moved) shows the one for all voices.
+        void FollowAllVoicesVariation()
+        {
+            if (CurrentInstalled == null || variationMoved || variationStoredForRow || !Sliders.ContainsKey("Own variation")) { return; }
+            bool was = Filling;
+            Filling = true;
+            try { Sliders["Own variation"].Bar.Value = VariationBar.Value; }
+            finally { Filling = was; }
+            UpdateSliderLabels();
         }
 
         // (0.19.15) The Voice variation for all voices, as saved (Speed & Pauses).
@@ -7407,7 +7425,13 @@ namespace ModernVoicesConfig
                 // (0.19.15) The override section has a Voice variation of its own, in place of the one for all voices:
                 // untouched, nothing saved (it shows the one for all voices); moved to 20, saved as 20.
                 double? variationFirst = Store.GetVoiceVariation(dir);
-                bool variationAsAll = ui.Sliders["Own variation"].Bar.Value == (int)Math.Round(Store.GetVariation(App.SettingsFile));
+                bool variationAsAll = ui.Sliders["Own variation"].Bar.Value == ui.VariationBar.Value;
+                // (It follows the one for all voices while it has none of its own and is not moved.)
+                int allWas = ui.VariationBar.Value;
+                ui.VariationBar.Value = allWas == 80 ? 85 : 80;
+                variationAsAll = variationAsAll && ui.Sliders["Own variation"].Bar.Value == ui.VariationBar.Value;
+                ui.VariationBar.Value = allWas;
+                ui.StopTimers();
                 ui.Sliders["Own variation"].Bar.Value = 22;
                 int variationSnapped = ui.Sliders["Own variation"].Bar.Value;
                 ui.Sliders["Own variation"].Bar.Value = 20;

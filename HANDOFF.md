@@ -57,6 +57,10 @@ model copy per amount in use (this reverses Nov's "variation stays per voice").
    rows: SetSpeaker's new `variation` (s_own_variation_percent). Tick now reads "Override pauses and
    variation for the selected voice" (menu tooltip, kit README too). Installed voices.txt adds ", variation 20%".
    Store.ClearVoiceVariation for the self-test's tidy-up.
+   BUG caught by CI run #203 and fixed before delivery: the slider showed the all-voices value as it was when
+   the row was selected; changing Voice variation on Speed & Pauses then saving any override slider wrote
+   that stale value as the voice's own. Now `variationMoved` / `variationStoredForRow`: saved only once it
+   has its own or was moved; `FollowAllVoicesVariation` keeps an untouched row's slider on the all-voices value.
 3. VoiceConvert: Get-SpeakerSettings .Variation, Set-SpeakerSettings -Variation (-1 = none). Test-Kit: Repair keeps 35.
 Not heard live: a program already holding the voice needs to take it up again (Preview is a new process).
 
