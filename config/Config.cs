@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.1.0")]
 
 namespace ModernVoicesConfig
 {
@@ -4224,6 +4224,7 @@ namespace ModernVoicesConfig
         Timer listTipTimer;
         string listTip = "";
         public string ListTipShown = "";      // (for the build's test: what the last shown tip said)
+        public Point ListTipAt;               // (and where, in the list's coordinates)
         void ShowListTip(string tip)
         {
             HideListTip();
@@ -4238,7 +4239,11 @@ namespace ModernVoicesConfig
                     if (listTip.Length == 0 || InstalledList.IsDisposed || !InstalledList.IsHandleCreated) { return; }
                     Point at = InstalledList.PointToClient(Cursor.Position);
                     if (!InstalledList.ClientRectangle.Contains(at)) { return; }
-                    tips.Show(listTip, InstalledList, at.X, at.Y + (Cursor.Current ?? Cursors.Default).Size.Height * 2 / 3, tips.AutoPopDelay);
+                    // (0.19.1) Right of the pointer as well as below it: the arrow and the hand cover the tip's
+                    // first letters otherwise ("Hear" lost its H). Half the pointer's width, and never under Px(16).
+                    Size pointer = (Cursor.Current ?? Cursors.Default).Size;
+                    ListTipAt = new Point(at.X + Math.Max(Px(16), pointer.Width / 2), at.Y + pointer.Height * 2 / 3);
+                    tips.Show(listTip, InstalledList, ListTipAt.X, ListTipAt.Y, tips.AutoPopDelay);
                     ListTipShown = listTip;
                 };
             }
@@ -6279,6 +6284,7 @@ namespace ModernVoicesConfig
                     ui.PointerInList(inName);
                     Settle(1200);
                     string nameTip = ui.ListTipShown;
+                    int tipRight = ui.ListTipAt.X - inName.X;
                     Rectangle playCell = ConfigForm.CellBounds(ui.InstalledList, ui.InstalledList.Items[1], ConfigForm.IconColumn);
                     Point inPlay = new Point(playCell.X + playCell.Width / 2, playCell.Y + playCell.Height / 2);
                     Cursor.Position = ui.InstalledList.PointToScreen(inPlay);
@@ -6287,8 +6293,8 @@ namespace ModernVoicesConfig
                     Settle(1200);
                     string playTip = ui.ListTipShown;
                     Cursor.Position = cursorWas;
-                    Check(nameTip == ConfigForm.NameTip && playTip.Length > 0 && playTip != nameTip,
-                        "with a row selected (and a click), the tips still show: over a name '" + nameTip + "', over a play button '" + playTip + "'");
+                    Check(nameTip == ConfigForm.NameTip && playTip.Length > 0 && playTip != nameTip && tipRight >= 16,
+                        "with a row selected (and a click), the tips still show: over a name '" + nameTip + "', over a play button '" + playTip + "'; " + tipRight + " px right of the pointer");
                 }
                 Check(nickWidth >= hintWidth + 8, "the Nickname column fits \"" + ConfigForm.NickHint + "\" in full (" + nickWidth + " px for " + hintWidth + ")");
                 Check(ui.CurrentInstalled != null && ui.Sliders["Volume"].Bar.Enabled && ui.SoundLabel.Text.StartsWith("Modify ", StringComparison.Ordinal) && ui.SoundLabel.Font.Size > ui.Font.Size,

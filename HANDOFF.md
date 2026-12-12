@@ -1,7 +1,7 @@
 # Handoff: Modern Voices for Windows
 
 For a fresh Claude session continuing this project. Read this first, then the code it points to.
-Last updated at version 0.19.0 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
+Last updated at version 0.19.1 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
 starting; Opus-level work while he is on Fable: recommend switching and wait (he often answers
 "build on Fable": then go ahead).
 
@@ -11,7 +11,7 @@ used the current one for a few days. Ask/confirm before calling a build 1.0.
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (12 Dec 2026): 0.19.0 delivered (see its section), 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (12 Dec 2026): 0.19.1 delivered (see its section), 0.19.0 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -31,6 +31,15 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.19.1 (12 Dec 2026): the list's tips right of the pointer (Opus 5.5)
+
+His log after installing 0.19.0: the WARM-UP took the wait ("first font (Segoe UI) 18047 ms SLOW", drawn once
+89 ms), and Config opened 2 s later in 1660 ms. So the cold cost is the first GDI+ Font of a process after an
+install (.NET loading Windows' font list; normally ~700 ms of every start), Windows-level, paid once: the
+warm-up fixes it (CI's "drawn once" 466-666 ms was CI's own cold start). Keep the warm-up.
+His ask: the pointer covered the list's tips (all the H of "Hear"). `ShowListTip` puts the tip
+max(Px(16), pointer width / 2) right of the pointer too (`ListTipAt`); self-test checks >= 16 px.
 
 ## 0.19.0 (12 Dec 2026): the slow first start found; warm-up (Opus 5.5)
 
@@ -589,7 +598,7 @@ right-click (the test drives the menu's items), the UAC prompt for a gender.
 
 **Version numbers (his rule, 18 Nov 2026):** the middle number (0.18 -> 0.19) goes up only for a major
 new feature or change; everything else is 0.18.1, 0.18.2, ... Engine Cargo.toml, both AssemblyVersions
-(0.19.0.0), Install.ps1 $Version and kit/README.txt's first line carry it.
+(0.19.1.0), Install.ps1 $Version and kit/README.txt's first line carry it.
 
 ## 0.18.1 (18 Nov 2026), delivered, not yet confirmed by him: the Opus half of his 18 Nov batch
 
