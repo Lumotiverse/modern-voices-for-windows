@@ -37,10 +37,12 @@ empty does it).
 His words: everything in "How X sounds" stays arranged as it is, but centred in its box; what is below
 lines up with it ("just everything needs nudging to the right"). Asked what "centred" counts: he chose the
 names and the sliders together (the values sit in the right-hand room, and may come close to the line).
-`FrameSliders` works out `SectionNudge` = half of (ValueFit + right padding + `TrackInset` (Px(8), where a
-TrackBar's track ends inside it) - (left padding + 3 + NameInset)), moves the frames' insides right by it
-and takes it off the value column (value labels' MaximumSize too: "none (as said)" / "off (default)" may
-wrap onto two lines; not seen on CI). Slider lengths unchanged. The bottom message and "Changes are
+`FrameSliders`: the value column is `OneLineValueFit` (room for "+3000 ms" / "none added"; value labels'
+MaximumSize to match, so "off (default)" and "none (as said)" take two lines, broken between words); the
+right gap = `TrackInset` (Px(8), where a TrackBar's track ends inside it) + that + the right padding; the
+left padding is set so the names' words are that far from the left line. `SectionNudge` = how far the left
+padding moved. The sliders are ~20 px shorter than 0.18.19's (a first try kept their length, and MAX and
+100% broke as "MA X", "100 %": run #165, not delivered). The bottom message and "Changes are
 saved..." move right by the same. Speed & Pauses untouched (its names now SectionShift - SectionNudge
 from the Voice Manager's; the self-test allows for it). Self-test: left words gap = right track gap, +-3.
 

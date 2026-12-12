@@ -2022,6 +2022,20 @@ namespace ModernVoicesConfig
             get { using (Label sample = new Label()) { sample.AutoSize = true; sample.Font = Font; sample.UseMnemonic = false; sample.Text = WidestValue; return sample.PreferredSize.Width; } }
         }
         int ValueFit { get { return 6 + ValueLabelWidth; } }
+        // (0.18.20) The value column of a framed section: room for the widest value that stays on one line.
+        public static readonly string[] OneLineValues = { "MAX", "150%", "200%", "2.5x", "+3000 ms", "none added" };
+        int OneLineValueFit
+        {
+            get
+            {
+                int widest = 0;
+                foreach (string sample in OneLineValues)
+                {
+                    using (Label l = new Label()) { l.AutoSize = true; l.Font = Font; l.UseMnemonic = false; l.Text = sample; widest = Math.Max(widest, l.PreferredSize.Width); }
+                }
+                return 6 + widest + 2;
+            }
+        }
         // Inside the frame's right line: what is left of FrameGap after the widest value's words end (its
         // label's right margin, and the room after its words inside the label).
         int FramePadRight
@@ -2062,15 +2076,19 @@ namespace ModernVoicesConfig
             // the left line to the names' words as from the sliders' ends (their tracks, TrackInset inside the
             // control) to the right line. Everything moves right by SectionNudge; the value column gives up that
             // much (a long value, such as "none (as said)", may then take two lines).
-            int leftWords = padLeft + 3 + NameInset, rightRoom = ValueFit + padRight + TrackInset;
-            SectionNudge = Math.Max(0, Math.Min(ValueFit - Px(30), (rightRoom - leftWords) / 2));
-            int valueRoom = ValueFit - SectionNudge;
+            // The value column keeps room for a value on one line ("+3000 ms", "none added"); the two long
+            // ones ("off (default)", "none (as said)") take two lines, broken between words. The sliders are
+            // that much shorter than in 0.18.19 (the first 0.18.20 kept them, and MAX broke as "MA X").
+            int valueRoom = OneLineValueFit;
+            int rightGap = TrackInset + valueRoom + padRight;
+            int newLeft = Math.Max(0, rightGap - 3 - NameInset);
+            SectionNudge = newLeft - padLeft;
             grid.ColumnStyles[2] = new ColumnStyle(SizeType.Absolute, valueRoom);
             foreach (Control c in grid.Controls)
             {
-                if (grid.GetColumn(c) == 2 && c is Label) { c.MaximumSize = new Size(Math.Max(Px(24), valueRoom - 6), 0); }
+                if (grid.GetColumn(c) == 2 && c is Label) { c.MaximumSize = new Size(valueRoom - 6, 0); }
             }
-            frame.Padding = new Padding(padLeft + SectionNudge, frame.Padding.Top, padRight, frame.Padding.Bottom);
+            frame.Padding = new Padding(newLeft, frame.Padding.Top, padRight, frame.Padding.Bottom);
             frame.Margin = new Padding(margin, top, margin, 0);
         }
         // The sliders of both tabs stand in one column, in the middle of the window: their names start where
@@ -6349,9 +6367,10 @@ namespace ModernVoicesConfig
                 Check(Math.Abs(boxLeft - frameLeft) <= 1 && Math.Abs(boxRight - frameRight) <= 1 && ui.PreviewBox.ClientSize.Height >= ui.PreviewBox.Font.Height * 4,
                     "the preview box's sides are on the frames' lines (" + boxLeft + "-" + boxRight + ", frames " + frameLeft + "-" + frameRight + "), four lines showing");
                 Check(Math.Abs((frameLeft - pageLeft) - (pageRight - frameRight)) <= 1 && pauseLeft == frameLeft && ui.PauseFrame.Width == ui.SoundFrame.Width &&
-                    Math.Abs(leftGap - (frameRight - sliderRight + ui.TrackInset)) <= 3 && ui.SectionNudge > 0,
+                    Math.Abs(leftGap - (frameRight - sliderRight + ui.TrackInset)) <= 3 && volumeValue.Height < 2 * volumeValue.Font.Height &&
+                    ui.Sliders["Speed"].Value.Height < 2 * volumeValue.Font.Height,
                     "the frames' lines are in the middle of the page (" + (frameLeft - pageLeft) + " px from its left, " + (pageRight - frameRight) + " px from its right), the words inside them " +
-                    leftGap + " px from the left line, the sliders' tracks " + (frameRight - sliderRight + ui.TrackInset) + " px from the right (the names and sliders centred; moved right " + ui.SectionNudge + " px)");
+                    leftGap + " px from the left line, the sliders' tracks " + (frameRight - sliderRight + ui.TrackInset) + " px from the right (the names and sliders centred; moved right " + ui.SectionNudge + " px); values on one line (" + volumeValue.Text + ", " + ui.Sliders["Speed"].Value.Text + ")");
                 Check(boxLeft2 == frameLeft && ui.MuteIcon.PointToScreen(Point.Empty).X > boxLeft2 + ui.DefaultBox.Width,
                     "the default voice's box starts where the frames' lines do (" + boxLeft2 + " and " + frameLeft + "), the speaker after it");
                 Check(ui.SoundFrame.Contains(volumeBar) && ui.SoundFrame.Contains(ui.ResetButton) && ui.PauseFrame.Contains(ui.OwnBox) &&
@@ -6365,7 +6384,7 @@ namespace ModernVoicesConfig
                 int speedRight = ui.SpeedBar.PointToScreen(new Point(ui.SpeedBar.Width, 0)).X;
                 int variationRight = ui.VariationBar.PointToScreen(new Point(ui.VariationBar.Width, 0)).X;
                 Note("Speed and pauses: names at " + speedName + ", sliders end at " + speedRight + " and " + variationRight);
-                Check(Math.Abs(speedName - (nameLeft + ui.SectionShift - ui.SectionNudge)) <= 1 && Math.Abs(speedRight - variationRight) <= 1 && Math.Abs(speedRight - (sliderRight - ui.SectionNudge)) <= SystemInformation.VerticalScrollBarWidth + 1,
+                Check(Math.Abs(speedName - (nameLeft + ui.SectionShift - ui.SectionNudge)) <= 1 && Math.Abs(speedRight - variationRight) <= 1,
                     "Speed and pauses: its sliders stand in the same columns");
                 ui.ShowPage(0);
                 Settle(50);
