@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (12 Dec 2026): 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (12 Dec 2026): 0.19.9 built (see its section; ask how it went), 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +40,19 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.19.9 (12 Dec 2026): slider order, Installed voices.txt layout (Opus 5.5)
+
+1. Voice Modifier's sliders, HIS ORDER: Dictation speed, Boost, Amplify (top to bottom; kit README too).
+2. Installed voices.txt, HIS LAYOUT (blank line between voices, 4-space indent):
+   `1. Alba (British)     [en_GB-alba-medium]    Nickname: none    Quality: Medium`
+   `    Speed: 111%    Boost: 1.5x    Amplify: MAX`
+   `    Pauses: sentence +500 ms, comma +90 ms, paragraph +1200 ms` (or `Pauses: Default` without its own).
+   A speaker: `Aru (British), speaker 04     [...]`. SettingsWords now returns the two lines.
+3. OPEN: after uninstall + reinstall of 0.19.8 he saw "some voices remembered their dictation speed".
+   Uninstall deletes ProgramData\Modern Voices for Windows (Test-Kit checks "settings folder gone"); a
+   voice with no own file shows its voice.json length_scale (Piper's; aru's is 1). Asked him which voices
+   and what speeds, and whether he used Installed apps or the Start menu Uninstall.
 
 ## 0.19.7 (12 Dec 2026): the installed voices list, columns, Open Reader at the top (Opus 5.5)
 

@@ -95,13 +95,13 @@ How each voice sounds
 ---------------------
 In the Modern Voices Config window, on "Voice Modifier", select a voice:
 
+  Dictation speed  adjusts this voice from the speed for every voice (Speed & Pauses): 100% = that
+                   speed.
+  Boost    lifts the quieter parts more than the loud ones, so the voice sounds louder overall without
+           clipping. None, 1.5x (the default), up to 2.5x; higher sounds more compressed, like radio.
   Amplify  makes the voice louder: 10% to MAX (the setting a voice starts with) raise its loudest
            moments to that level (MAX = as loud as speech goes), every line as loud as the next.
            Off (default) leaves it at its own level, as Piper made it. It moves in steps of 10%.
-  Boost    lifts the quieter parts more than the loud ones, so the voice sounds louder overall without
-           clipping. None, 1.5x (the default), up to 2.5x; higher sounds more compressed, like radio.
-  Dictation speed  adjusts this voice from the speed for every voice (Speed & Pauses): 100% = that
-                   speed.
 
 Output volume (the slider with the speaker, under the list of voices beside Windows' default voice) is for every voice, in
 every program: how loud they come out, of what each voice's own settings make. 50% when first

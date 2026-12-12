@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.8.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.9.0")]
 
 namespace ModernVoicesConfig
 {
@@ -3042,9 +3042,10 @@ namespace ModernVoicesConfig
             soundLine.Controls.Add(SoundLabel, 0, 0); soundLine.Controls.Add(ResetButton, 1, 0);
             TableLayoutPanel soundGrid = Line("auto", "fill", "auto");
             // (Named Amplify since 0.18.9; still "Volume" in Sliders, and peak in the voice's file.)
-            Sliders["Volume"] = AddSlider(soundGrid, "Amplify", 0, (int)(Store.MaxPeak * 100), 10, 10, 10, true);
-            Sliders["Boost"] = AddSlider(soundGrid, "Boost", 10, (int)(App.MaxBoost * 10), 1, 5, 5, true);
+            // (0.19.9, his order: Dictation speed, Boost, Amplify.)
             Sliders["Speed"] = AddSlider(soundGrid, "Dictation speed", 25, 200, 1, 5, 25, true);
+            Sliders["Boost"] = AddSlider(soundGrid, "Boost", 10, (int)(App.MaxBoost * 10), 1, 5, 5, true);
+            Sliders["Volume"] = AddSlider(soundGrid, "Amplify", 0, (int)(Store.MaxPeak * 100), 10, 10, 10, true);
             // (What each does is said when the pointer rests on the slider or its name.)
             Describe(Sliders["Volume"], "Makes this voice louder: its loudest moments are raised to this level (MAX: as loud as speech goes). Off leaves it as Piper made it.");
             Describe(Sliders["Boost"], "Makes the voice's quieter parts louder.");
@@ -4728,24 +4729,31 @@ namespace ModernVoicesConfig
                 int n = 0;
                 foreach (InstalledRow row in rows)
                 {
+                    // (0.19.9, his layout) 1. Alba (British)     [en_GB-alba-medium]    Nickname: none    Quality: Medium
+                    //     Speed: 111%    Boost: 1.5x    Amplify: MAX
+                    //     Pauses: sentence +500 ms, comma +90 ms, paragraph +1200 ms   (or "Pauses: Default")
+                    // and a blank line between voices.
                     n++;
-                    string quality = row.Entry != null && !string.IsNullOrEmpty(row.Entry.Quality) ? row.Entry.Quality + " quality" : "";
-                    string accent = string.IsNullOrEmpty(row.Accent) ? "" : " (" + row.Accent + ")";
-                    List<string> parts = new List<string>();
-                    parts.Add(row.Voice + accent);
-                    if (!string.IsNullOrEmpty(row.Speaker)) { parts.Add("speaker " + row.Speaker); }
-                    if (quality.Length > 0) { parts.Add(quality); }
-                    t.AppendLine(n + ". " + string.Join(", ", parts.ToArray()) + "   [" + row.Key + "]");
-                    t.AppendLine("   Nickname: " + (string.IsNullOrEmpty(row.Nick) ? "none" : row.Nick));
-                    t.AppendLine("   " + SettingsWords(row));
+                    string title = row.Voice + (string.IsNullOrEmpty(row.Accent) ? "" : " (" + row.Accent + ")") +
+                        (string.IsNullOrEmpty(row.Speaker) ? "" : ", speaker " + row.Speaker);
+                    string line = n + ". " + title + "     [" + row.Key + "]    Nickname: " + (string.IsNullOrEmpty(row.Nick) ? "none" : row.Nick);
+                    if (row.Entry != null && !string.IsNullOrEmpty(row.Entry.Quality))
+                    {
+                        string q = row.Entry.Quality.Replace('_', ' ');
+                        line += "    Quality: " + char.ToUpperInvariant(q[0]) + q.Substring(1);
+                    }
+                    if (n > 1) { t.AppendLine(); }
+                    t.AppendLine(line);
+                    foreach (string words in SettingsWords(row)) { t.AppendLine("    " + words); }
                 }
                 Directory.CreateDirectory(Path.GetDirectoryName(VoiceListFile));
                 File.WriteAllText(VoiceListFile, t.ToString().Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(true));
             }
             catch (Exception) { }      // (best effort: a list not saved stops nothing else)
         }
-        // A row's settings, in the words its sliders show (a speaker's own over its voice's).
-        string SettingsWords(InstalledRow row)
+        // A row's settings, in the words its sliders show (a speaker's own over its voice's): two lines,
+        // "Speed: 111%    Boost: 1.5x    Amplify: MAX" and "Pauses: ..." (its own, or "Default").
+        string[] SettingsWords(InstalledRow row)
         {
             VoiceSettings settings = Store.GetVoice(row.Dir);
             double peak = App.DefaultPeak, boost = App.DefaultBoost, lengthScale = 1.0;
@@ -4773,13 +4781,13 @@ namespace ModernVoicesConfig
             int volume = Clamp(Math.Round(peak * 10, MidpointRounding.AwayFromZero) * 10, 0, (int)(Store.MaxPeak * 100));
             double boostShown = Clamp(Math.Round(boost * 10), 10, (int)(App.MaxBoost * 10)) / 10.0;
             int speed = Clamp(Math.Round(100 / lengthScale), 25, 200);
-            string words = "Amplify " + (volume == 0 ? "off" : volume >= 100 ? "MAX" : volume + "%") +
-                ", Boost " + (boostShown <= 1.0 ? "none" : boostShown.ToString("0.0", CultureInfo.InvariantCulture) + "x") + ", Speed " + speed + "%";
-            words += own ? ", its own pauses: sentence " + FormatGap(RoundedMs(Clamp(shown.Sentence, 0, Store.SentenceLimit)), "Sentence gap") +
+            string sound = "Speed: " + speed + "%    Boost: " + (boostShown <= 1.0 ? "none" : boostShown.ToString("0.0", CultureInfo.InvariantCulture) + "x") +
+                "    Amplify: " + (volume == 0 ? "off" : volume >= 100 ? "MAX" : volume + "%");
+            string pauses = own ? "Pauses: sentence " + FormatGap(RoundedMs(Clamp(shown.Sentence, 0, Store.SentenceLimit)), "Sentence gap") +
                     ", comma " + FormatGap(RoundedMs(Clamp(shown.Comma, 0, Store.CommaLimit)), "Comma gap") +
                     ", paragraph " + FormatGap(RoundedMs(Clamp(shown.Paragraph, 0, Store.ParagraphLimit)), "Paragraph gap")
-                : ", pauses as for all voices";
-            return words;
+                : "Pauses: Default";
+            return new string[] { sound, pauses };
         }
 
         public const string NoVoicesDefault = "Default windows voice";
