@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.13.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.14.0")]
 
 namespace ModernVoicesConfig
 {
@@ -2089,6 +2089,14 @@ namespace ModernVoicesConfig
             s.Bar = bar; s.Value = value; s.Name = label;
             return s;
         }
+        static void SnapToTens(TrackBar bar)
+        {
+            bar.ValueChanged += delegate
+            {
+                int snapped = Math.Max(bar.Minimum, Math.Min(bar.Maximum, (int)(Math.Round(bar.Value / 10.0, MidpointRounding.AwayFromZero) * 10)));
+                if (snapped != bar.Value) { bar.Value = snapped; }
+            };
+        }
         static void AddNote(TableLayoutPanel grid, Control note)
         {
             int row = GridRow(grid);
@@ -3098,9 +3106,12 @@ namespace ModernVoicesConfig
             OwnBox.Margin = new Padding(3 + NameInset, 3, 3, 3);      // (its box, not its words, starts at that edge)
             gapGrid = Line("auto", "fill", "auto");
             // (0.19.13) + or - ms on the pauses for all voices (Speed & Pauses), 0 in the middle.
-            Sliders["Sentence gap"] = AddSlider(gapGrid, "Sentence pause", -Store.SentenceOffsetLimit, Store.SentenceOffsetLimit, 10, 50, 250, true);
-            Sliders["Comma gap"] = AddSlider(gapGrid, "Comma pause", -Store.CommaOffsetLimit, Store.CommaOffsetLimit, 10, 50, 250, true);
-            Sliders["Paragraph gap"] = AddSlider(gapGrid, "Paragraph gap", -Store.ParagraphOffsetLimit, Store.ParagraphOffsetLimit, 10, 50, 250, true);
+            Sliders["Sentence gap"] = AddSlider(gapGrid, "Sentence pause", -Store.SentenceOffsetLimit, Store.SentenceOffsetLimit, 10, 10, 250, true);
+            Sliders["Comma gap"] = AddSlider(gapGrid, "Comma pause", -Store.CommaOffsetLimit, Store.CommaOffsetLimit, 10, 10, 250, true);
+            Sliders["Paragraph gap"] = AddSlider(gapGrid, "Paragraph gap", -Store.ParagraphOffsetLimit, Store.ParagraphOffsetLimit, 10, 10, 250, true);
+            // (0.19.14, his ask) They move in steps of 10 ms only: arrow keys, Page Up/Down and a click on the
+            // track move 10; a drag snaps to the nearest 10.
+            foreach (string k in GapKeys) { SnapToTens(Sliders[k].Bar); }
             Describe(Sliders["Sentence gap"], "Longer or shorter than the sentence pause for all voices, for this voice.");
             Describe(Sliders["Comma gap"], "Longer or shorter than the comma pause for all voices, for this voice.");
             Describe(Sliders["Paragraph gap"], "Longer or shorter than the paragraph gap for all voices, for this voice.");
@@ -7331,7 +7342,10 @@ namespace ModernVoicesConfig
                 ui.UpdateOwnPauses();
                 bool shown = ui.OwnPausesShown && ui.Sliders["Sentence gap"].Bar.Enabled;
                 ui.Sliders["Sentence gap"].Bar.Value = -300;
-                ui.Sliders["Comma gap"].Bar.Value = 40;
+                ui.Sliders["Comma gap"].Bar.Value = 37;
+                int snappedTo = ui.Sliders["Comma gap"].Bar.Value;
+                Check(snappedTo == 40 && ui.Sliders["Comma gap"].Bar.SmallChange == 10 && ui.Sliders["Comma gap"].Bar.LargeChange == 10,
+                    "the override sliders move in steps of 10 ms: 37 snaps to " + snappedTo);
                 ui.UpdateSliderLabels();
                 string offsetWords = ui.Sliders["Sentence gap"].Value.Text + " / " + ui.Sliders["Comma gap"].Value.Text + " / " + ui.Sliders["Paragraph gap"].Value.Text;
                 Check(offsetWords == "\u2212300 ms / +40 ms / no change" && ui.Sliders["Sentence gap"].Bar.Minimum == -1000 && ui.Sliders["Comma gap"].Bar.Maximum == 500 &&
