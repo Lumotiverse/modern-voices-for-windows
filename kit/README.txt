@@ -185,7 +185,9 @@ rhythm each time it speaks: lower is steadier, higher is livelier. It is the sam
 Each pause is silence added to the voice's own, in milliseconds at 100% dictation speed and a program's
 speech rate 0. Faster speech uses a smaller share of it and slower a larger share, in step with the
 speech: at the default 100%, a 500 ms pause is 500 ms, 401 ms if a program also sets rate +2, and
-623 ms at -2. The tab shows each pause's result at the speed set.
+623 ms at -2. The tab shows each pause's result at the speed set. A voice's own Dictation speed (on
+Voice Modifier) does not change its pauses: two voices evened out to the same pace with it keep the
+same pauses.
 
 Speed is applied inside the engine, so it works in every program, also those that set their own
 rate (Balabolka, NVDA): theirs adds to it. So does Windows' own speech speed (its

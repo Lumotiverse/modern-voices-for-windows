@@ -338,6 +338,14 @@ Check-Added "Alba's own sentence gap 300 ms" $base (Measure-Speech $albaName $tw
 Check-Added 'Northern English Male still the global 1000 ms' $baseMale (Measure-Speech $maleName $two) 1000 30
 Set-VoicePauses $albaDir $false 300 0 600
 Check-Added 'Alba back on the global 1000 ms' $base (Measure-Speech $albaName $two) 1000 30
+# (0.19.11) A voice's own Dictation speed does not change its gaps: Alba at its own 125% still gets the
+# full 1000 ms (before 0.19.11: 800 ms).
+Set-VoiceSettings $albaDir 1 1.5 0.8
+Set-GlobalPauses $settingsFile 0 0 0
+$baseAlbaFast = Measure-Speech $albaName $two
+Set-GlobalPauses $settingsFile 1000 0 2000
+Check-Added "Alba at its own 125% speed: sentence gap still 1000 ms" $baseAlbaFast (Measure-Speech $albaName $two) 1000 30
+Set-VoiceSettings $albaDir 1 1.5 1
 # A speaker's own pauses: VCTK p239 300 ms; switched off again (its values kept), the global 1000 ms.
 Set-SpeakerSettings $vctkDir $vctkNumber 1 1.5 1 $true 300 0 600
 Check-Added "VCTK p239's own sentence gap 300 ms" $baseVctk (Measure-Speech $vctkName $two) 300 30

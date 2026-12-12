@@ -737,8 +737,10 @@ impl Engine_Impl {
 
     /// One run, sentence by sentence, each sentence word by word. Between sentences, the voice's
     /// pause plus the set gap (a paragraph's at a line break); within one, when commas have a gap, a
-    /// clause at a time with that gap between. Gaps shrink as speech speeds up: at rate 0, 100% for
-    /// every voice and the voice's own speed, the full gap. False when it was stopped or SAPI took no more.
+    /// clause at a time with that gap between. Gaps shrink as speech speeds up: at rate 0 and 100% for
+    /// every voice, the full gap. A voice's own Dictation speed (length_scale) does NOT change them (0.19.11,
+    /// his choice: he evens out the voices' pace with it, and their gaps should stay alike). False when it
+    /// was stopped or SAPI took no more.
     fn say(&self, voice: &Voice, run: &Run, base_rate: i32, base_volume: f32, out: &mut Output) -> bool {
         // SAPI's rate is -10 to 10, a third to three times as fast; its pitch is taken as
         // semitones, a few at most, by which the speech is shifted.
@@ -753,7 +755,8 @@ impl Engine_Impl {
         // The program's rate on top of the speed set for every voice (the window's Speed and pauses
         // tab): 100% unless set; 125% is about as fast as rate +2.
         let speed = (3f32.powf(rate / 10.0).clamp(0.4, 2.5) * global.speed).clamp(0.1, 3.0);
-        let pace = speed / settings.length_scale;
+        // (The gaps follow the program's rate and the speed for every voice, not the voice's own speed.)
+        let pace = speed;
         let rate_hz = voice.model.sample_rate;
         let config = GenerationConfig { speed: speed / shift / settings.length_scale, sid: voice.speaker, ..Default::default() };
 
