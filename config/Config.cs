@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.9.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.10.0")]
 
 namespace ModernVoicesConfig
 {
@@ -873,6 +873,14 @@ namespace ModernVoicesConfig
             VoiceSettings s = new VoiceSettings();
             s.Peak = Read(text, "peak"); s.Boost = Read(text, "boost"); s.LengthScale = Read(text, "length_scale");
             return s;
+        }
+
+        // (0.19.10) The speed a voice's maker set (its voice.json's length_scale, 1 when it says none): what
+        // Reset puts its Dictation speed back to. VCTK's is 1.4 (71%), HFC Male's 0.8 (125%), most 1 (100%).
+        public static double MakerLengthScale(string dir)
+        {
+            double? scale = Read(ReadAll(Path.Combine(dir, "voice.json")), "length_scale");
+            return scale.HasValue && scale.Value >= 0.3 && scale.Value <= 4 ? scale.Value : 1.0;
         }
 
         static void CheckVoice(double peak, double boost, double lengthScale)
@@ -4919,7 +4927,8 @@ namespace ModernVoicesConfig
             if (CurrentInstalled == null) { return; }
             Sliders["Volume"].Bar.Value = (int)(App.DefaultPeak * 100);
             Sliders["Boost"].Bar.Value = (int)(App.DefaultBoost * 10);
-            Sliders["Speed"].Bar.Value = 100;
+            // (0.19.10, his choice) The speed the voice's maker set, as a fresh install shows it (was 100% for all).
+            Sliders["Speed"].Bar.Value = Clamp(Math.Round(100 / Store.MakerLengthScale(CurrentInstalled.Dir)), 25, 200);
         }
 
         // The row of a voice (its id) selected again, after the list was made afresh or sorted: wherever it
