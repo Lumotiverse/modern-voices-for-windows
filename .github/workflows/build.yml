@@ -3,6 +3,14 @@ name: build
 on:
   push:
     branches: [main]
+    # A push that changes ONLY these files builds nothing (they are read on GitHub, not shipped in the
+    # kit). A push that also changes anything else builds as usual. Not listed on purpose, because
+    # Package.ps1 puts them in the kit: LICENSE, THIRD-PARTY-NOTICES.md, licenses/, kit/README.txt.
+    paths-ignore:
+      - HANDOFF.md
+      - README.md
+      - VOICE-LICENCES.md
+      - .github/workflows/licences.yml
   workflow_dispatch:
 
 jobs:

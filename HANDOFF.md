@@ -8,6 +8,12 @@ starting; Opus-level work while he is on Fable: recommend switching and wait (he
 **Version:** he asked "0.14 or perhaps v1.0?"; I suggested 1.0.0 be a build with nothing new, once he has
 used the current one for a few days. Ask/confirm before calling a build 1.0.
 
+**Builds skip text-only pushes (12 Dec 2026):** build.yml has `paths-ignore` for HANDOFF.md, README.md,
+VOICE-LICENCES.md and licences.yml: a push changing only those starts no build. LICENSE,
+THIRD-PARTY-NOTICES.md, licenses/ and kit/README.txt are NOT ignored (they go in the kit). Other pushes
+that need no build: put `[skip ci]` in the commit message. A build can always be run by hand (Actions,
+build, Run workflow).
+
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
