@@ -15,7 +15,7 @@ Windows' installed voices but cannot use Narrator's natural voices. 64-bit and 3
                                     what Modern Voices Config's Apply changes runs: the voices ticked there
                                     (none given: none installed), with each download's progress printed
 
-Everything goes in C:\Program Files\Modern Voices for Windows (engine, voices, these scripts), with
+Everything goes in C:\Program Files\Modern Voices (engine, voices, these scripts), with
 an entry in Installed apps and a Start menu folder.
 #>
 [CmdletBinding()]
@@ -86,11 +86,11 @@ $Voices = @($Voices | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Tri
 . (Join-Path $Here 'VoiceConvert.ps1')
 . (Join-Path $Here 'Languages.ps1')
 
-$Version = '0.19.7'
+$Version = '0.19.8'
 $AppName = 'Modern Voices for Windows'      # its folders' and Start menu folder's name (kept: updates find them by it)
 $ProductName = 'Modern Voices'             # the program's name, where it is shown
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
-$DefaultApp = Join-Path $env:ProgramFiles $AppName
+$DefaultApp = Join-Path $env:ProgramFiles $ProductName
 
 # Where the program is, and everything in it. Set again once the install folder is chosen.
 function Set-AppPaths([string]$Path) {
@@ -113,8 +113,8 @@ $DictionaryFile = Join-Path $SettingsFolder 'dictionary.txt'
 # deletes the program's own folder.
 function Resolve-AppFolder([string]$Chosen) {
     $full = [System.IO.Path]::GetFullPath($Chosen.Trim().Trim('"'))
-    if ((Split-Path $full -Leaf) -eq $AppName) { return $full.TrimEnd('\') }
-    return (Join-Path $full $AppName)
+    if (@($AppName, $ProductName) -contains (Split-Path $full -Leaf)) { return $full.TrimEnd('\') }
+    return (Join-Path $full $ProductName)
 }
 
 # Where it is installed now (Installed apps' entry), or '' when it is not.
@@ -449,7 +449,7 @@ function Update-LocationNote {
         "settings. Uninstalling removes it."
     try {
         $folder = Resolve-AppFolder $script:Where.Path.Text
-        if ($folder -ne $script:Where.Path.Text.Trim().TrimEnd('\')) { $text += "`nA folder named $AppName is made in the folder you choose: $folder" }
+        if ($folder -ne $script:Where.Path.Text.Trim().TrimEnd('\')) { $text += "`nA folder named $ProductName is made in the folder you choose: $folder" }
         if (-not (Test-UnderProgramFiles $folder)) {
             $text += "`nOutside Program Files: only administrators will be able to change the files in it (every program that " +
                 "speaks loads the engine from there)."
@@ -462,9 +462,9 @@ function Update-LocationNote {
 
 function Select-InstallFolder {
     $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dialog.Description = "Choose where to install $AppName (a folder named $AppName is made in it)"
+    $dialog.Description = "Choose where to install $ProductName (a folder named $ProductName is made in it)"
     $current = $script:Where.Path.Text.Trim()
-    $parent = if ((Split-Path $current -Leaf) -eq $AppName) { Split-Path $current -Parent } else { $current }
+    $parent = if (@($AppName, $ProductName) -contains (Split-Path $current -Leaf)) { Split-Path $current -Parent } else { $current }
     if ($parent -and (Test-Path $parent)) { $dialog.SelectedPath = $parent }
     if ($dialog.ShowDialog($script:Where.Form) -eq 'OK') { $script:Where.Path.Text = Resolve-AppFolder $dialog.SelectedPath }
 }
@@ -1027,7 +1027,7 @@ try {
         }
         Write-Output "language notes: $($offered.Count) checked"
         Write-Output "location: default $first; D:\Tools -> $(Resolve-AppFolder 'D:\Tools')"
-        if ($first -ne $DefaultApp -or (Resolve-AppFolder 'D:\Tools') -ne "D:\Tools\$AppName" -or $note -notmatch 'Outside Program Files' -or
+        if ($first -ne $DefaultApp -or (Resolve-AppFolder 'D:\Tools') -ne "D:\Tools\$ProductName" -or $note -notmatch 'Outside Program Files' -or
             (Resolve-AppFolder "D:\Tools\$AppName") -ne "D:\Tools\$AppName") { $bad += 'location screen' }
         if ($bad.Count) { Write-Output "location screen: FAILED ($($bad -join ', '))"; exit 3 }
         Write-Output 'location screen: ok'
