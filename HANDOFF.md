@@ -32,6 +32,14 @@ What changed across them, newest first, is in the sections below; the main thing
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
 
+## After 0.19.4 (12 Dec 2026, no build yet; goes in the next one)
+
+He asked whether this should be a fork of Spoken Players. Answer: no, its own repo is right (~4% of the
+project's lines come from it: about 510 lines of lib.rs and log.rs; Config, Reader, installer, text.rs all
+new; the upstream Inno Setup installer unused); README already says "based on" and credits f-rolf.
+GPLv3 5a: lib.rs and log.rs now say they were changed from the Spoken Players engine by Lumoti, Nov-Dec
+2026 (committed with [skip ci], so 0.19.4's release was not rebuilt).
+
 ## 0.19.4 (12 Dec 2026): Reader text size (Opus 5.5)
 
 "Text size" label + `sizeChoice` dropdown right of the nickname's tick (top line columns 6, 7; the fill

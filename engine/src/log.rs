@@ -4,6 +4,9 @@
 //! and the milliseconds since the engine was loaded. Every line also goes to OutputDebugString, so
 //! a debug-output viewer (Sysinternals DebugView) sees it even where no file can be written.
 //!
+//! Based on the Spoken Players voice engine's log (https://github.com/f-rolf/spoken-players-voicepack),
+//! GPL-3.0-or-later; changed from it by Lumoti, November to December 2026 (its file and folder names).
+//!
 //! The folder comes from Windows (the user's known folder), not from the environment, which a
 //! program can start another without. A program running at low integrity (sandboxed) may write
 //! only to AppData\LocalLow, so that comes next, then %TEMP%\ModernVoices, C:\Users\Public\ModernVoices.

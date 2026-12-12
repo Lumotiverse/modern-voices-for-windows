@@ -2,7 +2,7 @@
 //! so any program that uses Windows' speech API can use them like any installed voice.
 //!
 //! Based on the Spoken Players voice engine (https://github.com/f-rolf/spoken-players-voicepack),
-//! GPL-3.0-or-later. Changed from it: its own class ID (so the two never share a registration), and
+//! GPL-3.0-or-later; changed from it by Lumoti, November to December 2026. Changed from it: its own class ID (so the two never share a registration), and
 //! the events programs follow speech by: bookmarks, sentence and word boundaries. Speech is made a
 //! sentence at a time (sentences split here, so each one's text and audio are known), and each
 //! sentence's audio is written word by word, every word's event just before its sound. Piper does not
