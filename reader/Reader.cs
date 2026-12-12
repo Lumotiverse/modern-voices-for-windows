@@ -1413,6 +1413,22 @@ namespace ModernVoicesReader
         CheckBox autoBox, tidyBox;
         ComboBox saveChoice;
         ComboBox sizeChoice;             // the text's size (0.19.3)
+        TableLayoutPanel topLine;
+        // (For the build's test: the top line's height, and each thing in it: where, how big.)
+        public string TopLineReport
+        {
+            get
+            {
+                StringBuilder r = new StringBuilder("top line " + topLine.Width + " x " + topLine.Height + ":");
+                foreach (Control c in topLine.Controls)
+                {
+                    r.Append(" [" + topLine.GetColumn(c) + " " + c.GetType().Name + " '" + (c.Text.Length > 12 ? c.Text.Substring(0, 12) : c.Text) + "' " + c.Bounds.X + "," + c.Bounds.Y + " " + c.Bounds.Width + "x" + c.Bounds.Height +
+                        " pref " + c.PreferredSize.Width + "x" + c.PreferredSize.Height + "]");
+                }
+                return r.ToString();
+            }
+        }
+        public int TopLineHeight { get { return topLine.Height; } }
         public static readonly float[] TextSizes = { 9f, 10f, 10.5f, 11f, 12f, 14f, 16f, 18f, 20f, 24f, 28f };
         public const float DefaultTextSize = 10.5f;
         static string SizeWords(float size) { return size.ToString("0.#", CultureInfo.InvariantCulture); }
@@ -1996,6 +2012,7 @@ namespace ModernVoicesReader
 
             // The voice (left, after the triangles that go back and forward through the list) and the speed (right).
             TableLayoutPanel top = NewLine(false, false, false, false, false, false, false, false, true, false, false, false);
+            topLine = top;
             voiceBox = new ComboBox();
             voiceBox.DropDownStyle = ComboBoxStyle.DropDownList; voiceBox.Width = Px(260); voiceBox.Anchor = AnchorStyles.Left;
             voiceBox.SelectedIndexChanged += delegate { if (!loading) { VoiceChosen(); } };
@@ -3830,6 +3847,7 @@ namespace ModernVoicesReader
                     Check(!form.CanRedo, "a new change after undoing: nothing left to redo");
                     form.TestLoad(text, paused);
                     Check(form.PlayLabel == (form.PlayLabel.Length == 1 ? "\uE768" : "Play"), "the play button shows play when nothing is being read");
+                    log.AppendLine(form.TopLineReport);
                     // (0.19.3) Text size: the box's words change size, and it is kept.
                     form.TestTextSize(14f);
                     float sizeSet = form.TextSizeNow, sizeKept = form.KeptTextSize;
