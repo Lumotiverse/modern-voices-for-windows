@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.18.19.0")]
+[assembly: System.Reflection.AssemblyVersion("0.18.20.0")]
 
 namespace ModernVoicesConfig
 {
@@ -2038,6 +2038,10 @@ namespace ModernVoicesConfig
         // How far the sections' insides (and the message at the bottom) stand left of where they were up to
         // 0.18.18: two capital letters' width, his measure ("XX").
         public int SectionShift { get { return TextRenderer.MeasureText("XX", Font, Size.Empty, TextFormatFlags.NoPadding).Width; } }
+        // (0.18.20) How far right of that they then moved, so that the names and sliders are centred in their
+        // frames (worked out in FrameSliders); and where a slider's track ends inside its control.
+        public int SectionNudge;
+        public int TrackInset { get { return Px(8); } }
         void FrameSliders(TableLayoutPanel frame, TableLayoutPanel grid, int sectionLeft, int top)
         {
             grid.ColumnStyles[0] = new ColumnStyle(SizeType.Absolute, labelColumn);
@@ -2053,7 +2057,20 @@ namespace ModernVoicesConfig
             int margin = (left + right) / 2, shift = left - margin;
             // (0.18.19) What is inside moves SectionShift to the left of that (the line stays): the sliders are
             // that much longer.
-            frame.Padding = new Padding(Math.Max(0, FramePad + shift - SectionShift), frame.Padding.Top, Math.Max(0, FramePadRight - shift), frame.Padding.Bottom);
+            int padLeft = Math.Max(0, FramePad + shift - SectionShift), padRight = Math.Max(0, FramePadRight - shift);
+            // (0.18.20) Then the names and sliders together, as they are, are centred in the frame: as far from
+            // the left line to the names' words as from the sliders' ends (their tracks, TrackInset inside the
+            // control) to the right line. Everything moves right by SectionNudge; the value column gives up that
+            // much (a long value, such as "none (as said)", may then take two lines).
+            int leftWords = padLeft + 3 + NameInset, rightRoom = ValueFit + padRight + TrackInset;
+            SectionNudge = Math.Max(0, Math.Min(ValueFit - Px(30), (rightRoom - leftWords) / 2));
+            int valueRoom = ValueFit - SectionNudge;
+            grid.ColumnStyles[2] = new ColumnStyle(SizeType.Absolute, valueRoom);
+            foreach (Control c in grid.Controls)
+            {
+                if (grid.GetColumn(c) == 2 && c is Label) { c.MaximumSize = new Size(Math.Max(Px(24), valueRoom - 6), 0); }
+            }
+            frame.Padding = new Padding(padLeft + SectionNudge, frame.Padding.Top, padRight, frame.Padding.Bottom);
             frame.Margin = new Padding(margin, top, margin, 0);
         }
         // The sliders of both tabs stand in one column, in the middle of the window: their names start where
@@ -2413,7 +2430,7 @@ namespace ModernVoicesConfig
                 int frameX = PointToClient(Pages[0].PointToScreen(Point.Empty)).X + SoundFrame.Parent.Padding.Left + SoundFrame.Margin.Left;
                 int barX = PointToClient(bar.PointToScreen(Point.Empty)).X + bar.Padding.Left;
                 // (A label's words start a little inside it: NameInset.)
-                int left = Math.Max(0, frameX - barX - NameInset - SectionShift);
+                int left = Math.Max(0, frameX - barX - NameInset - SectionShift + SectionNudge);
                 if (StatusLabel.Margin.Left != left) { StatusLabel.Margin = new Padding(left, StatusLabel.Margin.Top, StatusLabel.Margin.Right, StatusLabel.Margin.Bottom); }
             }
             catch (Exception) { }
@@ -2935,7 +2952,7 @@ namespace ModernVoicesConfig
             };
             // Under the sections, starting where the sliders' names do, with room above.
             SavedNote = Words("Changes are saved straight away: click the speaker beside a voice to hear them.", true);
-            SavedNote.Margin = new Padding(Math.Max(0, sectionLeft + 3 - SectionShift), Px(16), SavedNote.Margin.Right, SavedNote.Margin.Bottom);      // (with the sections' insides)
+            SavedNote.Margin = new Padding(Math.Max(0, sectionLeft + 3 - SectionShift + SectionNudge), Px(16), SavedNote.Margin.Right, SavedNote.Margin.Bottom);      // (with the sections' insides)
             Row(page, SavedNote);
 
             InstalledList.SelectedIndexChanged += delegate { UpdateInstalled(); };
@@ -6299,7 +6316,7 @@ namespace ModernVoicesConfig
                 bool faded = ui.StatusLabel.Text.Length == 0 && halfway != ui.Palette.Muted;
                 ConfigForm.StatusFades = false;
                 ui.StatusLabel.Text = statusWas;
-                Check(Math.Abs(statusWords - (frameLeft - ui.SectionShift)) <= 1 && faded, "the message at the bottom starts " + ui.SectionShift + " px (\"XX\") left of the frames' line (" + statusWords + ", " + frameLeft +
+                Check(Math.Abs(statusWords - (frameLeft - ui.SectionShift + ui.SectionNudge)) <= 1 && faded, "the message at the bottom moves with the sections' insides (" + statusWords + ", frames' line " + frameLeft +
                     "), and fades away (halfway: " + halfway.Name + ") and goes (" + faded + ")");
                 // "Preview says:" half-way between the default voice's line and the box, its words starting where
                 // the box does; the first tab where the lists start (Add or remove voices').
@@ -6332,9 +6349,9 @@ namespace ModernVoicesConfig
                 Check(Math.Abs(boxLeft - frameLeft) <= 1 && Math.Abs(boxRight - frameRight) <= 1 && ui.PreviewBox.ClientSize.Height >= ui.PreviewBox.Font.Height * 4,
                     "the preview box's sides are on the frames' lines (" + boxLeft + "-" + boxRight + ", frames " + frameLeft + "-" + frameRight + "), four lines showing");
                 Check(Math.Abs((frameLeft - pageLeft) - (pageRight - frameRight)) <= 1 && pauseLeft == frameLeft && ui.PauseFrame.Width == ui.SoundFrame.Width &&
-                    leftGap + ui.SectionShift >= ui.FrameGap && leftGap > 0 && rightGap > 0,
+                    Math.Abs(leftGap - (frameRight - sliderRight + ui.TrackInset)) <= 3 && ui.SectionNudge > 0,
                     "the frames' lines are in the middle of the page (" + (frameLeft - pageLeft) + " px from its left, " + (pageRight - frameRight) + " px from its right), the words inside them " +
-                    leftGap + " and " + rightGap + " px from them");
+                    leftGap + " px from the left line, the sliders' tracks " + (frameRight - sliderRight + ui.TrackInset) + " px from the right (the names and sliders centred; moved right " + ui.SectionNudge + " px)");
                 Check(boxLeft2 == frameLeft && ui.MuteIcon.PointToScreen(Point.Empty).X > boxLeft2 + ui.DefaultBox.Width,
                     "the default voice's box starts where the frames' lines do (" + boxLeft2 + " and " + frameLeft + "), the speaker after it");
                 Check(ui.SoundFrame.Contains(volumeBar) && ui.SoundFrame.Contains(ui.ResetButton) && ui.PauseFrame.Contains(ui.OwnBox) &&
@@ -6348,7 +6365,7 @@ namespace ModernVoicesConfig
                 int speedRight = ui.SpeedBar.PointToScreen(new Point(ui.SpeedBar.Width, 0)).X;
                 int variationRight = ui.VariationBar.PointToScreen(new Point(ui.VariationBar.Width, 0)).X;
                 Note("Speed and pauses: names at " + speedName + ", sliders end at " + speedRight + " and " + variationRight);
-                Check(Math.Abs(speedName - (nameLeft + ui.SectionShift)) <= 1 && Math.Abs(speedRight - variationRight) <= 1 && Math.Abs(speedRight - sliderRight) <= SystemInformation.VerticalScrollBarWidth + 1,
+                Check(Math.Abs(speedName - (nameLeft + ui.SectionShift - ui.SectionNudge)) <= 1 && Math.Abs(speedRight - variationRight) <= 1 && Math.Abs(speedRight - (sliderRight - ui.SectionNudge)) <= SystemInformation.VerticalScrollBarWidth + 1,
                     "Speed and pauses: its sliders stand in the same columns");
                 ui.ShowPage(0);
                 Settle(50);

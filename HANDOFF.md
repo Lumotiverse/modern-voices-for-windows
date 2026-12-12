@@ -1,7 +1,7 @@
 # Handoff: Modern Voices for Windows
 
 For a fresh Claude session continuing this project. Read this first, then the code it points to.
-Last updated at version 0.18.19 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
+Last updated at version 0.18.20 (12 Dec 2026). Model rule: say which model a batch suits BEFORE
 starting; Opus-level work while he is on Fable: recommend switching and wait (he often answers
 "build on Fable": then go ahead).
 
@@ -11,7 +11,7 @@ used the current one for a few days. Ask/confirm before calling a build 1.0.
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (11 Dec 2026): 0.18.19 delivered, see its section and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (11 Dec 2026): 0.18.20 delivered, see its section, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -31,6 +31,18 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.18.20 (12 Dec 2026): the Voice Manager's sections centred (Opus 5.5)
+
+His words: everything in "How X sounds" stays arranged as it is, but centred in its box; what is below
+lines up with it ("just everything needs nudging to the right"). Asked what "centred" counts: he chose the
+names and the sliders together (the values sit in the right-hand room, and may come close to the line).
+`FrameSliders` works out `SectionNudge` = half of (ValueFit + right padding + `TrackInset` (Px(8), where a
+TrackBar's track ends inside it) - (left padding + 3 + NameInset)), moves the frames' insides right by it
+and takes it off the value column (value labels' MaximumSize too: "none (as said)" / "off (default)" may
+wrap onto two lines; not seen on CI). Slider lengths unchanged. The bottom message and "Changes are
+saved..." move right by the same. Speed & Pauses untouched (its names now SectionShift - SectionNudge
+from the Voice Manager's; the self-test allows for it). Self-test: left words gap = right track gap, +-3.
 
 ## 0.18.19 (12 Dec 2026): Voice Manager touches (Opus 5.5)
 
@@ -502,7 +514,7 @@ right-click (the test drives the menu's items), the UAC prompt for a gender.
 
 **Version numbers (his rule, 18 Nov 2026):** the middle number (0.18 -> 0.19) goes up only for a major
 new feature or change; everything else is 0.18.1, 0.18.2, ... Engine Cargo.toml, both AssemblyVersions
-(0.18.19.0), Install.ps1 $Version and kit/README.txt's first line carry it.
+(0.18.20.0), Install.ps1 $Version and kit/README.txt's first line carry it.
 
 ## 0.18.1 (18 Nov 2026), delivered, not yet confirmed by him: the Opus half of his 18 Nov batch
 
