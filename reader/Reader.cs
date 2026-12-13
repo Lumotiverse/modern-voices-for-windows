@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.21.2.0")]
+[assembly: System.Reflection.AssemblyVersion("0.21.3.0")]
 
 namespace ModernVoicesReader
 {
@@ -1338,6 +1338,7 @@ namespace ModernVoicesReader
         bool exiting;                    // a real end was asked for: the X's hiding does not apply
         bool unattended;                 // no one to answer (--quit): nothing is asked
         bool testTray;                   // the build's test: hides as a person's Reader does
+        bool noticeShown;                // (0.21.2, his ask) the message on hiding: once per start of the Reader
         [DllImport("user32.dll")]
         static extern bool ChangeWindowMessageFilterEx(IntPtr hwnd, uint message, uint action, IntPtr status);
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
@@ -1591,10 +1592,11 @@ namespace ModernVoicesReader
             Remember();
             if (box.Text.Trim().Length > 0 && SaveTextMode == "Always") { KeepTextForNextTime(true); }
             Hide();
-            if (!silent && !store.State.TrayNoticeOff) { BeginInvoke(new MethodInvoker(ShowTrayNotice)); }
+            if (!silent && !store.State.TrayNoticeOff && !noticeShown) { noticeShown = true; BeginInvoke(new MethodInvoker(ShowTrayNotice)); }
         }
 
-        // The message, each time the X hides it, until "Don't show this again" is ticked. Its "Quit the
+        // The message, the first time the X hides it after the Reader starts (0.21.3), until "Don't show this
+        // again" is ticked. Its "Quit the
         // Reader" ends it; OK, Esc and the message's own X leave it running.
         void ShowTrayNotice()
         {
