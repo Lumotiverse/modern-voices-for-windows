@@ -428,6 +428,13 @@ $readerState = Join-Path $readerData 'state.json'
 $readerStateWas = if (Test-Path $readerState) { [System.IO.File]::ReadAllText($readerState) } else { $null }
 New-Item $readerData -ItemType Directory -Force | Out-Null
 [System.IO.File]::WriteAllText($readerState, '{"TrayNoticeOff":true}')
+# The window's X as Windows sends it (WM_SYSCOMMAND, SC_CLOSE). (CloseMainWindow's WM_CLOSE from another
+# program reaches the Reader as Task Manager closing it, which ends it, as the installer's fallback needs.)
+Add-Type -Namespace TestKit -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);'
+function Close-ReaderWindow([System.Diagnostics.Process]$Reader) {
+    $Reader.Refresh()
+    [void][TestKit.Win]::PostMessage($Reader.MainWindowHandle, 0x0112, [IntPtr]0xF060, [IntPtr]::Zero)
+}
 function Wait-ReaderWindow([System.Diagnostics.Process]$Reader, [bool]$Shown, [int]$Seconds) {
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
@@ -442,14 +449,14 @@ if (Test-Path $readerExe) {
     $hidden = Start-Process $readerExe -PassThru
     $null = $hidden.Handle
     Check (Wait-ReaderWindow $hidden $true 90) 'the Reader opens'
-    [void]$hidden.CloseMainWindow()
+    Close-ReaderWindow $hidden
     Check (Wait-ReaderWindow $hidden $false 10) "its window's X hides it: still running, no window"
     $second = Start-Process $readerExe -PassThru
     $null = $second.Handle
     $secondEnded = $second.WaitForExit(15000)
     Check ($secondEnded -and $second.ExitCode -eq 0) 'starting it again: the second one ends at once, nothing asked'
     Check (Wait-ReaderWindow $hidden $true 10) '...and the hidden Reader shows itself again'
-    [void]$hidden.CloseMainWindow()
+    Close-ReaderWindow $hidden
     [void](Wait-ReaderWindow $hidden $false 10)
     $quit = Start-Process $readerExe -ArgumentList '--quit' -PassThru
     $null = $quit.Handle

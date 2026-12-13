@@ -67,9 +67,11 @@ with no one to answer (shutdown, --quit) **keeps** the text.
 5. Tests: SelfTest (TestTray hook): X hides with text kept in the box, Ask writes nothing, Show signal
    shows, only UserClosing hides, Always writes at once, Quit with Ask keeps / Never doesn't, setting off
    ends it, the message's buttons and fit (picture reader-tray-notice.png). Test-Kit (real processes,
-   state.json TrayNoticeOff set then restored): opens, CloseMainWindow hides, second start ends and
+   state.json TrayNoticeOff set then restored): opens, the X (WM_SYSCOMMAND SC_CLOSE) hides, second start ends and
    shows it, --quit ends it.
 Compile-checked locally with Mono against a System.Speech stub (/tmp; not in the repo).
+**WinForms reports an outside WM_CLOSE (Process.CloseMainWindow) as TaskManagerClosing**, so it ends
+the Reader (first CI run #fa95324 failed on that in Test-Kit only; good for older installers' fallback).
 Not covered by tests: the question at tray Exit while hidden, Windows shutdown, Explorer restarts.
 
 ## 0.20.10 (13 Dec 2026): nickname checks only at the moments they matter (Opus 5.5)
