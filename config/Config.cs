@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.19.15.0")]
+[assembly: System.Reflection.AssemblyVersion("0.20.0.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1629,53 +1629,102 @@ namespace ModernVoicesConfig
         }
     }
 
-    // (0.19.6) A slider that, greyed out (disabled) while the window is dark, is drawn over in darker greys
-    // than Windows' own (its line, ticks and handle), so it stands back further. Enabled, or light: Windows'.
+    // (0.20.0) A slider that, greyed out (disabled) while the window is dark, is faded towards the window's
+    // background: Windows draws it, into a picture, as usual, then each pixel is moved part of the way to the
+    // background colour (as if the slider were see-through), and that is put on screen. Its line, ticks and
+    // handle stay exactly where Windows puts them (0.19.6 to 0.19.15 drew them again by hand, and some ticks
+    // came out doubled or in the wrong place). Enabled, or light: Windows' own drawing, untouched.
     public class ShadedBar : TrackBar
     {
-        public static Color? Shade;            // the darker grey (null: light, Windows' own drawing)
-        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
-        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, ref RECT lParam);
+        public static double? Fade;            // how much of Windows' drawing is kept (0.4: 40%); null: light, untouched
+        [StructLayout(LayoutKind.Sequential)] struct PAINTSTRUCT
+        {
+            public IntPtr hdc; public int fErase; public int Left, Top, Right, Bottom; public int fRestore, fIncUpdate;
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)] public byte[] rgbReserved;
+        }
+        [DllImport("user32.dll")] static extern IntPtr BeginPaint(IntPtr hWnd, out PAINTSTRUCT ps);
+        [DllImport("user32.dll")] static extern bool EndPaint(IntPtr hWnd, ref PAINTSTRUCT ps);
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
-        const int WM_PAINT = 0x000F, TBM_GETTICPOS = 0x040F, TBM_GETNUMTICS = 0x0410, TBM_GETTHUMBRECT = 0x0419, TBM_GETCHANNELRECT = 0x041A;
-        public bool DrawnShaded;               // (for the build's test: the last paint was the program's)
-        const int WM_PRINTCLIENT = 0x0318;
+        const int WM_PAINT = 0x000F, WM_ERASEBKGND = 0x0014, WM_PRINTCLIENT = 0x0318, PRF_CLIENT = 0x4, PRF_ERASEBKGND = 0x8;
+        public bool DrawnShaded;               // (for the build's test: the last paint was the faded one)
+        public int BrightestBefore, BrightestAfter;   // (for the build's test: the lightest pixel, Windows' and faded)
+        bool rendering;                        // (while Windows draws into the picture: its own drawing only)
+        bool Shaded { get { return !Enabled && Fade.HasValue && IsHandleCreated && !rendering; } }
+        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WM_PAINT && Shaded)
+            {
+                PAINTSTRUCT ps;
+                IntPtr dc = BeginPaint(Handle, out ps);
+                try
+                {
+                    using (Bitmap faded = Render())
+                    using (Graphics g = Graphics.FromHdc(dc)) { if (faded != null) { g.DrawImage(faded, 0, 0, faded.Width, faded.Height); } }
+                }
+                catch (Exception) { }
+                finally { EndPaint(Handle, ref ps); }
+                return;
+            }
+            if (m.Msg == WM_ERASEBKGND && Shaded) { m.Result = (IntPtr)1; return; }      // (the picture covers it all: no flicker)
+            if (m.Msg == WM_PRINTCLIENT && Shaded && m.WParam != IntPtr.Zero)
+            {
+                // Into a picture (DrawToBitmap, the screenshots): the faded drawing likewise.
+                try
+                {
+                    using (Bitmap faded = Render())
+                    using (Graphics g = Graphics.FromHdc(m.WParam)) { if (faded != null) { g.DrawImage(faded, 0, 0, faded.Width, faded.Height); } }
+                    m.Result = IntPtr.Zero;
+                    return;
+                }
+                catch (Exception) { }
+            }
+            if (m.Msg == WM_PAINT) { DrawnShaded = false; }
             base.WndProc(ref m);
-            // (On screen after Windows paints; and into a picture, DrawToBitmap's WM_PRINTCLIENT, likewise.)
-            if (m.Msg == WM_PAINT)
-            {
-                DrawnShaded = false;
-                if (Enabled || !Shade.HasValue || !IsHandleCreated) { return; }
-                try { using (Graphics g = CreateGraphics()) { DrawShaded(g); } } catch (Exception) { }
-            }
-            else if (m.Msg == WM_PRINTCLIENT && !Enabled && Shade.HasValue && m.WParam != IntPtr.Zero)
-            {
-                try { using (Graphics g = Graphics.FromHdc(m.WParam)) { DrawShaded(g); } } catch (Exception) { }
-            }
         }
-        void DrawShaded(Graphics g)
+        // Windows' own drawing of the slider, faded towards its background.
+        Bitmap Render()
         {
-            RECT channel = new RECT(), thumb = new RECT();
-            SendMessage(Handle, TBM_GETCHANNELRECT, IntPtr.Zero, ref channel);
-            SendMessage(Handle, TBM_GETTHUMBRECT, IntPtr.Zero, ref thumb);
-            using (SolidBrush back = new SolidBrush(BackColor))
-            using (SolidBrush ink = new SolidBrush(Shade.Value))
-            using (Pen tick = new Pen(Shade.Value))
+            int w = ClientSize.Width, h = ClientSize.Height;
+            if (w <= 0 || h <= 0) { return null; }
+            Bitmap picture = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+            Color back = BackColor;
+            using (Graphics g = Graphics.FromImage(picture))
             {
-                g.FillRectangle(back, ClientRectangle);
-                int middle = (channel.Top + channel.Bottom) / 2, half = Math.Max(1, (channel.Bottom - channel.Top) / 2);
-                g.FillRectangle(ink, channel.Left, middle - half, channel.Right - channel.Left, half * 2);
-                // The ticks: Windows' own places, and both ends.
-                int thumbWidth = thumb.Right - thumb.Left, tickTop = thumb.Bottom + 1;
-                List<int> places = new List<int> { channel.Left + thumbWidth / 2, channel.Right - thumbWidth / 2 - 1 };
-                int count = (int)SendMessage(Handle, TBM_GETNUMTICS, IntPtr.Zero, IntPtr.Zero);
-                for (int i = 0; i < count - 2; i++) { int x = (int)SendMessage(Handle, TBM_GETTICPOS, (IntPtr)i, IntPtr.Zero); if (x >= 0) { places.Add(x); } }
-                if (TickStyle != TickStyle.None) { foreach (int x in places) { g.DrawLine(tick, x, tickTop, x, tickTop + 3); } }
-                g.FillRectangle(ink, thumb.Left + 2, thumb.Top + 1, Math.Max(2, thumbWidth - 4), Math.Max(2, thumb.Bottom - thumb.Top - 2));
+                g.Clear(back);
+                IntPtr dc = g.GetHdc();
+                rendering = true;
+                try { SendMessage(Handle, WM_PRINTCLIENT, dc, (IntPtr)(PRF_CLIENT | PRF_ERASEBKGND)); }
+                finally { rendering = false; g.ReleaseHdc(dc); }
             }
+            double keep = Math.Max(0.0, Math.Min(1.0, Fade.Value));
+            BitmapData data = picture.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+            try
+            {
+                int count = Math.Abs(data.Stride) * h;
+                byte[] px = new byte[count];
+                Marshal.Copy(data.Scan0, px, 0, count);
+                int before = 0, after = 0;
+                for (int y = 0; y < h; y++)
+                {
+                    int row = y * data.Stride;
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i = row + x * 4;      // blue, green, red, alpha
+                        before = Math.Max(before, (px[i] + px[i + 1] + px[i + 2]) / 3);
+                        px[i] = (byte)Math.Round(back.B + (px[i] - back.B) * keep);
+                        px[i + 1] = (byte)Math.Round(back.G + (px[i + 1] - back.G) * keep);
+                        px[i + 2] = (byte)Math.Round(back.R + (px[i + 2] - back.R) * keep);
+                        px[i + 3] = 255;
+                        after = Math.Max(after, (px[i] + px[i + 1] + px[i + 2]) / 3);
+                    }
+                }
+                Marshal.Copy(px, 0, data.Scan0, count);
+                BrightestBefore = before; BrightestAfter = after;
+            }
+            finally { picture.UnlockBits(data); }
             DrawnShaded = true;
+            return picture;
         }
     }
 
@@ -3906,7 +3955,7 @@ namespace ModernVoicesConfig
                 if (Native.DwmSetWindowAttribute(Handle, 20, ref on, 4) != 0) { Native.DwmSetWindowAttribute(Handle, 19, ref on, 4); }
             }
             catch (Exception) { }
-            ShadedBar.Shade = palette.Dark ? Color.FromArgb(78, 78, 78) : (Color?)null;      // (greyed out sliders, dark: 0.19.6)
+            ShadedBar.Fade = palette.Dark ? 0.4 : (double?)null;      // (greyed out sliders, dark: faded to 40%, 0.20.0)
             foreach (Control child in Controls) { ThemeOn(child, palette); }
             if (gapGrid != null && Sliders.ContainsKey("Sentence gap")) { ShadeOwnPauses(); }      // (greyed or not, after the theme's colours)
             ThemeMenu();
@@ -7474,7 +7523,9 @@ namespace ModernVoicesConfig
                     ShadedBar greyBar = (ShadedBar)ui.Sliders["Sentence gap"].Bar;
                     greyBar.Refresh();
                     Settle(50);
-                    Check(greyBar.DrawnShaded, "dark, a greyed out slider is drawn in the darker grey (" + greyBar.DrawnShaded + ")");
+                    Check(greyBar.DrawnShaded, "dark, a greyed out slider is drawn faded (" + greyBar.DrawnShaded + ")");
+                    Check(greyBar.BrightestAfter < greyBar.BrightestBefore, "dark, the faded slider is darker than Windows' own: lightest pixel " +
+                        greyBar.BrightestBefore + " -> " + greyBar.BrightestAfter);
                     ui.Picture(Path.Combine(folder, "override-greyed-dark.png"));
                     Theme.Override = themeWas;
                     ui.ApplyTheme();
