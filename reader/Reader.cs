@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.21.3.0")]
+[assembly: System.Reflection.AssemblyVersion("0.21.4.0")]
 
 namespace ModernVoicesReader
 {
@@ -1820,6 +1820,84 @@ namespace ModernVoicesReader
         }
 
         // A voice's name as Windows has it now.
+        // (0.21.4) A Modern Voice's accent, the words in brackets its name has without a nickname (the
+        // nickname takes their place in Windows' name): worked out from its catalogue key's language code as
+        // the installer and Config do (en_GB British, en_US American, else the language, with its country
+        // where the catalogue has that language from several). The catalogue is read only when a voice has
+        // a nickname, once. "" when it can't be told.
+        static Dictionary<string, string> accents;
+        public static string AccentOf(string tokenId)
+        {
+            string code = "";
+            try
+            {
+                using (RegistryKey token = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Speech\Voices\Tokens\" + tokenId))
+                {
+                    if (token != null) { code = Convert.ToString(token.GetValue("VoiceId", "")); }
+                }
+            }
+            catch (Exception) { }
+            return AccentOfKey(code);
+        }
+        public static string AccentOfKey(string key)
+        {
+            int cut = key.IndexOfAny(new char[] { '-', '#' });
+            string code = cut > 0 ? key.Substring(0, cut) : key;
+            if (code.Length == 0) { return ""; }
+            if (code == "en_GB") { return "British"; }
+            if (code == "en_US") { return "American"; }
+            if (accents == null) { accents = CatalogueAccents(); }
+            string found;
+            if (accents.TryGetValue(code, out found)) { return found; }
+            try { return new System.Globalization.CultureInfo(code.Split('_')[0]).EnglishName; } catch (Exception) { return ""; }
+        }
+        static Dictionary<string, string> CatalogueAccents()
+        {
+            Dictionary<string, string> made = new Dictionary<string, string>();
+            List<string> places = new List<string>();
+            try { places.Add(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Application.ExecutablePath)), "catalogue.json")); } catch (Exception) { }
+            places.Add(Path.Combine(Path.GetTempPath(), "modernvoices_catalogue.json"));
+            foreach (string place in places)
+            {
+                try
+                {
+                    if (!File.Exists(place)) { continue; }
+                    JavaScriptSerializer json = new JavaScriptSerializer();
+                    json.MaxJsonLength = int.MaxValue;
+                    Dictionary<string, object> all = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(place, Encoding.UTF8));
+                    Dictionary<string, HashSet<string>> codesOf = new Dictionary<string, HashSet<string>>();
+                    List<Dictionary<string, object>> languages = new List<Dictionary<string, object>>();
+                    foreach (object voice in all.Values)
+                    {
+                        Dictionary<string, object> v = voice as Dictionary<string, object>;
+                        object l;
+                        if (v == null || !v.TryGetValue("language", out l) || !(l is Dictionary<string, object>)) { continue; }
+                        Dictionary<string, object> language = (Dictionary<string, object>)l;
+                        string family = Field(language, "family");
+                        if (!codesOf.ContainsKey(family)) { codesOf[family] = new HashSet<string>(); }
+                        codesOf[family].Add(Field(language, "code"));
+                        languages.Add(language);
+                    }
+                    foreach (Dictionary<string, object> language in languages)
+                    {
+                        string code = Field(language, "code");
+                        if (code.Length == 0 || made.ContainsKey(code)) { continue; }
+                        string name = Field(language, "name_english"), country = Field(language, "country_english");
+                        if (name.Length == 0) { name = code; }
+                        made[code] = codesOf[Field(language, "family")].Count > 1 && country.Length > 0 ? name + ", " + country : name;
+                    }
+                    if (made.Count > 0) { return made; }
+                }
+                catch (Exception) { }
+            }
+            return made;
+        }
+        static string Field(Dictionary<string, object> from, string name)
+        {
+            object value;
+            return from.TryGetValue(name, out value) && value != null ? Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) : "";
+        }
+
         static string NameNow(string tokenId, string otherwise)
         {
             try
@@ -2450,7 +2528,12 @@ namespace ModernVoicesReader
                 if (choice.Ours)
                 {
                     Match m = Regex.Match(choice.Name, @"\(([^()]+)\)\s*$");
-                    if (m.Success && nicknames.Contains(m.Groups[1].Value)) { choice.Shown = m.Groups[1].Value; }
+                    // (0.21.4, his ask) A nickname is shown with the voice's accent: "Storyteller (British)".
+                    if (m.Success && nicknames.Contains(m.Groups[1].Value))
+                    {
+                        string accent = AccentOf(choice.TokenId);
+                        choice.Shown = m.Groups[1].Value + (accent.Length > 0 ? " (" + accent + ")" : "");
+                    }
                     ours.Add(choice);
                 }
                 else { others.Add(choice); }
@@ -4334,6 +4417,13 @@ namespace ModernVoicesReader
                     Check(again.BoxText == "" && again.Position == 0 && !File.Exists(Path.Combine(data, "current.txt")), "opened again: the box is empty (its text is not kept)");
                     again.Close();
                     again.Dispose();
+                    // (0.21.4) A nickname is shown with the voice's accent, worked out from its catalogue key.
+                    Check(MainForm.AccentOfKey("en_GB-alba-medium") == "British" && MainForm.AccentOfKey("en_US-lessac-high") == "American" &&
+                        MainForm.AccentOfKey("en_GB-vctk-medium#p239") == "British" && MainForm.AccentOfKey("") == "",
+                        "a nicknamed voice's accent: British, American, a speaker's too");
+                    string german = MainForm.AccentOfKey("de_DE-thorsten-medium");
+                    log.AppendLine("de_DE's accent (from the catalogue when it is there): " + german);
+                    Check(german.StartsWith("German"), "another language's accent is its language (" + german + ")");
                     // (0.21.0) The window's X hides the Reader by the clock; a second start shows it; --quit
                     // and Windows shutting down end it, nothing asked (Ask: the text kept).
                     string current = Path.Combine(data, "current.txt");

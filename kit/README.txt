@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.21.3
+Modern Voices (for Windows) 0.21.4
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -275,7 +275,7 @@ Modern Voices: Reader (Start menu > Modern Voices for Windows > Modern Voices Re
     nothing but rename a Modern Voice, stays until the Reader closes. A voice renamed,
     added or removed in Modern Voices Config shows in the Reader's list when you come back to it. (To remove a
     nickname, use Modern Voices Config.)
-  * Voice lists the Modern Voices (by nickname, where one has a nickname), then Windows' other
+  * Voice lists the Modern Voices (by nickname and accent, where one has a nickname), then Windows' other
     voices. The two triangles left of it go to the voice before or after the one chosen (round from
     the last to the first). Speed is the program's own rate (as other programs have), on top of the Dictation speed.
   * The slider with the small speaker (between Save as audio and undo) is how loud the Reader
