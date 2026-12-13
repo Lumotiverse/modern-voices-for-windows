@@ -7445,7 +7445,10 @@ namespace ModernVoicesConfig
                     "the override section has its own Voice variation: untouched, none saved (" + (variationFirst.HasValue ? "saved " + variationFirst : "none") + "; shows the one for all voices: " + variationAsAll +
                     " [" + variationStateFirst + "]); 22 snaps to " + variationSnapped +
                     "; 20 saved as " + Store.GetVoiceVariation(dir));
+                // (Tidied away, and the window told: else it holds 20 as the voice's own and saves it again later.)
+                ui.StopTimers();
                 Store.ClearVoiceVariation(dir);
+                ui.UpdateInstalled();
                 ui.UpdateApply();
                 if (pictures) { Pictures(ui, folder); }
                 ui.OwnBox.Checked = false;
