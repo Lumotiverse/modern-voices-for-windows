@@ -157,6 +157,12 @@ $warmClock = [Diagnostics.Stopwatch]::StartNew()
 $warmRun = Start-Process $configExe -ArgumentList '--warm' -PassThru -WindowStyle Hidden
 $warmEnded = $warmRun.WaitForExit(90000)
 Check ($warmEnded -and $warmRun.ExitCode -eq 0) "Config's warm-up (--warm) ends by itself ($($warmClock.ElapsedMilliseconds) ms)"
+# (0.20.7) The Reader's warm-up, run by the installer beside Config's.
+$readerWarmExe = Join-Path $App 'reader\ModernVoicesReader.exe'
+$warmClock = [Diagnostics.Stopwatch]::StartNew()
+$readerWarm = Start-Process $readerWarmExe -ArgumentList '--warm' -PassThru -WindowStyle Hidden
+$readerWarmEnded = $readerWarm.WaitForExit(90000)
+Check ($readerWarmEnded -and $readerWarm.ExitCode -eq 0) "the Reader's warm-up (--warm) ends by itself, with no window ($($warmClock.ElapsedMilliseconds) ms)"
 Check (Test-Path (Join-Path $App 'installer\repair.ico')) "Repair's icon (the wrench) is installed"
 $rulesText = if (Test-Path $rulesFile) { Get-Content $rulesFile -Raw } else { '' }
 Check ($rulesText.Contains("1`tw`ti`t<3`tlove heart") -and $rulesText.Contains("1`tw`ti`t:D`tbig grin")) 'the pronunciation rules the program comes with (smileys) are in the list'

@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.20.6.0")]
+[assembly: System.Reflection.AssemblyVersion("0.20.7.0")]
 
 namespace ModernVoicesReader
 {
@@ -1472,14 +1472,16 @@ namespace ModernVoicesReader
             this.store = store;
             this.silent = silent;
             using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) { Dpi = Math.Max(1f, g.DpiX / 96f); }
+            Startup.Mark("screen scale");
             Text = "Modern Voices: Reader";
             Font = new Font("Segoe UI", 9f);
+            Startup.Mark("first font (Segoe UI)");
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(Px(950), Px(380));
             Size = new Size(Px(950), Px(640));
             Padding = new Padding(Px(8));
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
-            Startup.Mark("first font and icon");
+            Startup.Mark("window size and icon");
             synth = new SpeechSynthesizer();
             Startup.Mark("Windows' speech started");
             symbolFont = new Font("Segoe MDL2 Assets", 11f);
@@ -3409,6 +3411,7 @@ namespace ModernVoicesReader
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Length >= 2 && args[0] == "--selftest") { return SelfTest.Run(args[1]); }
+            if (args.Length >= 1 && args[0] == "--warm") { return Warm(); }
             // Already running: a second one only if wanted, else the one that is open comes to the front.
             bool first;
             System.Threading.Mutex running = new System.Threading.Mutex(true, "ModernVoicesReader.Running", out first);
@@ -3444,6 +3447,32 @@ namespace ModernVoicesReader
         static extern bool ShowWindowAsync(IntPtr hwnd, int show);
 
         // Asks, when the Reader is already open, whether to open another: Yes, or Cancel (the open one is shown).
+        // 0.20.7: the installer runs this (hidden, no window) just after installing, as it does Config's
+        // (Config's 0.19.0). His 0.20.6 log: the Reader's first open after the install spent 17 s making its
+        // first font, every other step quick; Config's warm-up didn't spare the Reader, so the cost is paid
+        // per program. This makes the Reader's fonts and icon once, so the person's first open is quick.
+        static int Warm()
+        {
+            try
+            {
+                using (Graphics screen = Graphics.FromHwnd(IntPtr.Zero)) { }
+                List<Font> fonts = new List<Font>();
+                fonts.Add(new Font("Segoe UI", 9f));
+                fonts.Add(new Font("Segoe UI", 9f, FontStyle.Bold));
+                foreach (float size in new float[] { 10f, 11f, 12f, 14f }) { fonts.Add(new Font("Segoe UI", size)); }
+                fonts.Add(new Font("Segoe MDL2 Assets", 11f));
+                using (Bitmap page = new Bitmap(64, 64))
+                using (Graphics g = Graphics.FromImage(page))
+                {
+                    foreach (Font f in fonts) { TextRenderer.MeasureText(g, "Modern Voices \uE768", f); g.MeasureString("Reader", f); }
+                }
+                foreach (Font f in fonts) { f.Dispose(); }
+                try { using (Icon icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)) { } } catch (Exception) { }
+                return 0;
+            }
+            catch (Exception) { return 1; }
+        }
+
         static bool AnotherWanted()
         {
             bool yes;
