@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.20.9.0")]
+[assembly: System.Reflection.AssemblyVersion("0.20.10.0")]
 
 namespace ModernVoicesReader
 {
@@ -1489,7 +1489,6 @@ namespace ModernVoicesReader
             Build();
             Startup.Mark("controls made");
             FillVoices();
-            WatchVoices();
             Startup.Mark("voices listed (" + voiceBox.Items.Count + ")");
             Restore();
             Startup.Mark("settings and kept text put back (" + box.TextLength + " characters)");
@@ -1770,22 +1769,13 @@ namespace ModernVoicesReader
         }
 
         // (0.20.9, his report: a nickname given in Config didn't show here until the Reader was restarted,
-        // with both open.) Windows' voices and their names looked at every second too, not only when this
-        // window comes to the front, so a change shows even with the Reader beside Config. Not while
-        // reading, paused or saving, nor with the list down: then at the next look once it is safe.
-        Timer voicesWatch;
-        void WatchVoices()
-        {
-            voicesWatch = new Timer();
-            voicesWatch.Interval = 1000;
-            voicesWatch.Tick += delegate { CheckVoices(); };
-            voicesWatch.Start();
-        }
-
+        // with both open.) Windows' voices and their names looked at again when this window comes to the
+        // front, and (0.20.10, his design, in place of 0.20.9's look every second) when the voice list is
+        // opened or the previous/next voice arrows are clicked: the moments the names are looked at. Not
+        // while reading, paused or saving: then the names stay as they were until the next look.
         void CheckVoices()
         {
             if (synth == null || voiceBox == null || loading || saver != null || mode != Mode.Stopped || voicesSeen.Length == 0) { return; }
-            if (voiceBox.DroppedDown) { return; }
             if (VoicesNow() != voicesSeen) { RefreshVoices(); }
         }
 
@@ -2046,7 +2036,7 @@ namespace ModernVoicesReader
             voiceBox.DrawMode = DrawMode.OwnerDrawFixed;
             voiceBox.ItemHeight = voiceBox.Font.Height + Px(5);
             voiceBox.DrawItem += DrawVoice;
-            voiceBox.DropDown += delegate { ReadDefaultVoice(); HookVoiceList(); dotTimer.Start(); };
+            voiceBox.DropDown += delegate { CheckVoices(); ReadDefaultVoice(); HookVoiceList(); dotTimer.Start(); };
             voiceBox.DropDownClosed += delegate { listClosedAt = DateTime.UtcNow; dotTimer.Stop(); if (dotTip != null) { dotTip.HideTip(); } };
             voiceBox.HandleCreated += delegate { HookVoiceList(); };
             voiceBox.HandleDestroyed += delegate { dots.ReleaseHandle(); voiceList = IntPtr.Zero; };
@@ -2066,8 +2056,8 @@ namespace ModernVoicesReader
                 }
                 else if (dotTip != null) { dotTip.HideTip(); }
             };
-            previousVoice = NewButton("\u25C0", delegate { StepVoice(-1); });
-            nextVoice = NewButton("\u25B6", delegate { StepVoice(1); });
+            previousVoice = NewButton("\u25C0", delegate { CheckVoices(); StepVoice(-1); });
+            nextVoice = NewButton("\u25B6", delegate { CheckVoices(); StepVoice(1); });
             tips.SetToolTip(previousVoice, "The voice before this one in the list");
             tips.SetToolTip(nextVoice, "The voice after this one in the list");
             foreach (Button arrow in new Button[] { previousVoice, nextVoice })

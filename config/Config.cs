@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.20.9.0")]
+[assembly: System.Reflection.AssemblyVersion("0.20.10.0")]
 
 namespace ModernVoicesConfig
 {
@@ -2634,13 +2634,10 @@ namespace ModernVoicesConfig
             ApplyTheme();
             // Windows' speed can be changed in its Speech settings, and the theme in the Reader, while the
             // window is open: looked at again whenever it comes to the front.
+            // (0.20.9, his report) Nicknames given in the Reader while this window is open: looked for when it
+            // comes to the front (0.20.10, his design: once, then, in place of every second), and the Voice
+            // manager's list redrawn when they have changed.
             Activated += delegate { UpdateWindowsRate(); UpdateOutput(); ApplyTheme(); CheckNicknames(); };
-            // (0.20.9, his report) Nicknames given in the Reader while this window is open: looked for every
-            // second (and when it comes to the front), and the Voice manager's list redrawn when they change.
-            nickWatch = new Timer();
-            nickWatch.Interval = 1000;
-            nickWatch.Tick += delegate { CheckNicknames(); };
-            nickWatch.Start();
             ShowPage(InstalledList.Items.Count == 0 ? 3 : 0);
         }
 
@@ -4941,7 +4938,6 @@ namespace ModernVoicesConfig
         // The Voice manager's list, from what is installed now (a row for each installed speaker; one row for
         // a voice with one), the default voice marked.
         // The nicknames as Windows has them now, and as the list last showed them.
-        Timer nickWatch;
         string nicknamesSeen;
         static string NicknamesNow()
         {
