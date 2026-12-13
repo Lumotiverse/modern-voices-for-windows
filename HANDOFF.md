@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (13 Dec 2026): 0.20.7 delivered (Reader warm-up in the installer, log split; the slow open is NOT install-related, see its section; waiting for his whole Reader-start.log), 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (13 Dec 2026): 0.20.8 built (fonts note in the installer), 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +40,20 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.20.8 (13 Dec 2026): a note about fonts in the installer (Opus 5.5)
+
+He has thousands of fonts installed, no font manager, and sees the same hangs in other programs (Adobe): he
+agrees fonts are the cause. Told him: GDI+ builds its own font list per process (~750 ms for him every
+start, ~17 s when the files are cold); no outside program can fix the per-process cost; a font manager is
+the general fix; Windows 11 doesn't change it. Offered (not built): Reader kept running in the background
+(Fable), Segoe UI from its file via PrivateFontCollection (Fable, may not help), a "keep fonts warm"
+scheduled task (experiment).
+1. Install.ps1, under "Please wait..." (voice test), only when `$interactive` (hand install; not Repair or
+   Config's Apply): a yellow note that with thousands of fonts Config and the Reader can sometimes take up
+   to 20 s to open, other programs too, and a font manager fixes it. Shown to everyone installing by hand,
+   whatever their font count (his ask as worded; a count check was offered).
+   CI's install is unattended, so the note is not seen by Test-Kit.
 
 ## 0.20.7 (13 Dec 2026): the Reader's own warm-up (Opus 5.5)
 

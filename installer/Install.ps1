@@ -86,7 +86,7 @@ $Voices = @($Voices | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Tri
 . (Join-Path $Here 'VoiceConvert.ps1')
 . (Join-Path $Here 'Languages.ps1')
 
-$Version = '0.20.7'
+$Version = '0.20.8'
 $AppName = 'Modern Voices for Windows'      # its folders' and Start menu folder's name (kept: updates find them by it)
 $ProductName = 'Modern Voices'             # the program's name, where it is shown
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
@@ -977,6 +977,12 @@ function Set-InstalledVoices([string[]]$Wanted, [bool]$UsTags, $ByKey) {
     if ($Wanted.Count -gt 0) {
         Write-Status "`n  testing each voice through Windows' speech API"
         Write-Status "`n  Please wait..."      # (0.19.5: nothing shows until every voice has been tried; 0.20.5: a blank line before it)
+        # (0.20.8, his ask) A note about fonts under it, when installing by hand: with thousands of fonts
+        # installed, a program's first font can take ~17 s (his Reader log, 13 Dec 2026). Not in Repair or
+        # Config's Apply changes ($interactive is false there).
+        if ($interactive) {
+            Write-Status "`n  Note: if you have a lot of fonts installed (thousands), Modern Voices Config and the Reader can`n  sometimes take up to 20 seconds to open. Other programs are slowed the same way. A font manager,`n  which keeps fewer fonts installed at once, fixes it.`n" 'Yellow'
+        }
         foreach ($r in (Invoke-SelfTest $has32)) {
             $ok = -not $r['error'] -and [double]$r['seconds'] -gt 0.5 -and [int]$r['words'] -ge 5 -and [string]$r['bookmark'] -eq '7'
             if ($r['none']) { $ok = $false; $r['name'] = '(no voices found)'; $r['error'] = "none listed for $($r['bits'])-bit programs" }
