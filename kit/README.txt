@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.21.1
+Modern Voices (for Windows) 0.21.2
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -260,7 +260,8 @@ Modern Voices: Reader (Start menu > Modern Voices for Windows > Modern Voices Re
     (on Windows 11, at first behind the ^ arrow there). Reading pauses; with "Instantly read on copy"
     ticked, whatever you copy is still read aloud. Click its icon to open the window again (starting
     the Reader from the Start menu does the same). Right-click the icon to stop reading, to choose
-    whether closing the window keeps it running ("Keep running here when closed"), or to Exit.
+    whether closing the window keeps it running ("Close to tray"), to turn "Instant read copy" on or
+    off (the same as the window's "Instantly read on copy"), or to Exit.
   * What is pasted (or read from the clipboard) is laid out as it was where it was copied: an empty
     line between paragraphs, lists with their bullets and numbers.
   * In the Voice list each voice has a dot before its name; the filled one is Windows' default

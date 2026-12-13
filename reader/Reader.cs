@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.21.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.21.2.0")]
 
 namespace ModernVoicesReader
 {
@@ -1334,7 +1334,7 @@ namespace ModernVoicesReader
         // (reading pauses; "Instantly read on copy" still reads what is copied). It truly ends by the icon's
         // Exit, --quit (the installer), Windows shutting down, or anything else that closes it.
         NotifyIcon tray;                 // shown while the Reader runs (not in the build's test)
-        ToolStripMenuItem trayStop, trayKeep;
+        ToolStripMenuItem trayStop, trayKeep, trayCopy;
         bool exiting;                    // a real end was asked for: the X's hiding does not apply
         bool unattended;                 // no one to answer (--quit): nothing is asked
         bool testTray;                   // the build's test: hides as a person's Reader does
@@ -1544,16 +1544,22 @@ namespace ModernVoicesReader
                 ToolStripMenuItem open = new ToolStripMenuItem("Open Reader", null, delegate { Wake(); });
                 open.Font = new Font(menu.Font, FontStyle.Bold);
                 trayStop = new ToolStripMenuItem("Stop reading", null, delegate { Stop(); });
-                trayKeep = new ToolStripMenuItem("Keep running here when closed");
+                trayKeep = new ToolStripMenuItem("Close to tray");
                 trayKeep.CheckOnClick = true; trayKeep.Checked = store.State.CloseToTray;
                 trayKeep.CheckedChanged += delegate { store.State.CloseToTray = trayKeep.Checked; store.Save(); };
                 menu.Items.Add(open);
                 menu.Items.Add(trayStop);
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add(trayKeep);
+                // (0.21.2) The same as the window's "Instantly read on copy" box (ticking one ticks the other).
+                trayCopy = new ToolStripMenuItem("Instant read copy");
+                trayCopy.CheckOnClick = true; trayCopy.Checked = autoBox.Checked;
+                trayCopy.CheckedChanged += delegate { if (autoBox.Checked != trayCopy.Checked) { autoBox.Checked = trayCopy.Checked; } };
+                autoBox.CheckedChanged += delegate { if (trayCopy != null && trayCopy.Checked != autoBox.Checked) { trayCopy.Checked = autoBox.Checked; } };
+                menu.Items.Add(trayCopy);
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add(new ToolStripMenuItem("Exit", null, delegate { ExitForGood(); }));
-                menu.Opening += delegate { trayStop.Enabled = mode != Mode.Stopped; trayKeep.Checked = store.State.CloseToTray; };
+                menu.Opening += delegate { trayStop.Enabled = mode != Mode.Stopped; trayKeep.Checked = store.State.CloseToTray; trayCopy.Checked = autoBox.Checked; };
                 tray.ContextMenuStrip = menu;
                 tray.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) { Wake(); } };
                 tray.Visible = true;
@@ -1614,7 +1620,7 @@ namespace ModernVoicesReader
             try { SetForegroundWindow(Handle); } catch (Exception) { }
         }
 
-        // Ends the Reader for good (the icon's Exit, the message's "Quit the Reader").
+        // Ends the Reader for good (the icon's Exit, the message's "Exit Now").
         public void ExitForGood()
         {
             if (IsDisposed) { return; }
@@ -3660,20 +3666,30 @@ namespace ModernVoicesReader
 
         // The message when the X first hides the Reader: OK (and Esc, and its X) leave it running; "Quit
         // the Reader" ends it.
-        public const string TrayNotice = "The Reader is still running. Its icon is in the notification area, by the clock " +
-            "(if you can't see it, click the ^ arrow there).\r\n\r\nClick the icon to open the Reader again. " +
-            "Anything you copy is still read aloud while \"Instantly read on copy\" is ticked.\r\n\r\n" +
-            "To close it fully, right-click the icon and choose Exit.";
+        public const string TrayNotice = "Reader still running in system tray.\r\nRight click icon and choose Exit";
         public const string TrayNoticeTick = "Don't show this again";
         public static Form TrayNoticeWindow(out CheckBox notAgain)
         {
-            Form ask = AskWindow(TrayNotice, TrayNoticeTick, out notAgain, "Quit the Reader");
+            Form ask = AskWindow(TrayNotice, TrayNoticeTick, out notAgain, "Exit Now");
             Button ok = (Button)ask.AcceptButton;
             Button quit = (Button)ask.CancelButton;
             ok.Text = "OK";
             quit.DialogResult = DialogResult.No;
             ask.CancelButton = ok;
+            // (0.21.2, his ask) In the screen's corner by the notification area, just clear of the taskbar
+            // (bottom right; top right when the taskbar is at the top; the left corner when it is on the left).
+            ask.StartPosition = FormStartPosition.Manual;
+            ask.Load += delegate { ask.Location = NoticePlace(ask.Size); };
             return ask;
+        }
+        public static Point NoticePlace(Size size)
+        {
+            Screen screen = Screen.PrimaryScreen;
+            Rectangle work = screen.WorkingArea, all = screen.Bounds;
+            int gap = 12;
+            int x = work.Left > all.Left ? work.Left + gap : work.Right - size.Width - gap;
+            int y = work.Top > all.Top ? work.Top + gap : work.Bottom - size.Height - gap;
+            return new Point(Math.Max(work.Left, x), Math.Max(work.Top, y));
         }
 
         // Asks, when the Reader is already open, whether to open another: Yes, or Cancel (the open one is shown).
@@ -4351,7 +4367,7 @@ namespace ModernVoicesReader
                     afterNever.TestTray(true);
                     afterNever.CloseToTray = false;
                     afterNever.Show(); Application.DoEvents();
-                    Check(!afterNever.ShouldHide(CloseReason.UserClosing), "\"Keep running here when closed\" unticked: the X ends it");
+                    Check(!afterNever.ShouldHide(CloseReason.UserClosing), "\"Close to tray\" unticked: the X ends it");
                     afterNever.Close(); Application.DoEvents();
                     Check(afterNever.IsDisposed, "and it has ended");
                     Check(!new Store(data).State.CloseToTray, "the setting is kept");
@@ -4361,11 +4377,13 @@ namespace ModernVoicesReader
                         notice.Show(); Application.DoEvents();
                         Button noticeOk = (Button)notice.AcceptButton;
                         bool quitThere = false;
-                        foreach (Control row in notice.Controls[0].Controls) { foreach (Control part in row.Controls) { if (part is Button && part.Text == "Quit the Reader" && ((Button)part).DialogResult == DialogResult.No) { quitThere = true; } } }
+                        foreach (Control row in notice.Controls[0].Controls) { foreach (Control part in row.Controls) { if (part is Button && part.Text == "Exit Now" && ((Button)part).DialogResult == DialogResult.No) { quitThere = true; } } }
                         Check(noticeOk.Text == "OK" && notice.CancelButton == noticeOk && quitThere && noticeAgain.Text == Program.TrayNoticeTick && !noticeAgain.Checked,
-                            "the message when it hides: OK (Esc too), Quit the Reader, and \"Don't show this again\" (unticked)");
+                            "the message when it hides: OK (Esc too), Exit Now, and \"Don't show this again\" (unticked)");
                         Rectangle screen = Screen.FromControl(notice).WorkingArea;
                         Check(screen.Contains(notice.Bounds), "the message fits on the screen (" + notice.Width + " x " + notice.Height + ")");
+                        Rectangle work = Screen.PrimaryScreen.WorkingArea;
+                        Check(notice.Right >= work.Right - 40 && notice.Bottom >= work.Bottom - 40, "it sits in the bottom right corner, above the taskbar (" + notice.Bounds + " in " + work + ")");
                         try { using (Bitmap shot = new Bitmap(notice.Width, notice.Height)) { notice.DrawToBitmap(shot, new Rectangle(0, 0, notice.Width, notice.Height)); shot.Save(Path.Combine(folder, "reader-tray-notice.png")); } } catch (Exception) { }
                         notice.Close();
                     }
