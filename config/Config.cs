@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.20.2.0")]
+[assembly: System.Reflection.AssemblyVersion("0.20.3.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1755,6 +1755,14 @@ namespace ModernVoicesConfig
         }
     }
 
+    // (0.20.3) A framed section's panel, drawn off screen then shown at once, so its line doesn't flash as it
+    // is redrawn (e.g. as the heading "Modify ..." changes with each voice).
+    public class FramePanel : TableLayoutPanel
+    {
+        public FramePanel() { DoubleBuffered = true; SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true); }
+        public bool Buffered { get { return DoubleBuffered; } }
+    }
+
     public class Slider
     {
         public TrackBar Bar;
@@ -2206,7 +2214,7 @@ namespace ModernVoicesConfig
         // A section with a line drawn around it: its rows, top to bottom.
         TableLayoutPanel Frame()
         {
-            TableLayoutPanel frame = new TableLayoutPanel();
+            TableLayoutPanel frame = new FramePanel();
             frame.ColumnCount = 1;
             frame.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             frame.AutoSize = true; frame.AutoSizeMode = AutoSizeMode.GrowAndShrink; frame.Dock = DockStyle.Fill;
@@ -3250,7 +3258,20 @@ namespace ModernVoicesConfig
             SavedNote.Margin = new Padding(PauseFrame.Margin.Left + PauseFrame.Padding.Left + 3, Px(16), SavedNote.Margin.Right, SavedNote.Margin.Bottom);      // (with the sections' insides)
             Row(page, SavedNote);
 
-            InstalledList.SelectedIndexChanged += delegate { UpdateInstalled(); };
+            // (0.20.3) Moving to another row, Windows first unselects the old one (nothing selected), then
+            // selects the new one: the sliders were greyed out and back each time, so they flashed. Now
+            // "nothing selected" waits until Windows has finished, and is skipped if a row is selected by then.
+            InstalledList.SelectedIndexChanged += delegate
+            {
+                if (InstalledList.SelectedItems.Count > 0) { UpdateInstalled(); return; }
+                if (emptyPending || !IsHandleCreated) { if (!IsHandleCreated) { UpdateInstalled(); } return; }
+                emptyPending = true;
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    emptyPending = false;
+                    if (!IsDisposed && InstalledList.SelectedItems.Count == 0) { UpdateInstalled(); }
+                });
+            };
             ResetButton.Click += delegate { ResetSettings(); };
             OwnBox.CheckedChanged += delegate { UpdateOwnPauses(); };
         }
@@ -4976,11 +4997,14 @@ namespace ModernVoicesConfig
         }
 
         // The sliders and the nickname box: the selected row's voice.
+        bool emptyPending;      // (0.20.3) "nothing selected" waiting for the end of a row change
+        public int SoundBarsGreyedCount;      // (for the build's test: how often the sound sliders were greyed out)
         public void UpdateInstalled()
         {
             if (saveTimer.Enabled) { saveTimer.Stop(); SaveSettings(); }
             CurrentInstalled = null;
             bool on = InstalledList.SelectedItems.Count > 0;
+            if (!on && Sliders["Volume"].Bar.Enabled) { SoundBarsGreyedCount++; }
             Sliders["Volume"].Bar.Enabled = on; Sliders["Boost"].Bar.Enabled = on; Sliders["Speed"].Bar.Enabled = on;
             OwnBox.Enabled = on;
             ShadeOwnPauses(false);
@@ -6669,6 +6693,33 @@ namespace ModernVoicesConfig
                         ", Nickname " + ui.InstalledList.Columns[ConfigForm.NickColumn].Width + ", Accent " + ui.InstalledList.Columns[ConfigForm.AccentColumn].Width);
                 }
                 int nickWidth = ui.InstalledList.Columns[ConfigForm.NickColumn].Width, hintWidth = TextRenderer.MeasureText(ConfigForm.NickHint, ui.InstalledList.Font).Width;
+                // (0.20.3) Moving from row to row (Windows unselects one, then selects the next) leaves the sound
+                // sliders usable throughout: never greyed out and back, which flashed. Nothing selected still greys them.
+                if (ui.InstalledList.Items.Count > 1)
+                {
+                    ui.ShowPage(0);
+                    ui.InstalledList.Items[0].Selected = true;
+                    Settle(50);
+                    int greyedBefore = ui.SoundBarsGreyedCount;
+                    for (int step = 0; step < 4; step++)
+                    {
+                        int from = step % 2, to = 1 - from;
+                        ui.InstalledList.Items[from].Selected = false;
+                        ui.InstalledList.Items[to].Selected = true;
+                        Settle(20);
+                    }
+                    bool usable = ui.Sliders["Boost"].Bar.Enabled;
+                    int greyedSwitching = ui.SoundBarsGreyedCount - greyedBefore;
+                    ui.InstalledList.Items[0].Selected = false;
+                    Settle(50);
+                    bool greyedEmpty = !ui.Sliders["Boost"].Bar.Enabled && ui.CurrentInstalled == null;
+                    ui.InstalledList.Items[0].Selected = true;
+                    Settle(50);
+                    FramePanel soundFrame = ui.SoundFrame as FramePanel;
+                    Check(greyedSwitching == 0 && usable && greyedEmpty && ui.Sliders["Boost"].Bar.Enabled && soundFrame != null && soundFrame.Buffered,
+                        "row to row, the sound sliders are never greyed out (" + greyedSwitching + " times, usable " + usable + "); nothing selected greys them " +
+                        greyedEmpty + "; the frames are drawn off screen " + (soundFrame != null && soundFrame.Buffered));
+                }
                 // (0.18.24) The tip over a name shows with a row selected, after a click, as it does without.
                 if (ui.InstalledList.Items.Count > 1)
                 {
