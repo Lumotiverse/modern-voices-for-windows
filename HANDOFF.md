@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (13 Dec 2026): 0.20.0 delivered (greyed sliders faded, see its section; ask how it looks), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (13 Dec 2026): 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +40,15 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.20.1 (13 Dec 2026): no light flash on sliders in dark mode (Opus 5.5)
+
+His report: dark, selecting VCTK p283 or Northern English male (back and forth) made Boost and Amplify
+flash light before going dark, every switch. Likely cause (not reproduced: no real screen here): a
+trackbar's background erase (WM_ERASEBKGND) fell to Windows' default, the trackbar class brush (light
+grey), before WM_PAINT drew it dark. ShadedBar now fills its own BackColor on WM_ERASEBKGND while dark
+(Fade set). Why only those rows wasn't pinned down. Self-test `ErasedTo()`: erased 32,32,32 = background
+(run #208). If it still flashes, ask whether Dictation speed flashes too and whether 0.19.15 did it.
 
 ## 0.20.0 (13 Dec 2026): greyed-out sliders in dark mode faded, not redrawn (Opus 5.5)
 
