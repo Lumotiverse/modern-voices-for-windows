@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (13 Dec 2026): 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (13 Dec 2026): 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +40,18 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.20.3 (13 Dec 2026): no flashing when moving between voices (Opus 5.5)
+
+His report after 0.20.2 (darker greys liked; light background behind sliders gone): sliders still flash
+moving through the voices; holding Up/Down, the section outline flashes too. Causes: (1) Windows unselects
+the old row (SelectedIndexChanged, 0 selected) before selecting the new one: UpdateInstalled greyed the
+sound sliders and ungreyed them each switch. Now the 0-selected update is BeginInvoked (`emptyPending`)
+and skipped if a row is selected by then; code that empties the list still calls UpdateInstalled itself.
+(2) The frame (TableLayoutPanel, outline drawn in Paint, Invalidate on Resize) wasn't double buffered: now
+`FramePanel` (DoubleBuffered). Test: 4 row switches, `SoundBarsGreyedCount` 0; nothing selected still
+greys. Not seen on a real screen. If the outline still flashes, next step: WS_EX_COMPOSITED on the page
+(buffers native children too; riskier), or SuspendLayout around the heading change.
 
 ## 0.20.1 (13 Dec 2026): no light flash on sliders in dark mode (Opus 5.5)
 
