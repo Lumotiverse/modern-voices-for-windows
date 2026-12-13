@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.20.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.20.1.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1667,6 +1667,19 @@ namespace ModernVoicesConfig
                 return;
             }
             if (m.Msg == WM_ERASEBKGND && Shaded) { m.Result = (IntPtr)1; return; }      // (the picture covers it all: no flicker)
+            // (0.20.1) Dark, a slider is erased to the window's background, not Windows' light grey for
+            // sliders (its class brush): that showed as a flash of light before each repaint, e.g. Boost and
+            // Amplify when some rows were selected.
+            if (m.Msg == WM_ERASEBKGND && Fade.HasValue && m.WParam != IntPtr.Zero)
+            {
+                try
+                {
+                    using (Graphics g = Graphics.FromHdc(m.WParam)) using (SolidBrush back = new SolidBrush(BackColor)) { g.FillRectangle(back, ClientRectangle); }
+                    m.Result = (IntPtr)1;
+                    return;
+                }
+                catch (Exception) { }
+            }
             if (m.Msg == WM_PRINTCLIENT && Shaded && m.WParam != IntPtr.Zero)
             {
                 // Into a picture (DrawToBitmap, the screenshots): the faded drawing likewise.
@@ -1681,6 +1694,20 @@ namespace ModernVoicesConfig
             }
             if (m.Msg == WM_PAINT) { DrawnShaded = false; }
             base.WndProc(ref m);
+        }
+        // (For the build's test: the colour the slider is erased to before it is painted.)
+        public Color ErasedTo()
+        {
+            using (Bitmap picture = new Bitmap(8, 8, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(picture))
+                {
+                    g.Clear(Color.Magenta);
+                    IntPtr dc = g.GetHdc();
+                    try { SendMessage(Handle, WM_ERASEBKGND, dc, IntPtr.Zero); } finally { g.ReleaseHdc(dc); }
+                }
+                return picture.GetPixel(4, 4);
+            }
         }
         // Windows' own drawing of the slider, faded towards its background.
         Bitmap Render()
@@ -7526,6 +7553,13 @@ namespace ModernVoicesConfig
                     Check(greyBar.DrawnShaded, "dark, a greyed out slider is drawn faded (" + greyBar.DrawnShaded + ")");
                     Check(greyBar.BrightestAfter < greyBar.BrightestBefore, "dark, the faded slider is darker than Windows' own: lightest pixel " +
                         greyBar.BrightestBefore + " -> " + greyBar.BrightestAfter);
+                    ShadedBar shownBar = ui.SpeedBar as ShadedBar;
+                    if (shownBar != null)
+                    {
+                        Color erased = shownBar.ErasedTo(), backColour = shownBar.BackColor;
+                        Check(erased.R == backColour.R && erased.G == backColour.G && erased.B == backColour.B,
+                            "dark, a slider is erased to the window's background, not light grey: " + erased + " (background " + backColour + ")");
+                    }
                     ui.Picture(Path.Combine(folder, "override-greyed-dark.png"));
                     Theme.Override = themeWas;
                     ui.ApplyTheme();
