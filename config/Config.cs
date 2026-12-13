@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.20.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.20.2.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1636,7 +1636,7 @@ namespace ModernVoicesConfig
     // came out doubled or in the wrong place). Enabled, or light: Windows' own drawing, untouched.
     public class ShadedBar : TrackBar
     {
-        public static double? Fade;            // how much of Windows' drawing is kept (0.4: 40%); null: light, untouched
+        public static double? Fade;            // how much of Windows' drawing is kept (0.3: 30%); null: light, untouched
         [StructLayout(LayoutKind.Sequential)] struct PAINTSTRUCT
         {
             public IntPtr hdc; public int fErase; public int Left, Top, Right, Bottom; public int fRestore, fIncUpdate;
@@ -3982,7 +3982,7 @@ namespace ModernVoicesConfig
                 if (Native.DwmSetWindowAttribute(Handle, 20, ref on, 4) != 0) { Native.DwmSetWindowAttribute(Handle, 19, ref on, 4); }
             }
             catch (Exception) { }
-            ShadedBar.Fade = palette.Dark ? 0.4 : (double?)null;      // (greyed out sliders, dark: faded to 40%, 0.20.0)
+            ShadedBar.Fade = palette.Dark ? 0.3 : (double?)null;      // (greyed out sliders, dark: faded to 30%, 0.20.2; 40% in 0.20.0)
             foreach (Control child in Controls) { ThemeOn(child, palette); }
             if (gapGrid != null && Sliders.ContainsKey("Sentence gap")) { ShadeOwnPauses(); }      // (greyed or not, after the theme's colours)
             ThemeMenu();
