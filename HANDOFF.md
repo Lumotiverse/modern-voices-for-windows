@@ -48,6 +48,13 @@ font and icon" 17,060 ms SLOW, every other step under 100 ms. I WRONGLY took it 
 install (he had only pasted the slow entry; the log had others): it was NOT. So the 17 s first font happens
 at random times, not only after installs, and the warm-up below doesn't address it (harmless; kept). Asked
 him for the whole log to compare normal starts' first-font time and how often it happens.
+His whole log (8 starts, 13 Dec 06:23-10:15, from Config and the Start menu): "first font and icon" is
+726-750 ms on EVERY normal start (about 3/4 of a ~1 s open), 1004 ms once (08:12, after ~1 h 50 idle),
+17,060 ms once (10:15, ~2 h after the last open). Everything else identical each time. Config's 0.19.0
+slow start was 17.6-18.0 s in the same step: a near-fixed ~17-18 s. Leading guess (not proven): .NET/GDI+
+loads Windows' whole installed-font list for the first font of each process; 750 ms suggests many fonts
+installed (he is a graphic designer), and ~17 s is that list read cold from disk / the font cache rebuilt.
+Asked him for his font counts (Windows\Fonts and per-user fonts) and whether he uses a font manager.
 1. `ModernVoicesReader.exe --warm` (`Program.Warm`): the Reader's fonts (Segoe UI 9-14, bold, MDL2 11),
    measured with TextRenderer and GDI+, and its icon; no window; exit 0.
 2. Install.ps1 (interactive path): starts Config's and the Reader's --warm together, waits up to 90 s in all
