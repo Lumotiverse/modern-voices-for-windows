@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (13 Dec 2026): 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (13 Dec 2026): 0.20.6 built (Opening the Reader window + Reader start-up log, see its section; ask for his Reader-start.log after slow opens), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +40,27 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.20.6 (13 Dec 2026): "Opening the Reader..." window, Reader start-up log (Opus 5.5)
+
+His report: the Reader is sometimes slow to open, both the first open after a restart/install and at other
+times, from Config and from the Start menu. He asked for a loading popup (also to stop repeat clicks
+starting several Readers) and a timing log.
+1. **Config, `OpenReader`**: shows `OpeningWindow("Opening the Reader...")` (borderless, palette.Input, 2 px
+   TabOn edge like "Powered by", centred over Config, AppStarting pointer) BEFORE `Process.Start`, so it
+   covers Windows' check too. A 150 ms Timer closes it when the new process has a main window (`Refresh`,
+   `MainWindowHandle`; the Reader's "already open" question counts), has exited, or after 60 s. While
+   `readerOpening` is set, Open Reader clicks do nothing (button not greyed: flat buttons grey badly).
+   Self-test checks the window is made and the text fits; picture `opening-reader.png`.
+   Not covered: Start menu double-starts (the Reader's mutex question already handles a second copy).
+2. **Reader, `Startup` class**: marks from `Main` (Begin) through the constructor (first font/icon,
+   `new SpeechSynthesizer`, Build, FillVoices with count, Restore with kept text length), window built,
+   Shown, first Application.Idle (then Save). Before Main: process StartTime vs now; from Config, the click
+   time comes in env `MODERNVOICES_CLICKED` (UTC ticks, cleared after reading), so the log shows Windows'
+   check + process creation separately. Header: date, version, Windows uptime (to spot after-restart
+   starts). Steps >= 1000 ms get "SLOW". Last 30 starts in `%AppData%\Modern Voices Reader\Reader-start.log`
+   (uninstall removes that folder already). Self-test never begins it (Mark/Save are no-ops).
+   Remove once the slow step is found and fixed.
 
 ## 0.20.4 (13 Dec 2026): Voice column, Preview beside the title, double-click a handle to reset (Opus 5.5)
 

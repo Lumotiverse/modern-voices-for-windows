@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.20.5.0")]
+[assembly: System.Reflection.AssemblyVersion("0.20.6.0")]
 
 namespace ModernVoicesReader
 {
@@ -1479,12 +1479,17 @@ namespace ModernVoicesReader
             Size = new Size(Px(950), Px(640));
             Padding = new Padding(Px(8));
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
+            Startup.Mark("first font and icon");
             synth = new SpeechSynthesizer();
+            Startup.Mark("Windows' speech started");
             symbolFont = new Font("Segoe MDL2 Assets", 11f);
             symbols = symbolFont.Name == "Segoe MDL2 Assets";
             Build();
+            Startup.Mark("controls made");
             FillVoices();
+            Startup.Mark("voices listed (" + voiceBox.Items.Count + ")");
             Restore();
+            Startup.Mark("settings and kept text put back (" + box.TextLength + " characters)");
             synth.SpeakProgress += OnProgress;
             synth.SpeakCompleted += OnCompleted;
             tick = new Timer();
@@ -3291,6 +3296,106 @@ namespace ModernVoicesReader
 
     // ---------------------------------------------------------------- starting
 
+    // 0.20.6 (his ask): how long each step of starting takes, to find why the Reader is sometimes slow to
+    // open. The last 30 starts, newest at the end, in %AppData%\Modern Voices Reader\Reader-start.log
+    // (removed on uninstall with that folder). Each line: the time it took since the line before, then
+    // since the click (when opened from Config's Open Reader, which passes the click's time in
+    // MODERNVOICES_CLICKED) or since Windows created the process. Remove once the slow start is found.
+    public static class Startup
+    {
+        static Stopwatch clock;
+        static DateTime began;
+        static StringBuilder lines;
+        static double last, offset;
+        const int Kept = 30;
+
+        public static void Begin()
+        {
+            clock = Stopwatch.StartNew();
+            began = DateTime.UtcNow;
+            lines = new StringBuilder();
+            try
+            {
+                lines.AppendLine("Start at " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) +
+                    ", version " + typeof(Startup).Assembly.GetName().Version +
+                    ", Windows up for " + Minutes(Environment.TickCount & int.MaxValue) + ".");
+                DateTime created = DateTime.MinValue;
+                try { using (Process me = Process.GetCurrentProcess()) { created = me.StartTime.ToUniversalTime(); } } catch (Exception) { }
+                long ticks;
+                string clicked = Environment.GetEnvironmentVariable("MODERNVOICES_CLICKED");
+                if (!string.IsNullOrEmpty(clicked) && long.TryParse(clicked, NumberStyles.Integer, CultureInfo.InvariantCulture, out ticks))
+                {
+                    // (Cleared, so a program the Reader starts doesn't inherit it.)
+                    Environment.SetEnvironmentVariable("MODERNVOICES_CLICKED", null);
+                    DateTime click = new DateTime(ticks, DateTimeKind.Utc);
+                    offset = (began - click).TotalMilliseconds;
+                    lines.AppendLine("  Opened from Config's Open Reader.");
+                    if (created != DateTime.MinValue)
+                    {
+                        Line("Windows checked and created the program", (created - click).TotalMilliseconds, (created - click).TotalMilliseconds);
+                        Line(".NET started, Reader's code begins", (began - created).TotalMilliseconds, offset);
+                    }
+                    else { Line("click to Reader's code beginning", offset, offset); }
+                }
+                else if (created != DateTime.MinValue)
+                {
+                    offset = (began - created).TotalMilliseconds;
+                    lines.AppendLine("  Opened from the Start menu, a file or a shortcut (the wait before Windows created the program is not known).");
+                    Line(".NET started, Reader's code begins", offset, offset);
+                }
+            }
+            catch (Exception) { }
+        }
+
+        static string Minutes(int ms)
+        {
+            int m = ms / 60000;
+            return m < 60 ? m + " min" : (m / 60) + " h " + (m % 60) + " min";
+        }
+
+        static void Line(string what, double step, double total)
+        {
+            lines.AppendLine("  " + Ms(step).PadLeft(9) + Ms(total).PadLeft(10) + "   " + what + (step >= 1000 ? "   SLOW" : ""));
+        }
+
+        static string Ms(double ms) { return Math.Max(0, Math.Round(ms)).ToString("0", CultureInfo.InvariantCulture) + " ms"; }
+
+        public static void Mark(string what)
+        {
+            if (clock == null) { return; }
+            double now = clock.Elapsed.TotalMilliseconds;
+            Line(what, now - last, now + offset);
+            last = now;
+        }
+
+        // Adds this start to the file, keeping the last Kept starts. Once only.
+        public static void Save(string folder)
+        {
+            if (clock == null) { return; }
+            try
+            {
+                Directory.CreateDirectory(folder);
+                string file = Path.Combine(folder, "Reader-start.log");
+                List<string> starts = new List<string>();
+                if (File.Exists(file))
+                {
+                    StringBuilder one = null;
+                    foreach (string line in File.ReadAllLines(file, Encoding.UTF8))
+                    {
+                        if (line.StartsWith("Start at ")) { if (one != null) { starts.Add(one.ToString()); } one = new StringBuilder(); }
+                        if (one != null) { one.AppendLine(line); }
+                    }
+                    if (one != null) { starts.Add(one.ToString()); }
+                }
+                starts.Add(lines.ToString());
+                if (starts.Count > Kept) { starts.RemoveRange(0, starts.Count - Kept); }
+                File.WriteAllText(file, string.Join("", starts.ToArray()), new UTF8Encoding(false));
+            }
+            catch (Exception) { }
+            clock = null;
+        }
+    }
+
     public static class Program
     {
         [DllImport("user32.dll")]
@@ -3299,6 +3404,7 @@ namespace ModernVoicesReader
         [STAThread]
         public static int Main(string[] args)
         {
+            Startup.Begin();
             try { SetProcessDPIAware(); } catch (Exception) { }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -3308,11 +3414,17 @@ namespace ModernVoicesReader
             System.Threading.Mutex running = new System.Threading.Mutex(true, "ModernVoicesReader.Running", out first);
             if (!first && !AnotherWanted()) { return 0; }
             string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Modern Voices Reader");
+            Startup.Mark(first ? "checked no other Reader is open" : "asked about the Reader already open");
             // The busy pointer over the program until its window is up.
             Application.UseWaitCursor = true;
             Cursor.Current = Cursors.WaitCursor;
             MainForm form = new MainForm(new Store(folder), false);
-            form.Shown += delegate { Application.UseWaitCursor = false; Cursor.Current = Cursors.Default; };
+            Startup.Mark("window built");
+            form.Shown += delegate { Application.UseWaitCursor = false; Cursor.Current = Cursors.Default; Startup.Mark("window shown"); };
+            // (Idle: the window has drawn and takes clicks. The log is written then.)
+            EventHandler ready = null;
+            ready = delegate { Application.Idle -= ready; Startup.Mark("window drawn and ready"); Startup.Save(folder); };
+            Application.Idle += ready;
             // A file given to the program (dropped on it, or "Open with") is opened.
             if (args.Length >= 1 && File.Exists(args[0]))
             {

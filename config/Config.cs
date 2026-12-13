@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.20.5.0")]
+[assembly: System.Reflection.AssemblyVersion("0.20.6.0")]
 
 namespace ModernVoicesConfig
 {
@@ -4310,17 +4310,77 @@ namespace ModernVoicesConfig
         }
 
         public static string ReaderExe { get { return Path.Combine(Path.Combine(App.Folder, "reader"), "ModernVoicesReader.exe"); } }
+        // Opening the Reader can take a few seconds (Windows checks the program, then it starts Windows' speech
+        // and lists the voices). 0.20.6 (his ask): a small "Opening the Reader..." window shows at once, over
+        // Config, until a window of the new Reader is up (its own, or its "already open" question), it has
+        // ended, or 60 s have passed; clicks on Open Reader meanwhile do nothing, so they can't start several
+        // Readers. The click's time goes to the Reader (MODERNVOICES_CLICKED) for its start-up log.
+        Form readerOpening;
+        public bool ReaderOpening { get { return readerOpening != null; } }
+
         void OpenReader()
         {
+            if (readerOpening != null) { return; }
             string exe = ReaderExe;
             if (!File.Exists(exe)) { StatusLabel.Text = "The Reader is not installed (" + exe + " is missing)."; return; }
+            DateTime clicked = DateTime.UtcNow;
+            Form window = OpeningWindow("Opening the Reader\u2026");
+            readerOpening = window;
+            window.Show(this);
+            window.Update();
+            Process reader = null;
             try
             {
                 ProcessStartInfo start = new ProcessStartInfo(exe);
                 start.UseShellExecute = false; start.WorkingDirectory = Path.GetDirectoryName(exe);
-                using (Process.Start(start)) { }
+                start.EnvironmentVariables["MODERNVOICES_CLICKED"] = clicked.Ticks.ToString(CultureInfo.InvariantCulture);
+                reader = Process.Start(start);
             }
             catch (Exception e) { StatusLabel.Text = "Could not open the Reader: " + e.Message; }
+            Timer watch = new Timer();
+            MethodInvoker finish = delegate
+            {
+                watch.Stop(); watch.Dispose();
+                if (reader != null) { reader.Dispose(); }
+                try { window.Close(); window.Dispose(); } catch (Exception) { }
+                readerOpening = null;
+            };
+            if (reader == null) { finish(); return; }
+            watch.Interval = 150;
+            watch.Tick += delegate
+            {
+                bool up;
+                try { reader.Refresh(); up = reader.HasExited || reader.MainWindowHandle != IntPtr.Zero; }
+                catch (Exception) { up = true; }
+                if (up || (DateTime.UtcNow - clicked).TotalSeconds > 60) { finish(); }
+            };
+            watch.Start();
+        }
+
+        // A small window with one line on it, centred over Config, in the theme's colours with the same edge
+        // as the "Powered by" window. Not a dialog: Config goes on drawing under it.
+        public Form OpeningWindow(string text)
+        {
+            Form window = new Form();
+            window.Text = App.Name; window.Font = new Font(Font.FontFamily, Font.Size + 2f);
+            window.FormBorderStyle = FormBorderStyle.None; window.ShowInTaskbar = false;
+            window.StartPosition = FormStartPosition.Manual;
+            window.BackColor = palette.Input; window.ForeColor = palette.Text;
+            window.Cursor = Cursors.AppStarting;
+            Label words = new Label();
+            words.Text = text; words.AutoSize = false; words.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+            words.BackColor = palette.Input; words.ForeColor = palette.Text; words.Font = window.Font;
+            Size need = TextRenderer.MeasureText(text, window.Font);
+            window.ClientSize = new Size(need.Width + Px(64), need.Height + Px(40));
+            words.Bounds = new Rectangle(Px(2), Px(2), window.ClientSize.Width - Px(4), window.ClientSize.Height - Px(4));
+            window.Controls.Add(words);
+            window.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                using (Pen edge = new Pen(palette.TabOn, Px(2))) { e.Graphics.DrawRectangle(edge, Px(1), Px(1), window.ClientSize.Width - Px(2), window.ClientSize.Height - Px(2)); }
+            };
+            Rectangle over = Bounds;
+            window.Location = new Point(over.Left + (over.Width - window.Width) / 2, over.Top + (over.Height - window.Height) / 2);
+            return window;
         }
 
         // Shows one of the tabs' pages; its button stands out.
@@ -7534,6 +7594,15 @@ namespace ModernVoicesConfig
                     Check(corner.Name == "close" && corner.Text.Length == 1 && corner.Bounds.Contains(new Point(powered.ClientSize.Width - 16, 16)),
                         "its X is in the top right corner, over the rest");
                     if (pictures) { SavePicture(powered, Path.Combine(folder, "powered-by.png")); }
+                }
+                // 0.20.6: the "Opening the Reader..." window (made, not opened: the test doesn't start the Reader).
+                using (Form opening = ui.OpeningWindow("Opening the Reader\u2026"))
+                {
+                    Control words = opening.Controls[0];
+                    Check(words.Text == "Opening the Reader\u2026" && opening.FormBorderStyle == FormBorderStyle.None && !opening.ShowInTaskbar &&
+                        TextRenderer.MeasureText(words.Text, words.Font).Width < words.Width,
+                        "\"Opening the Reader\" fits its small window (" + opening.ClientSize.Width + " x " + opening.ClientSize.Height + ")");
+                    if (pictures) { SavePicture(opening, Path.Combine(folder, "opening-reader.png")); }
                 }
                 // In the language chosen when installing, above the English (each one offered has its words).
                 string installWas = Languages.InstallLanguage;
