@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.20.3.0")]
+[assembly: System.Reflection.AssemblyVersion("0.20.4.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1649,6 +1649,27 @@ namespace ModernVoicesConfig
         public bool DrawnShaded;               // (for the build's test: the last paint was the faded one)
         public int BrightestBefore, BrightestAfter;   // (for the build's test: the lightest pixel, Windows' and faded)
         bool rendering;                        // (while Windows draws into the picture: its own drawing only)
+        // (0.20.4) A double click on the handle: Reset for this slider alone (set by the window). Windows'
+        // sliders don't report double clicks, so two presses on the handle close enough in time and place count.
+        public event EventHandler HandleDoubleClick;
+        int lastDownAt; Point lastDownWhere; bool lastDownOnHandle;
+        const int WM_LBUTTONDOWN = 0x0201, TBM_GETTHUMBRECT = 0x0419;
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, ref RECT lParam);
+        public Rectangle HandleBounds
+        {
+            get { RECT r = new RECT(); SendMessage(Handle, TBM_GETTHUMBRECT, IntPtr.Zero, ref r); return Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom); }
+        }
+        public void PressHandle(Point where)      // (a press at a point; the window's and the build's test's)
+        {
+            bool onHandle = HandleBounds.Contains(where);
+            int now = Environment.TickCount;
+            Size room = SystemInformation.DoubleClickSize;
+            bool twice = onHandle && lastDownOnHandle && unchecked(now - lastDownAt) <= SystemInformation.DoubleClickTime &&
+                Math.Abs(where.X - lastDownWhere.X) <= room.Width && Math.Abs(where.Y - lastDownWhere.Y) <= room.Height;
+            lastDownAt = now; lastDownWhere = where; lastDownOnHandle = onHandle && !twice;
+            if (twice && HandleDoubleClick != null) { HandleDoubleClick(this, EventArgs.Empty); }
+        }
         bool Shaded { get { return !Enabled && Fade.HasValue && IsHandleCreated && !rendering; } }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
         protected override void WndProc(ref Message m)
@@ -1693,6 +1714,11 @@ namespace ModernVoicesConfig
                 catch (Exception) { }
             }
             if (m.Msg == WM_PAINT) { DrawnShaded = false; }
+            if (m.Msg == WM_LBUTTONDOWN && Enabled)
+            {
+                int xy = unchecked((int)(long)m.LParam);
+                PressHandle(new Point((short)(xy & 0xFFFF), (short)((xy >> 16) & 0xFFFF)));
+            }
             base.WndProc(ref m);
         }
         // (For the build's test: the colour the slider is erased to before it is painted.)
@@ -1955,6 +1981,7 @@ namespace ModernVoicesConfig
         // The Voice manager list's columns (their places as made; the person may drag them into another order,
         // all but the speaker, which stays at the far left). Since 0.18.16: no Folder column (the right-click
         // menu opens it), On disk is Size, Gender before Accent.
+        public const string LongVoiceName = "Northern English Male";      // (0.20.4: the Voice column fits it in full)
         public const int IconColumn = 0, VoiceColumn = 1, SpeakerColumn = 2, NickColumn = 3, GenderColumn = 4, AccentColumn = 5, DefaultColumn = 6, SizeColumn = 7;
         public static readonly string[] InstalledHeadings = { "", "Voice", "Speaker", "Nickname", "Gender", "Accent", "Default", "Size" };      // ("Windows default" until 0.19.6)
         public RowSorter InstalledSorter, AddSorter;
@@ -2566,6 +2593,7 @@ namespace ModernVoicesConfig
             }
             SpeedBar.ValueChanged += GlobalBarMoved;
             foreach (Slider s in GlobalBars.Values) { s.Bar.ValueChanged += GlobalBarMoved; }
+            WireHandleResets();
 
             UpdateWordList();
             ApplyButton.Click += delegate { Apply(); };
@@ -2998,6 +3026,30 @@ namespace ModernVoicesConfig
                 int taken = Math.Min(hintNeeds - widths[NickColumn], Math.Max(0, widths[AccentColumn] - accentNeeds));
                 widths[NickColumn] = hintNeeds; widths[AccentColumn] -= taken;
             }
+            // (0.20.4, his ask) Voice wide enough for "Northern English Male" in full; Speaker, Nickname and
+            // Size give up the room, a share each, none below what it needs ("Add nickname" stays whole).
+            int voiceNeeds = TextRenderer.MeasureText(LongVoiceName, voiceListFont).Width + Px(14);
+            if (voiceNeeds > widths[VoiceColumn])
+            {
+                int[] givers = { SpeakerColumn, NickColumn, SizeColumn };
+                int[] floors = {
+                    Math.Max(TextRenderer.MeasureText(InstalledHeadings[SpeakerColumn], voiceListFont).Width, TextRenderer.MeasureText("p999", voiceListFont).Width) + Px(14),
+                    hintNeeds,
+                    Math.Max(TextRenderer.MeasureText(InstalledHeadings[SizeColumn], voiceListFont).Width, TextRenderer.MeasureText("999 MB", voiceListFont).Width) + Px(14) };
+                int wanted = voiceNeeds - widths[VoiceColumn];
+                for (int round = 0; round < 3 && wanted > 0; round++)
+                {
+                    int left = 0;
+                    for (int g = 0; g < givers.Length; g++) { if (widths[givers[g]] > floors[g]) { left++; } }
+                    if (left == 0) { break; }
+                    int share = Math.Max(1, (wanted + left - 1) / left);
+                    for (int g = 0; g < givers.Length && wanted > 0; g++)
+                    {
+                        int give = Math.Min(Math.Min(share, wanted), Math.Max(0, widths[givers[g]] - floors[g]));
+                        widths[givers[g]] -= give; widths[VoiceColumn] += give; wanted -= give;
+                    }
+                }
+            }
             for (int c = 0; c < InstalledHeadings.Length; c++)
             {
                 int needs = c == IconColumn ? 0 : TextRenderer.MeasureText(InstalledHeadings[c], voiceListFont).Width + Px(10);
@@ -3297,11 +3349,13 @@ namespace ModernVoicesConfig
             GlobalPreview.Anchor = AnchorStyles.None;
             hearLine.Controls.Add(Beside("Preview with")); hearLine.Controls.Add(PreviewVoiceBox);
             KeepWidth(GlobalPreview);
-            // (0.19.6) The title at the left, the Preview button in the middle, "Preview with" and its list at
-            // the right: two equal columns either side of the button's.
+            // (0.20.4, his ask) The title at the left with the Preview button just after it (as Reset follows
+            // "Modify ..." on the Voice Modifier), "Preview with" and its list at the right (was: the button
+            // in the middle, 0.19.6).
             TableLayoutPanel titleLine = Line("auto", "auto", "auto");
-            titleLine.ColumnStyles[0] = new ColumnStyle(SizeType.Percent, 50f);
-            titleLine.ColumnStyles[2] = new ColumnStyle(SizeType.Percent, 50f);
+            titleLine.ColumnStyles[2] = new ColumnStyle(SizeType.Percent, 100f);
+            GlobalPreview.Anchor = AnchorStyles.Left;
+            GlobalPreview.Margin = new Padding(Px(16), GlobalPreview.Margin.Top, GlobalPreview.Margin.Right, GlobalPreview.Margin.Bottom);
             titleLine.Controls.Add(SpeedTitle, 0, 0); titleLine.Controls.Add(GlobalPreview, 1, 0); titleLine.Controls.Add(hearLine, 2, 0);
             Row(page, titleLine);
             // (How far the title's line was from Dictation speed's before 0.19.5: "Preview with" stood between them.)
@@ -5050,7 +5104,7 @@ namespace ModernVoicesConfig
                 Sliders["Comma gap"].Bar.Value = Clamp(shown.Comma, -Store.CommaOffsetLimit, Store.CommaOffsetLimit);
                 Sliders["Paragraph gap"].Bar.Value = Clamp(shown.Paragraph, -Store.ParagraphOffsetLimit, Store.ParagraphOffsetLimit);
                 Sliders["Own variation"].Bar.Value = Clamp(Math.Round((variationOwn ?? GlobalVariation()) / 5.0) * 5, 0, Store.VariationLimit);
-                variationMoved = false; variationStoredForRow = variationOwn.HasValue;
+                variationMoved = false; variationStoredForRow = variationOwn.HasValue; variationCleared = false;
                 Sliders["Volume"].Bar.Value = Clamp(Math.Round(peak * 10, MidpointRounding.AwayFromZero) * 10, 0, (int)(Store.MaxPeak * 100));
                 Sliders["Boost"].Bar.Value = Clamp(Math.Round(boost * 10), 10, (int)(App.MaxBoost * 10));
                 Sliders["Speed"].Bar.Value = Clamp(Math.Round(100 / lengthScale), 25, 200);
@@ -5094,6 +5148,7 @@ namespace ModernVoicesConfig
             int variationShown = Sliders["Own variation"].Bar.Value;
             double? variationStored = number >= 0 ? Store.GetSpeaker(row.Dir, number).Variation : Store.GetVoiceVariation(row.Dir);
             double? variation = variationStored.HasValue || variationMoved ? (double?)variationShown : null;
+            if (variationCleared && !variationMoved) { variation = null; }      // (0.20.4: its handle double clicked)
             if (variation.HasValue) { variationStoredForRow = true; }
             try
             {
@@ -5105,9 +5160,11 @@ namespace ModernVoicesConfig
                     Store.SetVoice(row.Dir, peak, boost, lengthScale);
                     Store.SetVoicePauses(row.Dir, OwnBox.Checked, sentence, comma, paragraph);
                     if (variation.HasValue) { Store.SetVoiceVariation(row.Dir, variation.Value); }
+                    else if (variationCleared) { Store.ClearVoiceVariation(row.Dir); }
                 }
             }
             catch (Exception e) { MessageBox.Show(this, "Could not save the settings: " + e.Message, App.Name); }
+            if (!variation.HasValue) { variationCleared = false; }
         }
 
         // (0.19.15) A row with no variation of its own (and its slider not moved) shows the one for all voices.
@@ -5137,6 +5194,43 @@ namespace ModernVoicesConfig
             return number;
         }
 
+        // (0.20.4, his ask) A double click on a slider's handle sets that slider alone as its Reset would:
+        // Voice Modifier: speed the maker's, Boost and Amplify the defaults, the override pauses "no change",
+        // its Voice variation back to following the one for all voices; Speed & Pauses: the defaults.
+        void WireHandleResets()
+        {
+            OnHandleDoubleClick(Sliders["Volume"].Bar, delegate { Sliders["Volume"].Bar.Value = (int)(App.DefaultPeak * 100); });
+            OnHandleDoubleClick(Sliders["Boost"].Bar, delegate { Sliders["Boost"].Bar.Value = (int)(App.DefaultBoost * 10); });
+            OnHandleDoubleClick(Sliders["Speed"].Bar, delegate
+            {
+                if (CurrentInstalled != null) { Sliders["Speed"].Bar.Value = Clamp(Math.Round(100 / Store.MakerLengthScale(CurrentInstalled.Dir)), 25, 200); }
+            });
+            foreach (string k in GapKeys) { string key = k; OnHandleDoubleClick(Sliders[key].Bar, delegate { Sliders[key].Bar.Value = 0; }); }
+            OnHandleDoubleClick(Sliders["Own variation"].Bar, delegate { ResetOwnVariation(); });
+            OnHandleDoubleClick(SpeedBar, delegate { SpeedBar.Value = Store.SpeedDefault; });
+            OnHandleDoubleClick(VariationBar, delegate { VariationBar.Value = Store.VariationDefault; });
+            OnHandleDoubleClick(GlobalBars["Sentence gap"].Bar, delegate { GlobalBars["Sentence gap"].Bar.Value = Store.SentenceDefault; });
+            OnHandleDoubleClick(GlobalBars["Comma gap"].Bar, delegate { GlobalBars["Comma gap"].Bar.Value = Store.CommaDefault; });
+            OnHandleDoubleClick(GlobalBars["Paragraph gap"].Bar, delegate { GlobalBars["Paragraph gap"].Bar.Value = Store.ParagraphDefault; });
+        }
+        static void OnHandleDoubleClick(TrackBar bar, MethodInvoker reset)
+        {
+            ShadedBar shaded = bar as ShadedBar;
+            if (shaded != null) { shaded.HandleDoubleClick += delegate { if (bar.Enabled) { reset(); } }; }
+        }
+        // The selected row's own Voice variation taken away: it follows the one for all voices again.
+        bool variationCleared;      // (the next save writes no variation of its own)
+        public void ResetOwnVariation()
+        {
+            if (CurrentInstalled == null) { return; }
+            variationMoved = false; variationStoredForRow = false; variationCleared = true;
+            bool was = Filling;
+            Filling = true;
+            try { Sliders["Own variation"].Bar.Value = Clamp(Math.Round(VariationBar.Value / 5.0) * 5, 0, Store.VariationLimit); }
+            finally { Filling = was; }
+            UpdateSliderLabels();
+            saveTimer.Stop(); SaveSettings();
+        }
         void ResetSettings()
         {
             if (CurrentInstalled == null) { return; }
@@ -6720,6 +6814,54 @@ namespace ModernVoicesConfig
                         "row to row, the sound sliders are never greyed out (" + greyedSwitching + " times, usable " + usable + "); nothing selected greys them " +
                         greyedEmpty + "; the frames are drawn off screen " + (soundFrame != null && soundFrame.Buffered));
                 }
+                // (0.20.4) The Voice column fits "Northern English Male" in full; "Add nickname" still whole.
+                {
+                    int voiceWidth = ui.InstalledList.Columns[ConfigForm.VoiceColumn].Width;
+                    int longName = TextRenderer.MeasureText(ConfigForm.LongVoiceName, ui.InstalledList.Font).Width;
+                    Check(voiceWidth >= longName + 8 && nickWidth >= hintWidth,
+                        "the Voice column is " + voiceWidth + " px, '" + ConfigForm.LongVoiceName + "' needs " + longName + " (+8); Nickname " + nickWidth + " for '" +
+                        ConfigForm.NickHint + "' " + hintWidth + "; Speaker " + ui.InstalledList.Columns[ConfigForm.SpeakerColumn].Width + ", Size " + ui.InstalledList.Columns[ConfigForm.SizeColumn].Width);
+                }
+                // (0.20.4) A double click on a slider's handle resets that slider alone.
+                if (ui.InstalledList.Items.Count > 0)
+                {
+                    ui.ShowPage(0);
+                    ui.InstalledList.Items[0].Selected = true;
+                    Settle(50);
+                    ShadedBar boostBar = (ShadedBar)ui.Sliders["Boost"].Bar;
+                    int boostWas = boostBar.Value, volumeWas = ui.Sliders["Volume"].Bar.Value;
+                    boostBar.Value = 20;
+                    Settle(20);
+                    Rectangle handle = boostBar.HandleBounds;
+                    Point middle = new Point(handle.X + handle.Width / 2, handle.Y + handle.Height / 2);
+                    boostBar.PressHandle(middle);
+                    bool afterOne = boostBar.Value == 20;
+                    boostBar.PressHandle(middle);
+                    int boostReset = boostBar.Value;
+                    bool volumeKept = ui.Sliders["Volume"].Bar.Value == volumeWas;
+                    // A press off the handle, then on it: not a double click.
+                    boostBar.Value = 20; Settle(20);
+                    boostBar.PressHandle(new Point(2, middle.Y));
+                    handle = boostBar.HandleBounds; middle = new Point(handle.X + handle.Width / 2, handle.Y + handle.Height / 2);
+                    boostBar.PressHandle(middle);
+                    bool offHandleKept = boostBar.Value == 20;
+                    boostBar.Value = boostWas;
+                    Settle(300);
+                    ui.ShowPage(1);
+                    Settle(50);
+                    ShadedBar speedAll = (ShadedBar)ui.SpeedBar;
+                    int speedAllWas = speedAll.Value;
+                    speedAll.Value = 150; Settle(20);
+                    handle = speedAll.HandleBounds; middle = new Point(handle.X + handle.Width / 2, handle.Y + handle.Height / 2);
+                    speedAll.PressHandle(middle); speedAll.PressHandle(middle);
+                    int speedAllReset = speedAll.Value;
+                    speedAll.Value = speedAllWas;
+                    Settle(300);
+                    ui.ShowPage(0);
+                    Check(afterOne && boostReset == (int)(App.DefaultBoost * 10) && volumeKept && offHandleKept && speedAllReset == Store.SpeedDefault,
+                        "a double click on a handle resets that slider alone: Boost 2.0x -> " + boostReset / 10.0 + "x (one press: unchanged " + afterOne + "; Amplify kept " + volumeKept +
+                        "; a press off the handle first: unchanged " + offHandleKept + "); Speed & Pauses' speed 150% -> " + speedAllReset + "%");
+                }
                 // (0.18.24) The tip over a name shows with a row selected, after a click, as it does without.
                 if (ui.InstalledList.Items.Count > 1)
                 {
@@ -7060,18 +7202,19 @@ namespace ModernVoicesConfig
                 Check(Math.Abs(speedRight - variationRight) <= 1,
                     "Speed and pauses: its sliders stand in the same columns");
                 // (0.19.6) Its title's words start on the frame's left line; "Preview with" and its list end on its
-                // right line; the Preview button in the middle; all on one line.
+                // right line; (0.20.4) the Preview button just after the title; all on one line.
                 int globalLeft = ui.GlobalFrame.PointToScreen(Point.Empty).X;
                 int titleWords = ui.SpeedTitle.PointToScreen(Point.Empty).X + ConfigForm.InsetFor(ui.SpeedTitle.Font);
                 int globalRight = ui.GlobalFrame.PointToScreen(new Point(ui.GlobalFrame.Width, 0)).X;
                 int hearRight = ui.PreviewVoiceBox.PointToScreen(new Point(ui.PreviewVoiceBox.Width, 0)).X;
-                int buttonMiddle = ui.GlobalPreview.PointToScreen(new Point(ui.GlobalPreview.Width / 2, 0)).X, frameMiddle = (globalLeft + globalRight) / 2;
+                int buttonLeft = ui.GlobalPreview.PointToScreen(Point.Empty).X, titleRight = ui.SpeedTitle.PointToScreen(new Point(ui.SpeedTitle.Width, 0)).X;
+                int resetGap = ui.ResetButton.PointToScreen(Point.Empty).X - ui.SoundLabel.PointToScreen(new Point(ui.SoundLabel.Width, 0)).X;
                 int titleMiddle = ui.SpeedTitle.PointToScreen(new Point(0, ui.SpeedTitle.Height / 2)).Y, hearMiddle = ui.PreviewVoiceBox.PointToScreen(new Point(0, ui.PreviewVoiceBox.Height / 2)).Y,
                     buttonMid = ui.GlobalPreview.PointToScreen(new Point(0, ui.GlobalPreview.Height / 2)).Y;
-                Check(Math.Abs(titleWords - globalLeft) <= 1 && Math.Abs(hearRight - globalRight) <= 2 && Math.Abs(buttonMiddle - frameMiddle) <= 4 &&
+                Check(Math.Abs(titleWords - globalLeft) <= 1 && Math.Abs(hearRight - globalRight) <= 2 && buttonLeft > titleRight && Math.Abs((buttonLeft - titleRight) - resetGap) <= 3 &&
                     Math.Abs(titleMiddle - hearMiddle) <= 3 && Math.Abs(titleMiddle - buttonMid) <= 3 && ui.SpeedTitle.Font.Size > ui.Font.Size,
                     "Speed and pauses: the title's words on the frame's left line (" + titleWords + ", " + globalLeft + "); the list ends on its right line (" + hearRight + ", " + globalRight +
-                    "); Preview in the middle (" + buttonMiddle + ", " + frameMiddle + "); one line (" + titleMiddle + ", " + hearMiddle + ", " + buttonMid + ")");
+                    "); Preview just after the title (" + (buttonLeft - titleRight) + " px after it; Reset " + resetGap + " px after Modify); one line (" + titleMiddle + ", " + hearMiddle + ", " + buttonMid + ")");
                 Check(ui.GlobalFrame.Contains(ui.SpeedBar) && ui.GlobalFrame.Contains(ui.GlobalBars["Paragraph gap"].Bar) && !ui.GlobalFrame.Contains(ui.VariationBar) &&
                     ui.AdvancedFrame.Contains(ui.VariationBar) && HasText(ui.AdvancedFrame, "Advanced setting") && !HasText(ui.GlobalFrame, "Reset to defaults") &&
                     ui.GlobalFrame.Width == ui.AdvancedFrame.Width,
