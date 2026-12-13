@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.20.8.0")]
+[assembly: System.Reflection.AssemblyVersion("0.20.9.0")]
 
 namespace ModernVoicesConfig
 {
@@ -524,7 +524,7 @@ namespace ModernVoicesConfig
     {
         const string Tokens64 = @"SOFTWARE\Microsoft\Speech\Voices\Tokens";
         const string Tokens32 = @"SOFTWARE\WOW6432Node\Microsoft\Speech\Voices\Tokens";
-        const string OurSettings = @"SOFTWARE\Modern Voices for Windows";
+        public const string OurSettings = @"SOFTWARE\Modern Voices for Windows";
         const string UserSpeech = @"Software\Microsoft\Speech\Voices";
 
         // A voice id is a catalogue key, or key#speaker for one speaker of a multi-speaker voice.
@@ -2634,7 +2634,13 @@ namespace ModernVoicesConfig
             ApplyTheme();
             // Windows' speed can be changed in its Speech settings, and the theme in the Reader, while the
             // window is open: looked at again whenever it comes to the front.
-            Activated += delegate { UpdateWindowsRate(); UpdateOutput(); ApplyTheme(); };
+            Activated += delegate { UpdateWindowsRate(); UpdateOutput(); ApplyTheme(); CheckNicknames(); };
+            // (0.20.9, his report) Nicknames given in the Reader while this window is open: looked for every
+            // second (and when it comes to the front), and the Voice manager's list redrawn when they change.
+            nickWatch = new Timer();
+            nickWatch.Interval = 1000;
+            nickWatch.Tick += delegate { CheckNicknames(); };
+            nickWatch.Start();
             ShowPage(InstalledList.Items.Count == 0 ? 3 : 0);
         }
 
@@ -4934,8 +4940,41 @@ namespace ModernVoicesConfig
 
         // The Voice manager's list, from what is installed now (a row for each installed speaker; one row for
         // a voice with one), the default voice marked.
+        // The nicknames as Windows has them now, and as the list last showed them.
+        Timer nickWatch;
+        string nicknamesSeen;
+        static string NicknamesNow()
+        {
+            StringBuilder all = new StringBuilder();
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(Voices.OurSettings + @"\Nicknames"))
+                {
+                    if (key != null)
+                    {
+                        string[] names = key.GetValueNames();
+                        Array.Sort(names, StringComparer.OrdinalIgnoreCase);
+                        foreach (string name in names) { all.Append(name).Append('=').Append(Convert.ToString(key.GetValue(name))).Append('|'); }
+                    }
+                }
+            }
+            catch (Exception) { }
+            return all.ToString();
+        }
+
+        // Not while a nickname is being typed here (then at the next look); the selected voice stays selected.
+        void CheckNicknames()
+        {
+            if (nicknamesSeen == null || NickEditing || !IsHandleCreated) { return; }
+            if (NicknamesNow() == nicknamesSeen) { return; }
+            string selected = SelectedInstalledId();
+            UpdateInstalledList();
+            if (selected != null) { SelectInstalledId(selected); }
+        }
+
         public void UpdateInstalledList()
         {
+            nicknamesSeen = NicknamesNow();
             List<string> keys = new List<string>();
             Dictionary<string, List<string>> speakersOf = SpeakersInstalled(keys);
             InstalledKeys = keys;

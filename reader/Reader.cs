@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.20.8.0")]
+[assembly: System.Reflection.AssemblyVersion("0.20.9.0")]
 
 namespace ModernVoicesReader
 {
@@ -1489,6 +1489,7 @@ namespace ModernVoicesReader
             Build();
             Startup.Mark("controls made");
             FillVoices();
+            WatchVoices();
             Startup.Mark("voices listed (" + voiceBox.Items.Count + ")");
             Restore();
             Startup.Mark("settings and kept text put back (" + box.TextLength + " characters)");
@@ -1765,10 +1766,27 @@ namespace ModernVoicesReader
         {
             base.OnActivated(e);
             // (Back from Modern Voices Config, perhaps: its voices and their names as they are now.)
-            if (synth != null && voiceBox != null && saver == null && mode == Mode.Stopped && voicesSeen.Length > 0 && VoicesNow() != voicesSeen)
-            {
-                RefreshVoices();
-            }
+            CheckVoices();
+        }
+
+        // (0.20.9, his report: a nickname given in Config didn't show here until the Reader was restarted,
+        // with both open.) Windows' voices and their names looked at every second too, not only when this
+        // window comes to the front, so a change shows even with the Reader beside Config. Not while
+        // reading, paused or saving, nor with the list down: then at the next look once it is safe.
+        Timer voicesWatch;
+        void WatchVoices()
+        {
+            voicesWatch = new Timer();
+            voicesWatch.Interval = 1000;
+            voicesWatch.Tick += delegate { CheckVoices(); };
+            voicesWatch.Start();
+        }
+
+        void CheckVoices()
+        {
+            if (synth == null || voiceBox == null || loading || saver != null || mode != Mode.Stopped || voicesSeen.Length == 0) { return; }
+            if (voiceBox.DroppedDown) { return; }
+            if (VoicesNow() != voicesSeen) { RefreshVoices(); }
         }
 
         // A click on a row's dot, as the mouse makes it (for the build's test): what came of it.

@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.20.8
+Modern Voices (for Windows) 0.20.9
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
