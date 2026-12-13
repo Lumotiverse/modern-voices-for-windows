@@ -131,6 +131,8 @@ Modern Voices Reader is a small window for reading text aloud with any of the in
   as fast as the voice can, without playing it.
 - Pick a voice from the list (or step through the voices with the triangles beside it), give it a nickname, set it as Windows' default voice, and set the
   speed and volume. Undo and redo for the text, and the text can be kept for next time.
+- **Closing the window** leaves the Reader running in the notification area, by the clock, so
+  **Instantly read on copy** keeps working. Click its icon to open it again; right-click it to Exit.
 
 **A note on PDFs.** A PDF doesn't store sentences and paragraphs, only where each letter sits on a
 page, so the Reader works out the text from that. It joins lines into paragraphs, mends words broken

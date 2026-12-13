@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (13 Dec 2026): 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (13 Dec 2026): 0.21.1 built (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +40,37 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.21.1 (13 Dec 2026): the Reader closes to the notification area (plan by Fable, built by Opus 5.5)
+
+His ask: a tray icon; he chose close-to-tray (X hides, Reader keeps running) with a message saying so.
+Planned on Fable (PLAN-0.21.0.md, not committed), Parts 1 and 2 built together as 0.21.1 (0.21.0 not built).
+His decisions: X **pauses** reading, but "Instantly read on copy" still reads copies while hidden; Ask
+with no one to answer (shutdown, --quit) **keeps** the text.
+1. Reader `OnFormClosing`: `ShouldHide(reason)` (UserClosing, not `exiting`, State.CloseToTray, not the
+   test) -> `GoToTray()`: pause if playing, Remember, Always: text kept now, `Hide()` (never touch
+   ShowInTaskbar: it recreates the handle), then the message (`Program.TrayNoticeWindow`: OK / Esc / its X
+   stay, "Quit the Reader" (DialogResult.No) ends; "Don't show this again" -> State.TrayNoticeOff).
+   Otherwise the old ending: Ask is asked only when a person closes (tray Exit; hidden: question centred on
+   screen); Ask unattended: kept; Never with KeepText left from a hide: cleared. Tray icon removed.
+2. NotifyIcon (`MakeTray`, small icon via ExtractIconEx) shown **whenever the Reader runs** (deviation
+   from the plan: keeps the setting reachable without a new control on the crowded bottom line). Left
+   click: `Wake()`. Menu: Open Reader (bold), Stop reading, "Keep running here when closed" (State.CloseToTray,
+   default on), Exit (`ExitForGood`). Tooltip adds (reading)/(paused).
+3. Signals: registered messages ModernVoicesReader.Show / .Quit, PostMessage(HWND_BROADCAST) (reaches
+   hidden windows), ChangeWindowMessageFilterEx for an elevated Reader. Main: a second start with no
+   other Reader window shown (hidden only) broadcasts Show and exits 0, no question; with one shown, the
+   old question. Config needs no change (its watch sees the second Reader exit).
+4. `--quit` (before the mutex): broadcast Quit, wait up to 8 s for other Readers to end; 0/1.
+   Install.ps1 `Close-OurPrograms` runs the **kit's** Reader --quit first (an old Reader would open),
+   then the old CloseMainWindow/Kill loop. Uninstall.ps1 now ends the Reader (--quit, then Kill).
+5. Tests: SelfTest (TestTray hook): X hides with text kept in the box, Ask writes nothing, Show signal
+   shows, only UserClosing hides, Always writes at once, Quit with Ask keeps / Never doesn't, setting off
+   ends it, the message's buttons and fit (picture reader-tray-notice.png). Test-Kit (real processes,
+   state.json TrayNoticeOff set then restored): opens, CloseMainWindow hides, second start ends and
+   shows it, --quit ends it.
+Compile-checked locally with Mono against a System.Speech stub (/tmp; not in the repo).
+Not covered by tests: the question at tray Exit while hidden, Windows shutdown, Explorer restarts.
 
 ## 0.20.10 (13 Dec 2026): nickname checks only at the moments they matter (Opus 5.5)
 

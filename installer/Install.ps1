@@ -86,7 +86,7 @@ $Voices = @($Voices | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Tri
 . (Join-Path $Here 'VoiceConvert.ps1')
 . (Join-Path $Here 'Languages.ps1')
 
-$Version = '0.20.10'
+$Version = '0.21.1'
 $AppName = 'Modern Voices for Windows'      # its folders' and Start menu folder's name (kept: updates find them by it)
 $ProductName = 'Modern Voices'             # the program's name, where it is shown
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
@@ -662,6 +662,18 @@ function Remove-Leftovers([string]$From, [string]$Into, [string]$Kind) {
 # Before an update: the Reader and an open Modern Voices Config are closed (the Reader keeps its text
 # and place), as their files are about to be replaced.
 function Close-OurPrograms {
+    # (0.21.0) The Reader may be running hidden by the clock (no window to close): the new kit's Reader
+    # tells it to end (--quit; its text kept as "Save text on close" says, Ask: kept). An older Reader
+    # given --quit would open instead, so it is the kit's copy that is run. Then any Reader left (one
+    # before 0.21.0) is closed as before.
+    $kitReader = Join-Path $Root 'reader\ModernVoicesReader.exe'
+    if ((Test-Path $kitReader) -and @(Get-Process 'ModernVoicesReader' -ErrorAction SilentlyContinue).Count -gt 0) {
+        Write-Host '  closing the Reader'
+        try {
+            $quit = Start-Process $kitReader -ArgumentList '--quit' -PassThru -WindowStyle Hidden
+            if (-not $quit.WaitForExit(10000)) { try { $quit.Kill() } catch { } }
+        } catch { }
+    }
     foreach ($reader in @(Get-Process 'ModernVoicesReader' -ErrorAction SilentlyContinue)) {
         Write-Host '  closing the Reader'
         try {

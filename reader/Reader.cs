@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.20.10.0")]
+[assembly: System.Reflection.AssemblyVersion("0.21.1.0")]
 
 namespace ModernVoicesReader
 {
@@ -1081,6 +1081,8 @@ namespace ModernVoicesReader
         public float TextSize = 10.5f;       // the box's text size, in points (0.19.3; one of MainForm.TextSizes)
         public int[] Bounds = new int[0];
         public Dictionary<string, Place> Places = new Dictionary<string, Place>();
+        public bool CloseToTray = true;      // (0.21.0) the window's X leaves the Reader running by the clock (the icon's menu)
+        public bool TrayNoticeOff;           // "Don't show this again" was ticked on the message that says so
     }
 
     public class Store
@@ -1328,6 +1330,20 @@ namespace ModernVoicesReader
         SpeechSynthesizer synth;         // (made once the window exists, so that its events come to the window's thread)
         readonly bool silent;            // the build's test: speech goes nowhere
         public readonly float Dpi;
+        // (0.21.0) The notification area (by the clock): the window's X hides the Reader there, still running
+        // (reading pauses; "Instantly read on copy" still reads what is copied). It truly ends by the icon's
+        // Exit, --quit (the installer), Windows shutting down, or anything else that closes it.
+        NotifyIcon tray;                 // shown while the Reader runs (not in the build's test)
+        ToolStripMenuItem trayStop, trayKeep;
+        bool exiting;                    // a real end was asked for: the X's hiding does not apply
+        bool unattended;                 // no one to answer (--quit): nothing is asked
+        bool testTray;                   // the build's test: hides as a person's Reader does
+        [DllImport("user32.dll")]
+        static extern bool ChangeWindowMessageFilterEx(IntPtr hwnd, uint message, uint action, IntPtr status);
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint count);
+        [DllImport("user32.dll")]
+        static extern bool DestroyIcon(IntPtr icon);
 
         ComboBox voiceBox;
         Button previousVoice, nextVoice;     // the triangles left of the voice list: the voice before or after
@@ -1498,10 +1514,113 @@ namespace ModernVoicesReader
             tick.Interval = 500;
             tick.Tick += delegate { UpdateTime(); FollowTheme(); };
             tick.Start();
+            if (!silent) { MakeTray(); }
             UpdateButtons();
         }
 
         int Px(double n) { return (int)Math.Round(n * Dpi); }
+
+        // ---- the notification area (0.21.0)
+
+        void MakeTray()
+        {
+            try
+            {
+                tray = new NotifyIcon();
+                Icon small = null;
+                try
+                {
+                    IntPtr[] handles = new IntPtr[1];
+                    if (ExtractIconEx(Application.ExecutablePath, 0, null, handles, 1) > 0 && handles[0] != IntPtr.Zero)
+                    {
+                        using (Icon made = Icon.FromHandle(handles[0])) { small = (Icon)made.Clone(); }
+                        DestroyIcon(handles[0]);
+                    }
+                }
+                catch (Exception) { }
+                tray.Icon = small ?? Icon ?? SystemIcons.Application;
+                tray.Text = "Modern Voices: Reader";
+                ContextMenuStrip menu = new ContextMenuStrip();
+                ToolStripMenuItem open = new ToolStripMenuItem("Open Reader", null, delegate { Wake(); });
+                open.Font = new Font(menu.Font, FontStyle.Bold);
+                trayStop = new ToolStripMenuItem("Stop reading", null, delegate { Stop(); });
+                trayKeep = new ToolStripMenuItem("Keep running here when closed");
+                trayKeep.CheckOnClick = true; trayKeep.Checked = store.State.CloseToTray;
+                trayKeep.CheckedChanged += delegate { store.State.CloseToTray = trayKeep.Checked; store.Save(); };
+                menu.Items.Add(open);
+                menu.Items.Add(trayStop);
+                menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add(trayKeep);
+                menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add(new ToolStripMenuItem("Exit", null, delegate { ExitForGood(); }));
+                menu.Opening += delegate { trayStop.Enabled = mode != Mode.Stopped; trayKeep.Checked = store.State.CloseToTray; };
+                tray.ContextMenuStrip = menu;
+                tray.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) { Wake(); } };
+                tray.Visible = true;
+            }
+            catch (Exception) { tray = null; }
+        }
+
+        void RemoveTray()
+        {
+            if (tray == null) { return; }
+            try { tray.Visible = false; tray.Dispose(); } catch (Exception) { }
+            tray = null;
+        }
+
+        // The window's X (or Alt+F4, the taskbar's Close) hides the Reader, when that is set and nothing
+        // else is closing it: Windows shutting down, the installer, the icon's Exit, Task Manager.
+        public bool ShouldHide(CloseReason reason)
+        {
+            return reason == CloseReason.UserClosing && !exiting && store.State.CloseToTray && (!silent || testTray);
+        }
+
+        public bool InTray { get { return IsHandleCreated && !IsDisposed && !Visible; } }
+
+        // Hides the window: reading pauses (Play goes on from there), the place is kept; with "Always save
+        // text" the text is kept now too (in case the computer is switched off). Nothing is asked.
+        void GoToTray()
+        {
+            if (mode == Mode.Playing) { PauseOrResume(); }
+            Remember();
+            if (box.Text.Trim().Length > 0 && SaveTextMode == "Always") { KeepTextForNextTime(true); }
+            Hide();
+            if (!silent && !store.State.TrayNoticeOff) { BeginInvoke(new MethodInvoker(ShowTrayNotice)); }
+        }
+
+        // The message, each time the X hides it, until "Don't show this again" is ticked. Its "Quit the
+        // Reader" ends it; OK, Esc and the message's own X leave it running.
+        void ShowTrayNotice()
+        {
+            if (IsDisposed || Visible) { return; }
+            CheckBox notAgain;
+            DialogResult answer;
+            using (Form notice = Program.TrayNoticeWindow(out notAgain))
+            {
+                answer = notice.ShowDialog();
+                if (notAgain.Checked) { store.State.TrayNoticeOff = true; store.Save(); }
+            }
+            if (answer == DialogResult.No) { ExitForGood(); }
+        }
+
+        // Shows the window again (the icon, a second start, Config's Open Reader).
+        public void Wake()
+        {
+            if (IsDisposed) { return; }
+            Show();
+            if (WindowState == FormWindowState.Minimized) { WindowState = FormWindowState.Normal; }
+            Activate();
+            BringToFront();
+            try { SetForegroundWindow(Handle); } catch (Exception) { }
+        }
+
+        // Ends the Reader for good (the icon's Exit, the message's "Quit the Reader").
+        public void ExitForGood()
+        {
+            if (IsDisposed) { return; }
+            exiting = true;
+            Close();
+        }
 
         // ---- building the window
 
@@ -3176,13 +3295,25 @@ namespace ModernVoicesReader
         {
             base.OnHandleCreated(e);
             try { AddClipboardFormatListener(Handle); } catch (Exception) { }
+            // (0.21.0) The signals from a second start and the installer, also when this Reader runs as
+            // administrator and they don't (1: MSGFLT_ALLOW).
+            try { ChangeWindowMessageFilterEx(Handle, Program.ShowMessage, 1, IntPtr.Zero); ChangeWindowMessageFilterEx(Handle, Program.QuitMessage, 1, IntPtr.Zero); } catch (Exception) { }
             shownTheme = null; FollowTheme();
         }
 
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == WM_CLIPBOARDUPDATE && autoBox != null && autoBox.Checked && !ContainsFocus) { ReadClipboard(true); }
-            
+            // (0.21.0) A second start (or Config's Open Reader) found this one hidden: shown again.
+            if (Program.ShowMessage != 0 && m.Msg == (int)Program.ShowMessage) { Wake(); return; }
+            // --quit (the installer, before an update or uninstall): ends with nothing asked.
+            if (Program.QuitMessage != 0 && m.Msg == (int)Program.QuitMessage)
+            {
+                exiting = true; unattended = true;
+                BeginInvoke(new MethodInvoker(Close));
+                return;
+            }
+
             base.WndProc(ref m);
         }
 
@@ -3193,6 +3324,7 @@ namespace ModernVoicesReader
             playButton.Enabled = has;
             if (symbols) { SetShape(playButton, playing ? "pause" : "play"); } else { playButton.Text = playing ? "Pause" : "Play"; }
             tips.SetToolTip(playButton, playing ? "Pause" : (mode == Mode.Paused ? "Go on" : "Play"));
+            if (tray != null) { try { tray.Text = "Modern Voices: Reader" + (playing ? " (reading)" : mode == Mode.Paused ? " (paused)" : ""); } catch (Exception) { } }
             stopButton.Enabled = mode != Mode.Stopped;
             startButton.Enabled = has;
             undoButton.Enabled = before.Count > 0;
@@ -3244,25 +3376,36 @@ namespace ModernVoicesReader
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            // (0.21.0) The X hides it by the clock: still running.
+            if (ShouldHide(e.CloseReason)) { e.Cancel = true; GoToTray(); return; }
+            bool hidden = !Visible;
             if (mode != Mode.Stopped) { Halt(); }
             stopEncoding = true;
             if (saver != null) { try { saver.SpeakAsyncCancelAll(); } catch (Exception) { } SavingEnded(false, ""); }
             // Text in the box: kept for next time as "Save text on close" says. Ask: the question (Yes / No;
             // closing the question with its X keeps nothing and leaves "Don't ask again" aside). Always: kept,
             // however the Reader is closed (the build's test too: nothing is asked). Never: not kept.
+            // (0.21.0) Ask with no one to answer (Windows shutting down, the installer's --quit): kept.
+            bool person = !silent || testTray;
+            bool mayAsk = !silent && !unattended && e.CloseReason == CloseReason.UserClosing;
             bool hasText = box.Text.Trim().Length > 0;
             if (hasText && SaveTextMode == "Always") { KeepTextForNextTime(true); }
-            else if (!silent && e.CloseReason == CloseReason.UserClosing && hasText && SaveTextMode == "Ask")
+            else if (mayAsk && hasText && SaveTextMode == "Ask")
             {
                 CheckBox notAgain;
                 using (Form ask = Program.SaveTextWindow(out notAgain))
                 {
-                    ask.StartPosition = FormStartPosition.CenterParent; ask.ShowInTaskbar = false;
-                    DialogResult answer = ask.ShowDialog(this);
+                    DialogResult answer;
+                    if (hidden) { answer = ask.ShowDialog(); }      // (centred on the screen, in the taskbar: no window to sit over)
+                    else { ask.StartPosition = FormStartPosition.CenterParent; ask.ShowInTaskbar = false; answer = ask.ShowDialog(this); }
                     if (answer == DialogResult.Yes || answer == DialogResult.No) { AnswerSaveText(answer == DialogResult.Yes, notAgain.Checked); }
                     else { KeepTextForNextTime(false); }
                 }
             }
+            else if (person && hasText && SaveTextMode == "Ask") { KeepTextForNextTime(true); }
+            // (Kept while hidden with Always, then set to Never: not kept after all.)
+            else if (person && SaveTextMode == "Never" && store.State.KeepText) { KeepTextForNextTime(false); }
+            RemoveTray();
             Remember();
             try { RemoveClipboardFormatListener(Handle); } catch (Exception) { }
             if (nickHelper) { AskNickHelper("quit", 300); }      // (it would end by itself within a second too)
@@ -3271,11 +3414,15 @@ namespace ModernVoicesReader
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { try { synth.Dispose(); } catch (Exception) { } }
+            if (disposing) { try { synth.Dispose(); } catch (Exception) { } RemoveTray(); }
             base.Dispose(disposing);
         }
 
         // ---- for the build's test
+
+        public void TestTray(bool on) { testTray = on; }
+        public bool CloseToTray { get { return store.State.CloseToTray; } set { store.State.CloseToTray = value; store.Save(); } }
+        public void TestSignal(uint message) { Message m = Message.Create(Handle, (int)message, IntPtr.Zero, IntPtr.Zero); WndProc(ref m); }
 
         public bool Reading { get { return mode != Mode.Stopped; } }
         public int Position { get { return position; } }
@@ -3420,9 +3567,12 @@ namespace ModernVoicesReader
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Length >= 2 && args[0] == "--selftest") { return SelfTest.Run(args[1]); }
             if (args.Length >= 1 && args[0] == "--warm") { return Warm(); }
+            if (args.Length >= 1 && args[0] == "--quit") { return QuitOthers(); }
             // Already running: a second one only if wanted, else the one that is open comes to the front.
+            // (0.21.0) Only hidden by the clock (no window to show): it is told to show itself, nothing asked.
             bool first;
             System.Threading.Mutex running = new System.Threading.Mutex(true, "ModernVoicesReader.Running", out first);
+            if (!first && !OtherWindowShown()) { Broadcast(ShowMessage); return 0; }
             if (!first && !AnotherWanted()) { return 0; }
             string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Modern Voices Reader");
             Startup.Mark(first ? "checked no other Reader is open" : "asked about the Reader already open");
@@ -3453,6 +3603,78 @@ namespace ModernVoicesReader
         static extern bool IsIconic(IntPtr hwnd);
         [DllImport("user32.dll")]
         static extern bool ShowWindowAsync(IntPtr hwnd, int show);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern uint RegisterWindowMessage(string name);
+        [DllImport("user32.dll")]
+        static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")]
+        static extern bool AllowSetForegroundWindow(int process);
+
+        // (0.21.0) The signals between Readers: sent to every window (HWND_BROADCAST reaches hidden ones too).
+        public static readonly uint ShowMessage = RegisterWindowMessage("ModernVoicesReader.Show");
+        public static readonly uint QuitMessage = RegisterWindowMessage("ModernVoicesReader.Quit");
+
+        static void Broadcast(uint message)
+        {
+            if (message == 0) { return; }
+            try { AllowSetForegroundWindow(-1); } catch (Exception) { }      // (ASFW_ANY: the hidden one may come to the front)
+            try { PostMessage((IntPtr)0xFFFF, message, IntPtr.Zero, IntPtr.Zero); } catch (Exception) { }
+        }
+
+        // Another Reader has a window on screen (not only hidden by the clock).
+        static bool OtherWindowShown()
+        {
+            int self = System.Diagnostics.Process.GetCurrentProcess().Id;
+            bool shown = false;
+            foreach (System.Diagnostics.Process other in System.Diagnostics.Process.GetProcessesByName(System.Diagnostics.Process.GetCurrentProcess().ProcessName))
+            {
+                try { if (other.Id != self && other.MainWindowHandle != IntPtr.Zero) { shown = true; } }
+                catch (Exception) { }
+                finally { other.Dispose(); }
+            }
+            return shown;
+        }
+
+        // --quit (the installer, before an update or uninstall): every other Reader ends, its text kept as
+        // "Save text on close" says (Ask: kept), nothing asked. 0 when none is left within 8 s, else 1.
+        static int QuitOthers()
+        {
+            int self = System.Diagnostics.Process.GetCurrentProcess().Id;
+            string name = System.Diagnostics.Process.GetCurrentProcess().ProcessName;
+            Broadcast(QuitMessage);
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                bool left = false;
+                foreach (System.Diagnostics.Process other in System.Diagnostics.Process.GetProcessesByName(name))
+                {
+                    try { if (other.Id != self && !other.HasExited) { left = true; } }
+                    catch (Exception) { }
+                    finally { other.Dispose(); }
+                }
+                if (!left) { return 0; }
+                if (clock.ElapsedMilliseconds > 8000) { return 1; }
+                System.Threading.Thread.Sleep(100);
+            }
+        }
+
+        // The message when the X first hides the Reader: OK (and Esc, and its X) leave it running; "Quit
+        // the Reader" ends it.
+        public const string TrayNotice = "The Reader is still running. Its icon is in the notification area, by the clock " +
+            "(if you can't see it, click the ^ arrow there).\r\n\r\nClick the icon to open the Reader again. " +
+            "Anything you copy is still read aloud while \"Instantly read on copy\" is ticked.\r\n\r\n" +
+            "To close it fully, right-click the icon and choose Exit.";
+        public const string TrayNoticeTick = "Don't show this again";
+        public static Form TrayNoticeWindow(out CheckBox notAgain)
+        {
+            Form ask = AskWindow(TrayNotice, TrayNoticeTick, out notAgain, "Quit the Reader");
+            Button ok = (Button)ask.AcceptButton;
+            Button quit = (Button)ask.CancelButton;
+            ok.Text = "OK";
+            quit.DialogResult = DialogResult.No;
+            ask.CancelButton = ok;
+            return ask;
+        }
 
         // Asks, when the Reader is already open, whether to open another: Yes, or Cancel (the open one is shown).
         // 0.20.7: the installer runs this (hidden, no window) just after installing, as it does Config's
@@ -4094,6 +4316,59 @@ namespace ModernVoicesReader
                     Check(again.BoxText == "" && again.Position == 0 && !File.Exists(Path.Combine(data, "current.txt")), "opened again: the box is empty (its text is not kept)");
                     again.Close();
                     again.Dispose();
+                    // (0.21.0) The window's X hides the Reader by the clock; a second start shows it; --quit
+                    // and Windows shutting down end it, nothing asked (Ask: the text kept).
+                    string current = Path.Combine(data, "current.txt");
+                    MainForm hiding = new MainForm(new Store(data), true);
+                    hiding.TestTray(true);
+                    hiding.Show(); Application.DoEvents();
+                    Check(hiding.CloseToTray, "closing to the notification area is on to begin with");
+                    hiding.SaveTextMode = "Ask";
+                    hiding.TestLoad("Still here.", 0);
+                    hiding.Close(); Application.DoEvents();
+                    Check(!hiding.IsDisposed && hiding.InTray && hiding.BoxText == "Still here.", "the X hides the Reader: still running, its text still in the box");
+                    Check(!File.Exists(current), "hidden with Ask: nothing written, nothing asked");
+                    hiding.TestSignal(Program.ShowMessage); Application.DoEvents();
+                    Check(hiding.Visible && !hiding.InTray && hiding.WindowState == FormWindowState.Normal, "a second start's signal shows it again");
+                    Check(hiding.ShouldHide(CloseReason.UserClosing) && !hiding.ShouldHide(CloseReason.WindowsShutDown) && !hiding.ShouldHide(CloseReason.TaskManagerClosing) && !hiding.ShouldHide(CloseReason.ApplicationExitCall),
+                        "only the X (and Alt+F4) hides it: Windows shutting down, Task Manager and the rest end it");
+                    hiding.SaveTextMode = "Always";
+                    hiding.Close(); Application.DoEvents();
+                    Check(hiding.InTray && File.Exists(current) && File.ReadAllText(current, Encoding.UTF8) == "Still here.", "hidden with Always: the text is kept at once");
+                    hiding.SaveTextMode = "Ask";
+                    hiding.TestLoad("Kept by quit.", 0);
+                    hiding.TestSignal(Program.QuitMessage); Application.DoEvents(); Application.DoEvents();
+                    Check(hiding.IsDisposed || !hiding.Visible, "--quit's signal ends a hidden Reader");
+                    if (!hiding.IsDisposed) { hiding.Dispose(); }
+                    MainForm afterQuit = new MainForm(new Store(data), true);
+                    Check(afterQuit.BoxText == "Kept by quit.", "--quit with Ask: the text is kept (no one to answer)");
+                    afterQuit.TestTray(true);
+                    afterQuit.SaveTextMode = "Never";
+                    afterQuit.TestSignal(Program.QuitMessage); Application.DoEvents(); Application.DoEvents();
+                    if (!afterQuit.IsDisposed) { afterQuit.Dispose(); }
+                    MainForm afterNever = new MainForm(new Store(data), true);
+                    Check(afterNever.BoxText == "", "--quit with Never: nothing kept");
+                    afterNever.TestTray(true);
+                    afterNever.CloseToTray = false;
+                    afterNever.Show(); Application.DoEvents();
+                    Check(!afterNever.ShouldHide(CloseReason.UserClosing), "\"Keep running here when closed\" unticked: the X ends it");
+                    afterNever.Close(); Application.DoEvents();
+                    Check(afterNever.IsDisposed, "and it has ended");
+                    Check(!new Store(data).State.CloseToTray, "the setting is kept");
+                    CheckBox noticeAgain;
+                    using (Form notice = Program.TrayNoticeWindow(out noticeAgain))
+                    {
+                        notice.Show(); Application.DoEvents();
+                        Button noticeOk = (Button)notice.AcceptButton;
+                        bool quitThere = false;
+                        foreach (Control row in notice.Controls[0].Controls) { foreach (Control part in row.Controls) { if (part is Button && part.Text == "Quit the Reader" && ((Button)part).DialogResult == DialogResult.No) { quitThere = true; } } }
+                        Check(noticeOk.Text == "OK" && notice.CancelButton == noticeOk && quitThere && noticeAgain.Text == Program.TrayNoticeTick && !noticeAgain.Checked,
+                            "the message when it hides: OK (Esc too), Quit the Reader, and \"Don't show this again\" (unticked)");
+                        Rectangle screen = Screen.FromControl(notice).WorkingArea;
+                        Check(screen.Contains(notice.Bounds), "the message fits on the screen (" + notice.Width + " x " + notice.Height + ")");
+                        try { using (Bitmap shot = new Bitmap(notice.Width, notice.Height)) { notice.DrawToBitmap(shot, new Rectangle(0, 0, notice.Width, notice.Height)); shot.Save(Path.Combine(folder, "reader-tray-notice.png")); } } catch (Exception) { }
+                        notice.Close();
+                    }
                 }
                 else
                 {

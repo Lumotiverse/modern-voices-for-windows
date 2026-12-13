@@ -421,6 +421,45 @@ if (Test-Path $readerExe) {
     Remove-Item (Join-Path $screens 'data') -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+Step 'The Reader closes to the notification area (0.21.0)'
+# (Its message on hiding is turned off for this: it is pictured by the Reader's own test.)
+$readerData = Join-Path $env:APPDATA 'Modern Voices Reader'
+$readerState = Join-Path $readerData 'state.json'
+$readerStateWas = if (Test-Path $readerState) { [System.IO.File]::ReadAllText($readerState) } else { $null }
+New-Item $readerData -ItemType Directory -Force | Out-Null
+[System.IO.File]::WriteAllText($readerState, '{"TrayNoticeOff":true}')
+function Wait-ReaderWindow([System.Diagnostics.Process]$Reader, [bool]$Shown, [int]$Seconds) {
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
+        $Reader.Refresh()
+        if ($Reader.HasExited) { return $false }
+        if (($Reader.MainWindowHandle -ne [IntPtr]::Zero) -eq $Shown) { return $true }
+        Start-Sleep -Milliseconds 200
+    }
+    return $false
+}
+if (Test-Path $readerExe) {
+    $hidden = Start-Process $readerExe -PassThru
+    $null = $hidden.Handle
+    Check (Wait-ReaderWindow $hidden $true 90) 'the Reader opens'
+    [void]$hidden.CloseMainWindow()
+    Check (Wait-ReaderWindow $hidden $false 10) "its window's X hides it: still running, no window"
+    $second = Start-Process $readerExe -PassThru
+    $null = $second.Handle
+    $secondEnded = $second.WaitForExit(15000)
+    Check ($secondEnded -and $second.ExitCode -eq 0) 'starting it again: the second one ends at once, nothing asked'
+    Check (Wait-ReaderWindow $hidden $true 10) '...and the hidden Reader shows itself again'
+    [void]$hidden.CloseMainWindow()
+    [void](Wait-ReaderWindow $hidden $false 10)
+    $quit = Start-Process $readerExe -ArgumentList '--quit' -PassThru
+    $null = $quit.Handle
+    $quitEnded = $quit.WaitForExit(15000)
+    Check ($quitEnded -and $quit.ExitCode -eq 0 -and $hidden.WaitForExit(5000)) '--quit ends the hidden Reader (as the installer and uninstaller do)'
+    if (-not $hidden.HasExited) { $hidden.Kill() }
+    if ($second -and -not $second.HasExited) { $second.Kill() }
+}
+if ($null -ne $readerStateWas) { [System.IO.File]::WriteAllText($readerState, $readerStateWas) } else { Remove-Item $readerState -Force -ErrorAction SilentlyContinue }
+
 Step 'Repair (registers everything again; settings kept)'
 Set-VoiceSettings $albaDir 0.8 2 1
 Set-SpeakerSettings $vctkDir $vctkNumber 0.6 1 1 $true -300 0 0 35

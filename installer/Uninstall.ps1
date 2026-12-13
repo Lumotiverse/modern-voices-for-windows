@@ -35,6 +35,17 @@ try {
     foreach ($open in @(Get-Process 'ModernVoicesConfig' -ErrorAction SilentlyContinue)) {
         try { $open.Kill(); [void]$open.WaitForExit(5000) } catch { }
     }
+    # (0.21.0) The Reader, often running hidden by the clock, is told to end (--quit), then any left is ended.
+    $readerExe = Join-Path $App 'reader\ModernVoicesReader.exe'
+    if ((Test-Path $readerExe) -and @(Get-Process 'ModernVoicesReader' -ErrorAction SilentlyContinue).Count -gt 0) {
+        try {
+            $quit = Start-Process $readerExe -ArgumentList '--quit' -PassThru -WindowStyle Hidden
+            if (-not $quit.WaitForExit(10000)) { try { $quit.Kill() } catch { } }
+        } catch { }
+        foreach ($open in @(Get-Process 'ModernVoicesReader' -ErrorAction SilentlyContinue)) {
+            try { $open.Kill(); [void]$open.WaitForExit(5000) } catch { }
+        }
+    }
     foreach ($tokens in 'HKLM:\SOFTWARE\Microsoft\Speech\Voices\Tokens', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Speech\Voices\Tokens') {
         if (-not (Test-Path $tokens)) { continue }
         foreach ($key in Get-ChildItem $tokens) {
