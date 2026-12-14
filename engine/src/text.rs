@@ -422,7 +422,7 @@ pub fn line_break_between(text: &[u16], from: usize, to: usize) -> bool {
 }
 
 /// The clauses of the sentence text[from..to): it split after each , ; or : that a space follows
-/// (not "3,000" or "10:30"), each with its mark. Pieces with nothing to say join the one before.
+/// (not "3,000" or "10:30"), and (0.23.0) after a dash (`dash_at`), each with its mark. Pieces with nothing to say join the one before.
 pub fn clauses(text: &[u16], from: usize, to: usize) -> Vec<(usize, usize)> {
     let mut found: Vec<(usize, usize)> = Vec::new();
     let mut start = from;
@@ -434,6 +434,15 @@ pub fn clauses(text: &[u16], from: usize, to: usize) -> Vec<(usize, usize)> {
                 found.push((start, i + 1));
                 start = i + 1;
             }
+        } else if dash_at(text, i, from, to) > 0 {
+            // (0.23.0, his ask) After a dash, when more follows: "wait—no", "wait - no".
+            let j = i + dash_at(text, i, from, to);
+            if text[start..j].iter().any(|&u| is_wordy(u)) && text[j..to].iter().any(|&u| is_wordy(u)) {
+                found.push((start, j));
+                start = j;
+            }
+            i = j;
+            continue;
         } else if matches!(c, '.' | '\u{2026}') && ellipsis_at(text, i) > 0 {
             // (0.22.1) After an ellipsis (and its closing quotes), when more follows: "Wait... what", "wait...what".
             let mut j = (i + ellipsis_at(text, i)).min(to);
@@ -562,23 +571,6 @@ pub fn money(text: &str) -> String {
     made
 }
 
-/// The part of `audio` from just before its first sound to just after its last (sound: above a fiftieth
-/// of its loudest), keeping `margin` samples of the silence on each side that is trimmed: where a
-/// sentence is said in parts (a gap at its commas), the silence each part starts and ends with comes
-/// off, so only the gap is added to the voice's own short pause. `head`/`tail`: which ends to trim.
-pub fn trim_silence(audio: &[f32], head: bool, tail: bool, margin: usize) -> &[f32] {
-    let loudest = audio.iter().fold(0f32, |m, s| m.max(s.abs()));
-    if loudest <= 0.0 {
-        return audio;
-    }
-    let threshold = loudest / 50.0;
-    let first = audio.iter().position(|s| s.abs() > threshold).unwrap_or(0);
-    let last = audio.iter().rposition(|s| s.abs() > threshold).map(|p| p + 1).unwrap_or(audio.len());
-    let from = if head { first.saturating_sub(margin) } else { 0 };
-    let to = if tail { (last + margin).min(audio.len()) } else { audio.len() };
-    &audio[from..to.max(from)]
-}
-
 /// A rule of the pronunciation dictionary: `from`, where it is found in text to be spoken, is said as
 /// `to`. `whole`: only as whole words ("cat" not in "catalogue"); `case`: only with these capitals.
 #[derive(Clone, Debug, PartialEq)]
@@ -684,6 +676,308 @@ impl Dictionary {
         }
         out
     }
+}
+
+/// (0.23.0, his ask) A dash that gets the comma pause, starting at text[i] in text[from..to): its length
+/// in units, else 0. An em dash (or a run of them, or of two or more hyphens), with or without spaces
+/// ("wait—no", "wait -- no"); an en dash or a hyphen only with a space each side ("wait - no"; not
+/// "10–20" or "well-known").
+pub fn dash_at(text: &[u16], i: usize, from: usize, to: usize) -> usize {
+    let c = char_of(text[i]);
+    if c == '\u{2014}' {
+        return text[i..to].iter().take_while(|&&u| char_of(u) == '\u{2014}').count();
+    }
+    if c == '-' {
+        let n = text[i..to].iter().take_while(|&&u| char_of(u) == '-').count();
+        if n >= 2 {
+            return n;
+        }
+    }
+    if matches!(c, '-' | '\u{2013}') && i > from && is_space(text[i - 1]) && i + 1 < to && is_space(text[i + 1]) {
+        return 1;
+    }
+    0
+}
+
+/// (0.23.0) The words of text[from..to) (as `words`), a word that a cut falls inside split there:
+/// "wait—no" with a cut after the dash is "wait—" and "no". `cuts` in order.
+pub fn split_words(text: &[u16], from: usize, to: usize, cuts: &[usize]) -> Vec<(usize, usize)> {
+    let mut found = Vec::new();
+    for (a, b) in words(text, from, to) {
+        let mut s = a;
+        for &c in cuts {
+            if c > s && c < b {
+                found.push((s, c));
+                s = c;
+            }
+        }
+        found.push((s, b));
+    }
+    found
+}
+
+fn peak(audio: &[f32]) -> f32 {
+    audio.iter().fold(0f32, |m, s| m.max(s.abs()))
+}
+
+/// From the first to just after the last sound (above a fiftieth of the loudest), as `word_starts` has it.
+fn voiced(audio: &[f32]) -> (usize, usize) {
+    let threshold = peak(audio) / 50.0;
+    let first = audio.iter().position(|s| s.abs() > threshold).unwrap_or(0);
+    let last = audio.iter().rposition(|s| s.abs() > threshold).map(|p| p + 1).unwrap_or(audio.len());
+    (first, last.max(first))
+}
+
+/// (0.23.0) About where the pause before each unit in `next` (indexes into `weights`) is in `audio`,
+/// the voiced part shared out by weight as in `word_starts`: one weight before where that unit starts,
+/// the middle of the pause that a , ; : or dash adds to the weight of the unit before it.
+pub fn pause_points(audio: &[f32], weights: &[f32], next: &[usize]) -> Vec<usize> {
+    let (first, last) = voiced(audio);
+    let span = (last - first) as f32;
+    let total = weights.iter().sum::<f32>().max(1.0);
+    next.iter().map(|&n| {
+        let before = weights[..n.min(weights.len())].iter().sum::<f32>() - 1.0;
+        first + (span * before.max(0.0) / total) as usize
+    }).collect()
+}
+
+/// (0.23.0) The voice's own pauses inside its sentence: stretches of `frame`-long frames whose loudest
+/// sample is at most a fiftieth of the sentence's loudest (one louder frame alone inside counts as
+/// quiet: a click), at least `min` samples long, between its first and last sound. In order, as
+/// sample ranges, their ends taken to the sample.
+pub fn quiet_runs(audio: &[f32], frame: usize, min: usize) -> Vec<(usize, usize)> {
+    let loudest = peak(audio);
+    if loudest <= 0.0 || frame == 0 {
+        return Vec::new();
+    }
+    let floor = loudest / 50.0;
+    let (first, last) = voiced(audio);
+    let levels: Vec<f32> = audio[first..last].chunks(frame).map(peak).collect();
+    let quiet: Vec<bool> = (0..levels.len())
+        .map(|f| levels[f] <= floor || (f > 0 && f + 1 < levels.len() && levels[f - 1] <= floor && levels[f + 1] <= floor))
+        .collect();
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    let mut f = 0;
+    while f < quiet.len() {
+        if !quiet[f] {
+            f += 1;
+            continue;
+        }
+        let fa = f;
+        while f < quiet.len() && quiet[f] { f += 1; }
+        let mut s = first + fa * frame;
+        let mut e = (first + f * frame).min(last);
+        while s > first && audio[s - 1].abs() <= floor { s -= 1; }
+        while e < last && audio[e].abs() <= floor { e += 1; }
+        match runs.last_mut() {
+            Some(p) if s <= p.1 => p.1 = p.1.max(e),
+            _ if e - s >= min => runs.push((s, e)),
+            _ => {}
+        }
+    }
+    runs
+}
+
+/// (0.23.0) Which of `runs` is the pause at each expected point (both in order): the in-order pairing
+/// with the best total of (length - distance / 8), only within `reach` of the expected point, so a
+/// longer pause wins over a stop consonant's short silence and nearness settles the rest. None: no run.
+pub fn match_pauses(runs: &[(usize, usize)], expected: &[usize], reach: usize) -> Vec<Option<usize>> {
+    let (n, m) = (expected.len(), runs.len());
+    let score = |i: usize, j: usize| -> Option<f32> {
+        let (a, b) = runs[j];
+        let distance = ((a + b) / 2).abs_diff(expected[i]);
+        (distance <= reach).then(|| (b - a) as f32 - distance as f32 / 8.0)
+    };
+    // best[i][j]: the best total for the points from i and the runs from j.
+    let mut best = vec![vec![0f32; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..=m).rev() {
+            let mut v = best[i + 1][j];
+            if j < m {
+                v = v.max(best[i][j + 1]);
+                if let Some(s) = score(i, j) {
+                    v = v.max(s + best[i + 1][j + 1]);
+                }
+            }
+            best[i][j] = v;
+        }
+    }
+    let mut found = vec![None; n];
+    let (mut i, mut j) = (0, 0);
+    while i < n {
+        if j < m {
+            if score(i, j).is_some_and(|s| s + best[i + 1][j + 1] == best[i][j]) {
+                found[i] = Some(j);
+                i += 1;
+                j += 1;
+                continue;
+            }
+            if best[i][j + 1] == best[i][j] {
+                j += 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    found
+}
+
+/// (0.23.0) Where the quietest 4 frames are within `reach` of `at` (inside the voiced part): their
+/// middle, and their level (the mean of the frames' loudest samples).
+pub fn quietest_near(audio: &[f32], at: usize, reach: usize, frame: usize) -> Option<(usize, f32)> {
+    let width = 4 * frame;
+    let (first, last) = voiced(audio);
+    if frame == 0 || last - first < width {
+        return None;
+    }
+    let lo = at.saturating_sub(reach + width / 2).max(first);
+    let hi = (at + reach).saturating_sub(width / 2).min(last - width);
+    (lo..=hi.max(lo)).step_by(frame).filter(|&s| s + width <= last).map(|s| {
+        let level = audio[s..s + width].chunks(frame).map(peak).sum::<f32>() / 4.0;
+        (s + width / 2, level)
+    }).min_by(|x, y| x.1.total_cmp(&y.1))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Found {
+    /// The voice's own pause: `from..to` is it.
+    Clear,
+    /// None found: the quietest point near where it should be (`from` == `to`).
+    Quietest,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cut {
+    pub from: usize,
+    pub to: usize,
+    pub found: Found,
+}
+
+/// (0.23.0, his ask) Where the comma pause goes for each expected point, in a sentence's audio said
+/// `tempo` times as fast as the voice's normal: the voice's own pause there (quiet for 40 ms / tempo,
+/// 20 to 60 ms, within 350 ms / tempo or a fifth of the sentence of the point), else the quietest point
+/// within 150 ms / tempo if it is quiet enough (an eighth of the loudest), else none (no gap: better
+/// than a cut word).
+pub fn pause_cuts(audio: &[f32], expected: &[usize], sample_rate: u32, tempo: f32) -> Vec<Option<Cut>> {
+    let tempo = tempo.clamp(0.3, 3.0);
+    let raw = |ms: f32| (ms * sample_rate as f32 / 1000.0) as usize;
+    let frame = raw(5.0).max(1);
+    let min = raw((40.0 / tempo).clamp(20.0, 60.0));
+    let runs = quiet_runs(audio, frame, min);
+    let (first, last) = voiced(audio);
+    let reach = raw(350.0 / tempo).max((last - first) / 5);
+    let loudest = peak(audio);
+    expected.iter().zip(match_pauses(&runs, expected, reach)).map(|(&at, run)| match run {
+        Some(j) => Some(Cut { from: runs[j].0, to: runs[j].1, found: Found::Clear }),
+        None => quietest_near(audio, at, raw(150.0 / tempo), frame)
+            .filter(|&(_, level)| level <= loudest / 8.0)
+            .map(|(at, _)| Cut { from: at, to: at, found: Found::Quietest }),
+    }).collect()
+}
+
+/// (0.23.0) A change to a sentence's audio: `remove` samples at `at` taken out, `add` of silence put in;
+/// `fade`: the 5 ms either side faded (where there was sound).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Edit {
+    pub at: usize,
+    pub remove: usize,
+    pub add: usize,
+    pub fade: bool,
+}
+
+/// (0.23.0, his ask: the pause is the set value) The change that makes the silence at `cut` exactly
+/// `gap` samples: the voice's own pause shortened or lengthened (keeping up to 10 ms of each end, its
+/// fade), or, where it had none, `gap` of silence at the quietest point.
+pub fn edit_for(cut: &Cut, gap: usize, sample_rate: u32) -> Edit {
+    match cut.found {
+        Found::Clear => {
+            let length = cut.to - cut.from;
+            let keep = (sample_rate as usize / 100).min(length / 4).min(gap / 2);
+            Edit { at: cut.from + keep, remove: length - 2 * keep, add: gap - 2 * keep, fade: false }
+        }
+        Found::Quietest => Edit { at: cut.from, remove: 0, add: gap, fade: true },
+    }
+}
+
+/// `edits` in order, without those that overlap one before (or its fade-in, `fade` samples).
+pub fn tidy(mut edits: Vec<Edit>, fade: usize) -> Vec<Edit> {
+    edits.sort_by_key(|e| e.at);
+    let mut kept: Vec<Edit> = Vec::new();
+    for e in edits {
+        let free = kept.last().map_or(0, |p| p.at + p.remove + if p.fade { fade } else { 0 });
+        if e.at >= free {
+            kept.push(e);
+        }
+    }
+    kept
+}
+
+/// The audio with `edits` (from `tidy`, all within it) made.
+pub fn set_pauses(audio: &[f32], edits: &[Edit], fade: usize) -> Vec<f32> {
+    let mut made = Vec::with_capacity(audio.len() + edits.iter().map(|e| e.add).sum::<usize>());
+    let mut at = 0;
+    for e in edits {
+        if e.at < at || e.at + e.remove > audio.len() {
+            continue;
+        }
+        made.extend_from_slice(&audio[at..e.at]);
+        if e.fade {
+            let n = fade.min(e.at - at);
+            let len = made.len();
+            for k in 0..n {
+                made[len - n + k] *= (n - 1 - k) as f32 / n as f32;
+            }
+        }
+        made.resize(made.len() + e.add, 0.0);
+        at = e.at + e.remove;
+        if e.fade {
+            let n = fade.min(audio.len() - at);
+            for k in 0..n {
+                made.push(audio[at + k] * k as f32 / n as f32);
+            }
+            at += n;
+        }
+    }
+    made.extend_from_slice(&audio[at..]);
+    made
+}
+
+/// Where position `p` of the audio is once `edits` (from `tidy`) are made: one in a stretch taken out
+/// goes to just after the silence put in there.
+pub fn moved(p: usize, edits: &[Edit]) -> usize {
+    let mut shift = 0isize;
+    for e in edits {
+        if p < e.at {
+            break;
+        }
+        if p < e.at + e.remove {
+            return (e.at as isize + shift) as usize + e.add;
+        }
+        shift += e.add as isize - e.remove as isize;
+    }
+    (p as isize + shift) as usize
+}
+
+/// (0.23.0, NOT the comma work: words said on their own) espeak leaves these unstressed when one is the
+/// whole sentence, and voices mumble them ("and" as "anl"). For an English voice, the sentence (after the
+/// pronunciation rules) as a spelling espeak stresses, when it is one of them; checked with espeak-ng in
+/// en-us and en-gb (ð is read as the "th" of "they"). Its marks around it stay; case doesn't matter.
+pub fn lone_word_respelling(text: &str) -> Option<String> {
+    let start = text.find(|c: char| c.is_alphanumeric())?;
+    let end = text.char_indices().filter(|&(_, c)| c.is_alphanumeric()).last().map(|(i, c)| i + c.len_utf8())?;
+    let word = &text[start..end];
+    if !word.chars().all(char::is_alphabetic) || text[..start].chars().chain(text[end..].chars()).any(char::is_alphanumeric) {
+        return None;
+    }
+    let said = match word.to_lowercase().as_str() {
+        "an" => "ann", "the" => "thee", "and" => "andd", "or" => "ore", "if" => "iff", "as" => "azz",
+        "at" => "att", "for" => "fore", "from" => "fromm", "of" => "ovv", "to" => "too", "with" => "withe",
+        "than" => "\u{f0}an", "their" => "there", "they" => "\u{f0}ay", "he" => "hee", "she" => "shee",
+        "her" => "hurr", "it" => "itt", "its" => "itts", "we" => "wee", "you" => "yoo", "your" => "yore",
+        "am" => "amm", "is" => "izz", "are" => "arr", "was" => "wozz", "were" => "wurr",
+        _ => return None,
+    };
+    Some(format!("{}{said}{}", &text[..start], &text[end..]))
 }
 
 #[cfg(test)]
@@ -975,17 +1269,6 @@ mod tests {
     }
 
     #[test]
-    fn trims_silence() {
-        let mut audio = vec![0f32; 1000];
-        for s in &mut audio[300..600] { *s = 0.5; }
-        assert_eq!(trim_silence(&audio, true, true, 40).len(), 380);      // 260..640
-        assert_eq!(trim_silence(&audio, false, true, 40).len(), 640);     // 0..640
-        assert_eq!(trim_silence(&audio, true, false, 40).len(), 740);     // 260..1000
-        assert_eq!(trim_silence(&audio, false, false, 40).len(), 1000);
-        assert_eq!(trim_silence(&[0f32; 10], true, true, 2).len(), 10);
-    }
-
-    #[test]
     fn dictionary_rules() {
         let d = Dictionary::read("1\tw\ti\tGIF\tjif\r\n1\tw\ti\tcat\tfeline\n0\tw\ti\tdog\thound\n1\tp\ti\tcolour\tcolor\n1\tw\tc\tUS\tU S\n\
             1\tw\ti\tNew York\tthe big apple\n1\tw\ti\tyork\tyork city\n# a note\n1\tw\ti\tC++\tC plus plus\n1\tw\ti\tNiamh\tNeev\n");
@@ -1066,5 +1349,123 @@ mod tests {
         assert_eq!(dictionary_file("en"), "dictionary.txt");
         assert_eq!(dictionary_file("de"), "dictionary-de.txt");
         assert!(Dictionary::read("not a rule\n1\tw\ti\t\tx\n").rules.is_empty());
+    }
+
+    // (0.23.0) Comma pauses inside one sentence's audio. 22050 Hz: 22.05 samples a ms.
+    const HZ: u32 = 22050;
+    fn ms(n: f32) -> usize { (n * HZ as f32 / 1000.0) as usize }
+    fn tone(n: f32) -> Vec<f32> { (0..ms(n)).map(|i| 0.5 * (i as f32 * 0.07).sin().signum() * 0.9).collect() }
+    fn hush(n: f32) -> Vec<f32> { vec![0.0; ms(n)] }
+    fn join(parts: &[Vec<f32>]) -> Vec<f32> { parts.concat() }
+
+    #[test]
+    fn dashes_split_clauses() {
+        for s in ["wait\u{2014}no", "wait \u{2014} no", "wait -- no", "wait - no", "wait \u{2013} no", "wait--no"] {
+            let t = utf16(s);
+            assert_eq!(clauses(&t, 0, t.len()).len(), 2, "{s}");
+        }
+        for s in ["10\u{2013}20 of them", "a well-known one", "a (quiet) aside", "ends in a dash \u{2014}"] {
+            let t = utf16(s);
+            assert_eq!(clauses(&t, 0, t.len()).len(), 1, "{s}");
+        }
+        let s = "wait\u{2014}no, stop";
+        let t = utf16(s);
+        assert_eq!(texts(s, &clauses(&t, 0, t.len())), ["wait\u{2014}", "no,", "stop"]);
+        assert_eq!(texts(s, &split_words(&t, 0, t.len(), &[5])), ["wait\u{2014}", "no,", "stop"]);
+    }
+
+    #[test]
+    fn quiet_runs_find_the_pause() {
+        let a = join(&[hush(100.0), tone(300.0), hush(120.0), tone(300.0), hush(100.0)]);
+        let runs = quiet_runs(&a, ms(5.0), ms(40.0));
+        assert_eq!(runs.len(), 1);
+        assert!(runs[0].0.abs_diff(ms(400.0)) <= ms(5.0) && runs[0].1.abs_diff(ms(520.0)) <= ms(5.0), "{runs:?}");
+        // Too short; then a lone click inside a pause doesn't split it; faint noise is quiet.
+        assert!(quiet_runs(&join(&[tone(200.0), hush(15.0), tone(200.0)]), ms(5.0), ms(40.0)).is_empty());
+        let mut b = join(&[tone(200.0), hush(120.0), tone(200.0)]);
+        let click = ms(260.0);
+        for s in &mut b[click..click + ms(3.0)] { *s = 0.5; }
+        for s in &mut b[ms(205.0)..ms(250.0)] { *s = 0.002; }
+        assert_eq!(quiet_runs(&b, ms(5.0), ms(40.0)).len(), 1);
+        // A 30 ms pause counts at twice the speed, not at normal speed.
+        let c = join(&[tone(200.0), hush(30.0), tone(200.0)]);
+        assert_eq!(pause_cuts(&c, &[ms(215.0)], HZ, 2.0)[0].map(|c| c.found), Some(Found::Clear));
+        assert_ne!(pause_cuts(&c, &[ms(215.0)], HZ, 1.0)[0].map(|c| c.found), Some(Found::Clear));
+    }
+
+    #[test]
+    fn pauses_matched_in_order_longest_first() {
+        // A "t" (60 ms) right at the expected point loses to the comma's 150 ms nearby.
+        let runs = vec![(ms(300.0), ms(360.0)), (ms(600.0), ms(750.0))];
+        assert_eq!(match_pauses(&runs, &[ms(330.0)], ms(350.0)), [Some(1)]);
+        // Three pauses, expected points all early: each its own, in order.
+        let runs = vec![(ms(300.0), ms(420.0)), (ms(800.0), ms(920.0)), (ms(1300.0), ms(1420.0))];
+        assert_eq!(match_pauses(&runs, &[ms(250.0), ms(700.0), ms(1200.0)], ms(350.0)), [Some(0), Some(1), Some(2)]);
+        // A dash's pause between two commas' (more pauses than breaks).
+        let runs = vec![(ms(300.0), ms(450.0)), (ms(800.0), ms(940.0)), (ms(1300.0), ms(1450.0))];
+        assert_eq!(match_pauses(&runs, &[ms(380.0), ms(1370.0)], ms(350.0)), [Some(0), Some(2)]);
+        // Fewer: one stays without.
+        let runs = vec![(ms(300.0), ms(420.0))];
+        assert_eq!(match_pauses(&runs, &[ms(350.0), ms(1500.0)], ms(350.0)), [Some(0), None]);
+    }
+
+    #[test]
+    fn fallback_quietest_or_none() {
+        // No pause, but a dip to a tenth: cut there. Loud right through: no cut.
+        let mut a = join(&[tone(300.0), tone(300.0)]);
+        for s in &mut a[ms(290.0)..ms(315.0)] { *s *= 0.1; }
+        let cut = pause_cuts(&a, &[ms(320.0)], HZ, 1.0)[0].unwrap();
+        assert_eq!(cut.found, Found::Quietest);
+        assert!(cut.from.abs_diff(ms(302.0)) <= ms(8.0), "{cut:?}");
+        assert_eq!(pause_cuts(&tone(600.0), &[ms(300.0)], HZ, 1.0), [None]);
+    }
+
+    #[test]
+    fn pauses_set_to_the_gap() {
+        let a = join(&[tone(300.0), hush(150.0), tone(300.0)]);
+        let fade = ms(5.0);
+        for (own, want) in [(150.0, 100.0), (150.0, 300.0)] {
+            let a = join(&[tone(300.0), hush(own), tone(300.0)]);
+            let cut = pause_cuts(&a, &[ms(375.0)], HZ, 1.0)[0].unwrap();
+            assert_eq!(cut.found, Found::Clear);
+            let edits = tidy(vec![edit_for(&cut, ms(want), HZ)], fade);
+            let made = set_pauses(&a, &edits, fade);
+            let quiet = quiet_runs(&made, ms(5.0), ms(20.0));
+            assert_eq!(quiet.len(), 1);
+            assert!((quiet[0].1 - quiet[0].0).abs_diff(ms(want)) <= 2, "{own} -> {want}: {quiet:?}");
+            assert_eq!(made.len() as isize, a.len() as isize + ms(want) as isize - (cut.to - cut.from) as isize);
+            assert_eq!(&made[..ms(300.0)], &a[..ms(300.0)]);
+            assert_eq!(&made[made.len() - ms(300.0)..], &a[a.len() - ms(300.0)..]);
+            // A word start after the pause moves by the change; one before it doesn't.
+            assert_eq!(moved(ms(100.0), &edits), ms(100.0));
+            assert_eq!(moved(a.len() - ms(300.0), &edits), made.len() - ms(300.0));
+        }
+        assert_eq!(set_pauses(&a, &[], fade), a);
+        // Quietest: silence put in, faded either side.
+        let edit = Edit { at: ms(100.0), remove: 0, add: ms(100.0), fade: true };
+        let t = tone(200.0);
+        let made = set_pauses(&t, &[edit], fade);
+        assert_eq!(made.len(), t.len() + ms(100.0));
+        assert!(made[ms(100.0) - 1].abs() < 0.01 && made[ms(100.0)] == 0.0 && made[ms(200.0)].abs() < 0.01);
+        assert_eq!(moved(ms(150.0), &[edit]), ms(250.0));
+    }
+
+    #[test]
+    fn pause_points_before_the_next_part() {
+        // Units weighing 4, 6 (with a comma's 2) and 4, sounding 0..1400: the pause before the third is 1
+        // weight before it, at 900.
+        let a = vec![0.5f32; 1400];
+        assert_eq!(pause_points(&a, &[4.0, 6.0, 4.0], &[2]), [900]);
+        assert!((gap_samples(100.0, 2.0, HZ) * 2).abs_diff(gap_samples(100.0, 1.0, HZ)) <= 1);
+    }
+
+    #[test]
+    fn lone_words_respelled() {
+        assert_eq!(lone_word_respelling("And."), Some("andd.".into()));
+        assert_eq!(lone_word_respelling("\"they?\""), Some("\"\u{f0}ay?\"".into()));
+        assert_eq!(lone_word_respelling("their"), Some("there".into()));
+        assert_eq!(lone_word_respelling("and then"), None);
+        assert_eq!(lone_word_respelling("Andy."), None);
+        assert_eq!(lone_word_respelling("..."), None);
     }
 }

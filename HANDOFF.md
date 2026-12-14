@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (14 Dec 2026): 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (14 Dec 2026): 0.23.0 built (one go per sentence, exact comma pauses, dashes, lone words stressed; see its section; ask how it sounds), 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +40,35 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.23.0 (14 Dec 2026): each sentence said in one go; comma pauses exact; dashes; lone words stressed (Opus 5.5, plan by Fable)
+
+1. His ask: no more splitting at commas (a clause ending in a comma got a "t" burst, "sirt"; pitch and
+   loudness restarted per clause; commas added by rules got no gap). lib.rs `say_sentence` (was `say_piece`)
+   makes the whole sentence once (rules + money on the whole), then, when comma_ms > 0, finds the voice's own
+   pause at each break of what is SAID (`clauses` on the text after rules) and makes it exactly the set gap
+   (his D1: 100 ms means ~100 ms of silence; before it was ~gap + 80 ms, trim_silence kept 40 ms a side, so
+   the same setting now sounds shorter). x3 after an ellipsis; gaps follow pace as before. Comma 0: the old
+   path exactly (one generate, no edits). `trim_silence` deleted.
+2. text.rs: `pause_points` (expected spot by weights, `split_words` splits "wait—no" at the break),
+   `quiet_runs` (5 ms frames, quiet = peak <= loudest/50, min 40 ms/tempo clamped 20-60), `match_pauses`
+   (in-order DP, score length - distance/8, reach max(350 ms/tempo, 1/5 sentence)), fallback
+   `quietest_near` (+-150 ms/tempo, 20 ms window, only if <= loudest/8, 5 ms fades), else no gap and a log
+   line "no pause found". `edit_for`/`tidy`/`set_pauses`/`moved`: the own pause shortened or lengthened
+   (keeping <= 10 ms of each end). Word events: per clause stretch when the text's clauses match what is said
+   and every break was a clear pause, else over the sentence; then `moved`. Engine log shows each break.
+   Constants untuned on real voices: check the log ("break k: Clear/Quietest ...") at Rhythm 0/100, speeds
+   60/100/200%.
+3. His ask (D5): dashes get the comma gap (`dash_at`): em dash with or without spaces, "--", and en dash or
+   hyphen only with a space each side; not brackets. His D3: commas/dashes rules put in get it too (README
+   Comma pause text updated, a few words).
+4. Lone words (not the comma work): espeak leaves ~28 function words unstressed when one is the whole
+   sentence ("and" -> "anl"). `lone_word_respelling` (English voices, after rules): and->andd, the->thee,
+   of->ovv ... checked with espeak-ng (phonemizer, en-us and en-gb). they->"ðay", than->"ðan" (any th-
+   respelling gave θ; the letter ð gives ð and stress), their->"there". The word reported stays the original.
+   CHECK on his PC that the bundled espeak-ng-data reads "ð" the same (say "they." alone).
+5. Not built: lower the Sentence pause default later (his D4: sentences now start a little later, made whole).
+   with_end_mark leaves a final comma ("Yes, sir," at a line end): the "t" burst can still happen there.
 
 ## 0.22.2 (14 Dec 2026): Speed & Pauses tidied; the preview text in a file (Opus 5.5)
 
@@ -1741,9 +1770,8 @@ look in dark mode.
 
 - **Pronunciation "ignore list": not wanted** (18 Nov 2026). He uses an ordinary rule instead: "***" said
   as "," (or with "Say it as" left empty, which drops it; the engine allows an empty replacement). Note,
-  told him: rules are applied AFTER the text is split at commas (`clauses` in lib.rs runs on the original
-  text, `Dictionary::apply` per piece in `say_piece`), so a comma a rule puts in gets only Piper's own
-  short pause, not the Comma pause setting. Making it honour the setting is engine work (Fable-sized).
+  told him (until 0.23.0) that commas rules put in got no Comma pause. Since 0.23.0 they do: rules are
+  applied to the whole sentence first and the pauses are found in what is said.
 
 - **Accurate time-left countdown:** run the text through the voice silently in the background and
   measure the real length. Also remember each voice's measured pace for the initial estimate. Agreed in
