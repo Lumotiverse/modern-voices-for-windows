@@ -347,23 +347,32 @@ Check-Added 'comma gap 600 ms (in one go where the voice pauses cleanly, else in
 # (0.23.7, stage 6c) Exact word events: each word's event where the model starts saying it. The engine logs where it
 # put each (the model's own phoneme times, moved with the gap); SAPI's AudioPosition for each word must be there,
 # within about one frame (+/- 15 ms). And "watch", after the 600 ms comma gap, where the sound starts again.
-$wordLines = @(Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName } |
-    ForEach-Object { if ($_ -match ('\[' + $withComma.Pid + ':') -and $_ -match 'word events \(ms in the stream\): (.*)$') { $Matches[1] } })
-$logged = @($wordLines | ForEach-Object { $_ -split ' \| ' } | ForEach-Object {
-    $at = $_.LastIndexOf('@'); [pscustomobject]@{ Word = $_.Substring(0, $at); Ms = [double]$_.Substring($at + 1) } })
-$sapiMs = @($withComma.WordMs | ForEach-Object { [double]$_ })
-Write-Host ("    logged: {0}" -f (($logged | ForEach-Object { "$($_.Word)@$($_.Ms)" }) -join ' | ')) -ForegroundColor DarkGray
-Write-Host ("    SAPI:   {0}; sound after the gap at {1} ms" -f ($sapiMs -join ', '), ($withComma.GapEnds -join ', ')) -ForegroundColor DarkGray
-$off = 0
-for ($k = 0; $k -lt [math]::Min($logged.Count, $sapiMs.Count); $k++) { $off = [math]::Max($off, [math]::Abs($sapiMs[$k] - $logged[$k].Ms)) }
-Check ($logged.Count -eq 9 -and $sapiMs.Count -eq 9 -and $off -le 15) ("exact word events (stage 6c): 9 words logged at the model's times ({0}) and reported by SAPI ({1}), at most {2:N1} ms apart (+/- 15)" -f $logged.Count, $sapiMs.Count, $off)
-$inOrder = $sapiMs.Count -gt 1 -and @(for ($k = 1; $k -lt $sapiMs.Count; $k++) { if ($sapiMs[$k] -lt $sapiMs[$k - 1]) { $k } }).Count -eq 0
-Check $inOrder 'exact word events: in order'
-# (The comma's gap is the longest silence inside the sentence; where it ends, the sound of "watch" starts.)
-$longestAt = -1
-for ($k = 0; $k -lt @($withComma.Gaps).Count; $k++) { if ($longestAt -lt 0 -or [double]$withComma.Gaps[$k] -gt [double]$withComma.Gaps[$longestAt]) { $longestAt = $k } }
-$gapEnd = if ($longestAt -ge 0 -and $longestAt -lt @($withComma.GapEnds).Count) { [double]$withComma.GapEnds[$longestAt] } else { -1000 }
-$watchMs = if ($sapiMs.Count -ge 4) { $sapiMs[3] } else { -1 }
+function Get-LoggedWords($Measured) {
+    $lines = @(Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName } |
+        ForEach-Object { if ($_ -match ('\[' + $Measured.Pid + ':') -and $_ -match 'word events \(ms in the stream\): (.*)$') { $Matches[1] } })
+    return @($lines | ForEach-Object { $_ -split ' \| ' } | ForEach-Object {
+        $at = $_.LastIndexOf('@'); [pscustomobject]@{ Word = $_.Substring(0, $at); Ms = [double]$_.Substring($at + 1) } })
+}
+function Check-WordEvents([string]$What, $Measured, [int]$Count) {
+    $logged = @(Get-LoggedWords $Measured)
+    $sapiMs = @($Measured.WordMs | ForEach-Object { [double]$_ })
+    Write-Host ("    logged: {0}" -f (($logged | ForEach-Object { "$($_.Word)@$($_.Ms)" }) -join ' | ')) -ForegroundColor DarkGray
+    Write-Host ("    SAPI:   {0}; sound starts after a silence at {1} ms" -f ($sapiMs -join ', '), (@($Measured.GapEnds) -join ', ')) -ForegroundColor DarkGray
+    $off = 0
+    for ($k = 0; $k -lt [math]::Min($logged.Count, $sapiMs.Count); $k++) { $off = [math]::Max($off, [math]::Abs($sapiMs[$k] - $logged[$k].Ms)) }
+    $inOrder = @(for ($k = 1; $k -lt $sapiMs.Count; $k++) { if ($sapiMs[$k] -lt $sapiMs[$k - 1]) { $k } }).Count -eq 0
+    Check ($logged.Count -eq $Count -and $sapiMs.Count -eq $Count -and $off -le 15 -and $inOrder) ("exact word events (stage 6c), {0}: {1} words logged at the model's times ({2}) and reported by SAPI ({3}), in order, at most {4:N1} ms apart (+/- 15)" -f $What, $Count, $logged.Count, $sapiMs.Count, $off)
+    return ,$sapiMs
+}
+$sapiMs = Check-WordEvents 'said in parts or in one go' $withComma 9
+# "watch": where the sound starts again after the comma's silence (the one nearest it, after "three," and before
+# "the": a breath can split the silence in two).
+$watchMs = if ($sapiMs.Count -ge 5) { $sapiMs[3] } else { -1 }
+$gapEnd = -1000
+foreach ($e in @($withComma.GapEnds)) {
+    $e = [double]$e
+    if ($sapiMs.Count -ge 5 -and $e -gt $sapiMs[2] -and $e -lt $sapiMs[4] -and [math]::Abs($e - $watchMs) -lt [math]::Abs($gapEnd - $watchMs)) { $gapEnd = $e }
+}
 Check ([math]::Abs($watchMs - $gapEnd) -le 15) ("exact word events: 'watch' at {0:N0} ms, its sound after the comma gap at {1:N0} ms (+/- 15)" -f $watchMs, $gapEnd)
 # (0.22.1) An ellipsis is a pause three times the comma pause (not the end of a sentence): the same
 # "Wait... what happened" with a 200 ms comma pause is 300 ms longer than with 100 ms (600 against 300 ms
@@ -375,6 +384,8 @@ $dotsShort = Measure-Speech $albaName 'Wait... what happened to the car'
 Set-GlobalPauses $settingsFile 1000 200 2000
 $dotsLong = Measure-Speech $albaName 'Wait... what happened to the car'
 $dotsAdded = ($dotsLong.Seconds - $dotsShort.Seconds) * 1000
+# (0.23.7) Said in one go (Alba pauses cleanly there): the word events as above.
+Check-WordEvents "'Wait... what happened to the car' (in one go, 600 ms ellipsis gap)" $dotsLong 6 | Out-Null
 Check ([math]::Abs($dotsAdded - 300) -lt 40) ("an ellipsis pauses three times the comma pause: 100 ms more comma pause, {0:N0} ms longer (300 wanted)" -f $dotsAdded)
 Set-GlobalNumber $settingsFile 'rhythm_percent' 100
 Set-GlobalNumber $settingsFile 'expression_percent' 60
