@@ -34,11 +34,13 @@ const CLAUSE_SEMICOLON: c_int = 30 | 0x1000 | 0x0004_0000;
 /// `voice` is the model's espeak voice (voice.json "espeak": {"voice": ...}).
 pub fn phonemize(text: &str, voice: &str) -> Vec<Vec<char>> {
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    // (0.23.2) With no voice set, espeak-ng crashes (null translator): refuse an empty or unknown voice.
+    if voice.is_empty() { return Vec::new(); }
     let (Ok(text), Ok(voice)) = (CString::new(text), CString::new(voice)) else { return Vec::new() };
     let mut sentences: Vec<Vec<char>> = Vec::new();
     let mut open = false;
     unsafe {
-        espeak_SetVoiceByName(voice.as_ptr());
+        if espeak_SetVoiceByName(voice.as_ptr()) != 0 { return Vec::new(); } // EE_OK is 0
         let mut ptr = text.as_ptr() as *const c_void;
         let mut terminator: c_int = 0;
         while !ptr.is_null() {
@@ -93,12 +95,18 @@ pub fn ids(sentence: &[char], tokens: &HashMap<char, i64>) -> Option<Vec<i64>> {
     Some(v)
 }
 
-/// The espeak voice in a Piper voice.json: `"espeak": { "voice": "en-gb-x-rp" }`.
+/// The espeak voice in a voice.json: the engine's own (written by the installer's Convert-PiperVoice,
+/// `"voice": "en-gb-x-rp"` at the top level, as in the model's metadata) or Piper's (`"espeak": { "voice": ... }`).
 pub fn voice_name(info: &str) -> Option<String> {
-    let rest = &info[info.find("\"espeak\"")?..];
-    let rest = &rest[rest.find("\"voice\"")? + 7..];
-    let rest = rest.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?;
-    Some(rest[..rest.find('"')?].to_string())
+    let value = |rest: &str| -> Option<String> {
+        let rest = rest.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?;
+        Some(rest[..rest.find('"')?].to_string()).filter(|v| !v.is_empty())
+    };
+    if let Some(at) = info.find("\"espeak\"") {
+        let rest = &info[at..];
+        if let Some(v) = rest.find("\"voice\"").and_then(|i| value(&rest[i + 7..])) { return Some(v); }
+    }
+    value(&info[info.find("\"voice\"")? + 7..])
 }
 
 #[cfg(test)]
@@ -110,6 +118,11 @@ mod tests {
         let info = r#"{ "audio": { "sample_rate": 22050 }, "espeak": { "voice": "en-gb-x-rp" }, "inference": { "noise_scale": 0.667 } }"#;
         assert_eq!(voice_name(info).as_deref(), Some("en-gb-x-rp"));
         assert_eq!(voice_name("{}"), None);
+        // The engine's own voice.json (installer's Convert-PiperVoice): top level, and "has_espeak" must not confuse it.
+        let own = "{\n  \"name\": \"x\",\n  \"voice\": \"en-gb-x-rp\",\n  \"has_espeak\": 1,\n  \"inference\": {}\n}";
+        assert_eq!(voice_name(own).as_deref(), Some("en-gb-x-rp"));
+        assert_eq!(voice_name(r#"{ "voice": "" }"#), None);
+        assert!(phonemize("Hello.", "").is_empty());
         let tokens = read_tokens("_ 0\n^ 1\n$ 2\n 3\nh 20\n");
         assert_eq!(tokens[&' '], 3);
         // ^ _ h _ (space) _ $, the unknown x skipped.

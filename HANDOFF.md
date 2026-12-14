@@ -64,7 +64,11 @@ empty does it).
 4. Stage 4a (this build): ort.rs and espeak.rs in the engine, unused except `exact_timing_check` in lib.rs: once per process,
    after the first voice loads, the log gets "exact timing check: onnxruntime 1.28.2 (C API ok); espeak (en-gb-x-rp)
    "Hello, world." -> [...], N ids". Checks: x64 and x86 builds link (if OrtGetApiBase or the espeak functions didn't
-   resolve, the DLL wouldn't link), and that log line. Unit test `espeak::tests::voice_name_and_ids`. The engine can't be
+   resolve, the DLL wouldn't link), and that log line. First build: both link, onnxruntime 1.28.2 reached in 64- and
+   32-bit, but espeak crashed (access violation): the engine's voice.json (installer's Convert-PiperVoice) has `"voice"` at
+   the top level, not Piper's `"espeak": {"voice"}`, so the voice was "" and espeak ran with none set. Fixed: voice_name
+   reads both; phonemize refuses an empty voice or one SetVoiceByName rejects. build.yml prints the engine log when a test
+   fails (the artifact can't be fetched from the container). Unit test `espeak::tests::voice_name_and_ids`. The engine can't be
    compiled in the Linux container (windows-rs), so the modules were tested there on their own.
 5. NEXT, each one Opus job: 4b the engine's own model run behind a switch, off by default (own session with /Ceil, ids from
    espeak.rs, ScaleSilence port; nothing calls it yet). 4c when on, say_sentence uses it instead of generate_with_config, the
