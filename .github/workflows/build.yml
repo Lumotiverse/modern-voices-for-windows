@@ -142,6 +142,9 @@ jobs:
         shell: powershell
         run: ./tools/Test-Kit.ps1 -Kit "out/${{ steps.kit.outputs.name }}"
       - name: Publish as a release (only when every test passed)
+        # (14 Dec 2026) Only from main: a build run by hand on a branch (exact-timing) keeps its kit as the
+        # run's artifact and makes no release (it would overwrite that version's files with --clobber).
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

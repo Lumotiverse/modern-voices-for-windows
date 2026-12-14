@@ -57,6 +57,11 @@ empty does it).
    sherpa-onnx lib; (3) its espeak-ng; (4) engine runs the model itself behind a switch; (5) 32-bit;
    (6) gaps at the exact comma times, exact word events. Adding the output without an onnx lib: append to the
    file's bytes a ModelProto { graph { output { name: "/Ceil_output_0" } } } (protobuf merges).
+   Work happens on branch `exact-timing` (made from main at 0.23.1). Stage 1 needs no repo changes (Python in
+   the container: pip sherpa-onnx==1.13.8 (2.x has no espeak frontend), onnx, onnxruntime, phonemizer-fork,
+   espeakng-loader; voices from github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-<voice>.tar.bz2).
+   Branch builds: Actions, build, Run workflow, pick the branch; the kit is the run's artifact, no release
+   (build.yml publishes only from main). Merge to main once stage 4 passes.
 
 ## 0.23.0 (14 Dec 2026): each sentence said in one go; comma pauses exact; dashes; lone words stressed (Opus 5.5, plan by Fable)
 
