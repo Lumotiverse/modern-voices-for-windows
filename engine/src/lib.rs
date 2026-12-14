@@ -799,6 +799,12 @@ impl Engine_Impl {
         out.settings_file = voice.settings_file.clone();
         let base_rate = unsafe { out.site.GetRate() }.unwrap_or(0);
         let base_volume = unsafe { out.site.GetVolume() }.unwrap_or(100) as f32 / 100.0;
+        // (0.23.5) A short lead-in of silence, so that what an audio device swallows as it starts is silence
+        // and not the first word's first sound (see HEAD_MS). Only when there is something to say.
+        if parts.iter().any(|part| matches!(part, Part::Say(_)))
+            && !out.silence((voice.model.sample_rate as u64 * HEAD_MS as u64 / 1000) as usize) {
+            return Ok(());
+        }
         for part in parts {
             if out.aborted() {
                 return Ok(());

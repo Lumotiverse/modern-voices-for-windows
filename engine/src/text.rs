@@ -477,6 +477,12 @@ pub fn clauses(text: &[u16], from: usize, to: usize) -> Vec<(usize, usize)> {
 /// every sentence; this is added once, at the end.
 pub const TAIL_MS: u32 = 150;
 
+/// (0.23.5) Silence written before the first thing a Speak call says, in milliseconds: an audio device
+/// (or the stream to it) starting up often swallows the first few ms, and Piper's own silence before the
+/// first sound varies with Rhythm, sometimes almost none, so the start of the first word was cut (his
+/// report: Reader, Jenny worst, Aru). Now what gets swallowed is this silence.
+pub const HEAD_MS: u32 = 100;
+
 /// The text as the voice should be given it: ending in a full stop when it ends in a letter or digit
 /// (or a closing quote or bracket after one). A Piper voice says a sentence with no end mark more
 /// abruptly, clipping its last sound, since the end mark is part of what it learned a sentence is.
