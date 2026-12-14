@@ -2367,7 +2367,8 @@ namespace ModernVoicesConfig
             using (Label sample = new Label()) { sample.AutoSize = true; sample.Font = font; sample.UseMnemonic = false; sample.Text = text; return sample.PreferredSize.Width; }
         }
         // (0.18.20) The value column of a framed section: room for the widest value that stays on one line.
-        public static readonly string[] OneLineValues = { "MAX", "150%", "200%", "2.5x", "+3000 ms", "\u22121500 ms", "none added", "no change" };
+        // (0.22.2) And "(unmodified)": Rhythm's and Expression's "100% (default, unmodified)", a line each.
+        public static readonly string[] OneLineValues = { "MAX", "150%", "200%", "2.5x", "+3000 ms", "\u22121500 ms", "none added", "no change", "(unmodified)", "unmodified)" };
         int OneLineValueFit
         {
             get
