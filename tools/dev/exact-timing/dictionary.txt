@@ -1,0 +1,36 @@
+1	w	i	:D	big grin
+1	w	i	:P	tongue out
+1	w	i	:)	smiley face
+1	w	i	:(	sad face
+1	w	i	;)	wink
+1	w	i	<3	love heart
+1	w	i	lol	haha
+1	w	i	lmao	hahaha
+1	w	i	lmfao	ah hahaha
+1	w	i	rofl	ahh haha, hahahahaha
+1	w	i	ty	thank you
+1	w	i	thx	thanks
+1	w	i	tyvm	thank you very much
+1	w	i	pls	please
+1	w	i	plz	please
+1	w	i	gg	good game
+1	w	i	gl	good luck
+1	w	i	hf	have fun
+1	w	i	brb	be right back
+1	w	i	afk	A F K
+1	w	i	omw	on my way
+1	w	i	wb	welcome back
+1	w	i	imo	in my opinion
+1	w	i	idk	I don't know
+1	w	i	ikr	I know right
+1	w	i	inv	invite
+1	w	i	lfg	looking for group
+1	w	i	iirc	if I recall correctly
+1	w	i	wtb	want to buy
+1	w	i	wts	want to sell
+1	w	i	lfw	looking for work
+1	w	i	lvl	level
+0	w	i	np	no problem
+0	w	i	wp	well played
+0	w	i	rn	right now
+0	w	i	lf	looking for
