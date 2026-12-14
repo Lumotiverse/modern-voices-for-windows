@@ -7391,7 +7391,7 @@ namespace ModernVoicesConfig
                     "); Preview just after the title (" + (buttonLeft - titleRight) + " px after it; Reset " + resetGap + " px after Modify); one line (" + titleMiddle + ", " + hearMiddle + ", " + buttonMid + ")");
                 Check(ui.GlobalFrame.Contains(ui.SpeedBar) && ui.GlobalFrame.Contains(ui.GlobalBars["Paragraph gap"].Bar) && !ui.GlobalFrame.Contains(ui.VariationBars["expression"]) &&
                     ui.AdvancedFrame.Contains(ui.VariationBars["expression"]) && ui.AdvancedFrame.Contains(ui.VariationBars["rhythm"]) &&
-                    ui.VariationBars["expression"].PointToScreen(Point.Empty).Y < ui.VariationBars["rhythm"].PointToScreen(Point.Empty).Y && HasText(ui.AdvancedFrame, "Advanced setting") && !HasText(ui.GlobalFrame, "Reset to defaults") &&
+                    ui.VariationBars["expression"].PointToScreen(Point.Empty).Y < ui.VariationBars["rhythm"].PointToScreen(Point.Empty).Y && HasText(ui.AdvancedFrame, "Advanced settings") && !HasText(ui.GlobalFrame, "Reset to defaults") &&
                     ui.GlobalFrame.Width == ui.AdvancedFrame.Width,
                     "Speed and pauses: the four sliders in a frame, Reset to defaults outside it, Expression above Rhythm in a frame of their own with its heading");
                 int speedPageFrameLeft = ui.GlobalFrame.PointToScreen(Point.Empty).X;

@@ -53,7 +53,7 @@ His ask, after asking what the slider does: two sliders, **Expression above Rhyt
   no migration on update. Config's SetVoiceVariation/ClearVoiceVariation split an old own_variation_percent
   into both parts first (`SplitOwnVariation`), so changing one keeps the other. SetSpeaker rewrites the block
   (old key dropped).
-- Engine: `Part` enum, `variation/own_variation/speaker_variation(info, [speaker,] part)`; load_model's key
+- Engine: `Vary` enum (lib.rs has its own `Part`), `variation/own_variation/speaker_variation(info, [speaker,] part)`; load_model's key
   has both amounts. text.rs tests run standalone: `rustc --edition 2021 --test src/text.rs`.
 - Config: `VariationBars["expression"|"rhythm"]`, sliders "Own expression"/"Own rhythm", per-part
   moved/stored/cleared dictionaries, `ResetOwnVariation(part)`, `VariationState(part)`. Heading "Advanced
