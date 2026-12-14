@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.23.0
+Modern Voices (for Windows) 0.23.1
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -178,8 +178,9 @@ On the Speed & Pauses tab, for every voice:
                   of speech, such as a screen reader's, don't gain dead air). Default 500 ms.
   Paragraph gap   at a line break, in place of the sentence pause. Default 1200 ms.
   Comma pause     at each , ; or : and dash (— or a spaced -), also those your pronunciation rules put
-                  in (default 100 ms; 0: commas as the voice says them). Above 0 the voice's own short
-                  pause there is made this long. An ellipsis (... or …) pauses three times
+                  in (default 100 ms; 0: commas as the voice says them). Above 0 the voice says each
+                  part of a sentence separately so the pause can go between them, which can make
+                  the intonation a little more broken up. An ellipsis (... or …) pauses three times
                   as long as a comma (300 ms at the default) and does not end the sentence.
 
 Advanced settings, at the bottom of the tab: Rhythm and Expression (one "Voice variation" before

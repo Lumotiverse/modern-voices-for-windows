@@ -742,7 +742,7 @@ impl Engine_Impl {
 
     /// One run, sentence by sentence, each sentence word by word. Between sentences, the voice's
     /// pause plus the set gap (a paragraph's at a line break); within one, when commas have a gap, the
-    /// voice's own pause at each , ; : dash and ellipsis made that long (0.23.0; before, a clause at a time). Gaps shrink as speech speeds up: at rate 0 and 100% for
+    /// sentence said a part at a time (split at each , ; : dash and ellipsis) with that gap between (0.23.1). Gaps shrink as speech speeds up: at rate 0 and 100% for
     /// every voice, the full gap. A voice's own Dictation speed (length_scale) does NOT change them (0.19.11,
     /// his choice: he evens out the voices' pace with it, and their gaps should stay alike). False when it
     /// was stopped or SAPI took no more.
@@ -779,7 +779,7 @@ impl Engine_Impl {
                 out.after_sentence = false;
             }
             out.boundary(SPEI_SENTENCE_BOUNDARY, &run.offsets, from, to);
-            // (0.23.0, his ask) Said in one go: the comma pauses are set inside the sentence's audio.
+            // (0.23.1) Said a part at a time when commas have a gap (as up to 0.22.2; see say_sentence).
             if !self.say_sentence(voice, run, (from, to), &config, &settings, &dictionary, (shift, gain), (pauses.comma_ms, pace), out) {
                 return false;
             }
@@ -788,103 +788,98 @@ impl Engine_Impl {
         true
     }
 
-    /// Makes the sentence text[from..to) of a run in one go and writes it word by word, each word's event
-    /// just before it. (0.23.0, his ask) When commas have a gap (`comma_ms` above 0), the voice's own pause
-    /// at each , ; : dash and ellipsis of what is said (after the pronunciation rules, so a comma a rule
-    /// puts in counts) is made exactly the gap long, three times it after an ellipsis, following `pace`.
-    /// Before, a clause at a time: a "t" after a clause's comma ("sirt"), and pitch and loudness restarting.
+    /// Makes the sentence text[from..to) of a run and writes it word by word, each word's event just
+    /// before it. (0.23.1) When commas have a gap (`comma_ms` above 0), said in parts as up to 0.22.2, with
+    /// the gap between them (three times it after an ellipsis, following `pace`), but split where what is
+    /// SAID has a , ; : dash or ellipsis: after the pronunciation rules, so one that a rule puts in gets the
+    /// gap too. (0.23.0 said the sentence once and looked for the voice's own pause in the audio: Piper
+    /// often makes none at a comma, and the silence inside a word, "bo-ks", was taken for it.)
     #[allow(clippy::too_many_arguments)]
     fn say_sentence(&self, voice: &Voice, run: &Run, (from, to): (usize, usize), config: &GenerationConfig,
                     settings: &Settings, dictionary: &Dictionary, (shift, gain): (f32, f32),
                     (comma_ms, pace): (f32, f32), out: &mut Output) -> bool {
         // Said as the pronunciation dictionary has it (the words reported to the program stay the text's
-        // own), sums of money the way they are read aloud ("£150": "150 pounds"), and with an end mark
-        // where it has none, which the voice needs to finish its last word.
+        // own), and sums of money the way they are read aloud ("£150": "150 pounds").
         // (Money the English way for an English voice only: another language's voice reads "150 €" itself.)
         let replaced = dictionary.apply(&String::from_utf16_lossy(&run.text[from..to]));
         let spoken = if voice.language == "en" { money(&replaced) } else { replaced };
-        // (0.23.0) A word that espeak leaves unstressed, said on its own, respelled so it isn't mumbled.
-        let spoken = if voice.language == "en" { lone_word_respelling(&spoken).unwrap_or(spoken) } else { spoken };
-        let text = with_end_mark(&spoken);
-        let started = Instant::now();
-        let made = {
-            let _turn = voice.model.busy.lock();
-            voice.model.tts.generate_with_config(&text, config, None::<fn(&[f32], f32) -> bool>)
-        };
-        let audio = match made {
-            Some(made) => {
-                let mut raw = made.samples().to_vec();
-                apply_loudness(&mut raw, settings.peak, settings.boost);
-                resample(&raw, shift)
-            }
-            None => {
-                log::write(&format!("{}: nothing made for {text:?}", voice.name));
-                Vec::new()
-            }
-        };
-        if log::enabled() {
-            log::write(&format!("{} (speaker {}): {text:?}, {} samples in {:?} (speed {:.2}, shift {shift:.2})",
-                voice.name, voice.speaker, audio.len(), started.elapsed(), config.speed));
-        }
-        if out.aborted() {
-            return false;
+        let said: Vec<u16> = spoken.encode_utf16().collect();
+        let mut parts = if comma_ms > 0.0 { clauses(&said, 0, said.len()) } else { Vec::new() };
+        if parts.is_empty() {
+            parts.push((0, said.len()));
         }
         let rate_hz = voice.model.sample_rate;
+        // Word events: where the text's own clauses match the parts said, each part's words over its own
+        // audio, written as each part is made; else (a rule added or took away a break) the sentence's
+        // words over all of it, written once it is all made.
         let spoken_words = words(&run.text, from, to);
-        let weights: Vec<f32> = spoken_words.iter().map(|&(a, b)| weight(&run.text[a..b])).collect();
-        let fade = rate_hz as usize / 200;
-        let mut edits = Vec::new();
-        let mut starts = Vec::new();
-        let said: Vec<u16> = spoken.encode_utf16().collect();
-        let parts = if comma_ms > 0.0 && !audio.is_empty() { clauses(&said, 0, said.len()) } else { Vec::new() };
-        if parts.len() > 1 {
-            // Where each pause should be: the voiced part shared out by the weights of what is said.
-            let breaks: Vec<usize> = parts[1..].iter().map(|p| p.0).collect();
-            let units = split_words(&said, 0, said.len(), &breaks);
-            let unit_weights: Vec<f32> = units.iter().map(|&(a, b)| weight(&said[a..b])).collect();
-            let next: Vec<usize> = breaks.iter().map(|&c| units.iter().position(|u| u.0 >= c).unwrap_or(units.len())).collect();
-            let expected = pause_points(&audio, &unit_weights, &next);
-            let cuts = pause_cuts(&audio, &expected, rate_hz, config.speed * shift);
-            for (k, cut) in cuts.iter().enumerate() {
-                // (0.22.1, his ask) After an ellipsis, three times the comma pause.
-                let ms = if ends_in_ellipsis(&said, parts[k].0, parts[k].1) { comma_ms * 3.0 } else { comma_ms };
-                match cut {
-                    Some(cut) => edits.push(edit_for(cut, gap_samples(ms, pace, rate_hz), rate_hz)),
-                    None => log::write(&format!("{}: no pause found for break {} of {text:?}; no gap there", voice.name, k + 1)),
-                }
-                if log::enabled() {
-                    if let Some(cut) = cut {
-                        log::write(&format!("  break {}: {:?} at {} ms, own pause {} ms, made {ms:.0} ms (at pace)", k + 1, cut.found,
-                            cut.from as u64 * 1000 / rate_hz as u64, (cut.to - cut.from) as u64 * 1000 / rate_hz as u64));
+        let own = if parts.len() > 1 { clauses(&run.text, from, to) } else { vec![(from, to)] };
+        let per_part: Vec<Vec<(usize, usize)>> = own.iter().map(|&(a, b)| words(&run.text, a, b)).collect();
+        let matched = own.len() == parts.len() && per_part.iter().map(Vec::len).sum::<usize>() == spoken_words.len();
+        let mut held: Vec<f32> = Vec::new();
+        for (k, &(a, b)) in parts.iter().enumerate() {
+            // (0.22.1, his ask) After an ellipsis, three times the comma pause.
+            if k > 0 {
+                let ms = if ends_in_ellipsis(&said, parts[k - 1].0, parts[k - 1].1) { comma_ms * 3.0 } else { comma_ms };
+                let gap = gap_samples(ms, pace, rate_hz);
+                if matched {
+                    if !out.silence(gap) {
+                        return false;
                     }
+                } else {
+                    held.resize(held.len() + gap, 0.0);
                 }
             }
-            edits = tidy(edits, fade);
-            // Word events: where the text's own clauses match what is said, each clause's words shared out
-            // over its own stretch (as exact as when said apart); else over the sentence. Then moved by the
-            // changes.
-            let own = clauses(&run.text, from, to);
-            let per_clause: Vec<Vec<(usize, usize)>> = own.iter().map(|&(a, b)| words(&run.text, a, b)).collect();
-            let all_clear = cuts.iter().all(|c| c.is_some_and(|c| c.found == Found::Clear));
-            if all_clear && own.len() == parts.len() && per_clause.iter().map(Vec::len).sum::<usize>() == spoken_words.len() {
-                let mut bounds = vec![0];
-                bounds.extend(cuts.iter().flatten().map(|c| (c.from + c.to) / 2));
-                bounds.push(audio.len());
-                for (j, clause) in per_clause.iter().enumerate() {
-                    let w: Vec<f32> = clause.iter().map(|&(a, b)| weight(&run.text[a..b])).collect();
-                    starts.extend(word_starts(&audio[bounds[j]..bounds[j + 1]], &w).into_iter().map(|p| p + bounds[j]));
+            // (0.23.0) A word that espeak leaves unstressed, said on its own (a sentence, or a part of one),
+            // respelled so it isn't mumbled. With an end mark where it has none, which the voice needs to
+            // finish its last word.
+            let piece = String::from_utf16_lossy(&said[a..b]);
+            let piece = if voice.language == "en" { lone_word_respelling(&piece).unwrap_or(piece) } else { piece };
+            let text = with_end_mark(&piece);
+            let started = Instant::now();
+            let made = {
+                let _turn = voice.model.busy.lock();
+                voice.model.tts.generate_with_config(&text, config, None::<fn(&[f32], f32) -> bool>)
+            };
+            let audio = match made {
+                Some(made) => {
+                    let mut raw = made.samples().to_vec();
+                    apply_loudness(&mut raw, settings.peak, settings.boost);
+                    // Said in parts: the silence where a part meets the next comes off (the gap replaces it).
+                    let margin = (rate_hz as usize) * 40 / 1000;
+                    resample(trim_silence(&raw, k > 0, k + 1 < parts.len(), margin), shift)
+                }
+                None => {
+                    log::write(&format!("{}: nothing made for {text:?}", voice.name));
+                    Vec::new()
+                }
+            };
+            if log::enabled() {
+                log::write(&format!("{} (speaker {}): {text:?}, {} samples in {:?} (speed {:.2}, shift {shift:.2})",
+                    voice.name, voice.speaker, audio.len(), started.elapsed(), config.speed));
+            }
+            if out.aborted() {
+                return false;
+            }
+            if matched {
+                if !self.write_words(run, &audio, &per_part[k], gain, out) {
+                    return false;
                 }
             } else {
-                starts = word_starts(&audio, &weights);
+                held.extend(audio);
             }
-            starts = starts.into_iter().map(|p| moved(p, &edits)).collect();
-        } else {
-            starts = word_starts(&audio, &weights);
         }
-        let audio = if edits.is_empty() { audio } else { set_pauses(&audio, &edits, fade) };
+        matched || self.write_words(run, &held, &spoken_words, gain, out)
+    }
+
+    /// `audio` written word by word, each word's event (of `spoken`, ranges of the run's text) just before
+    /// where its sound starts (`word_starts`, by the words' weights).
+    fn write_words(&self, run: &Run, audio: &[f32], spoken: &[(usize, usize)], gain: f32, out: &mut Output) -> bool {
         let pcm: Vec<i16> = audio.iter().map(|s| (s * gain * 32767.0).clamp(-32768.0, 32767.0) as i16).collect();
+        let weights: Vec<f32> = spoken.iter().map(|&(a, b)| weight(&run.text[a..b])).collect();
+        let starts = word_starts(audio, &weights);
         let mut at = 0usize;
-        for (k, &(a, b)) in spoken_words.iter().enumerate() {
+        for (k, &(a, b)) in spoken.iter().enumerate() {
             let next = starts[k].max(at).min(pcm.len());
             if !out.write(&pcm[at..next]) || out.aborted() {
                 return false;
