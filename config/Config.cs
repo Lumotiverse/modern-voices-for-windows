@@ -2090,6 +2090,7 @@ namespace ModernVoicesConfig
         // Speed and pauses, Advanced: how much Piper varies each saying, Rhythm above Expression (one Voice
         // variation before 0.22.0); keyed by Store.Parts.
         public Dictionary<string, TrackBar> VariationBars = new Dictionary<string, TrackBar>();
+        public Dictionary<string, Label> VariationValues = new Dictionary<string, Label>();
         static string PartName(string part) { return part == "expression" ? "Expression" : "Rhythm"; }
         static string OwnKey(string part) { return "Own " + part; }
         public Dictionary<string, Slider> Sliders = new Dictionary<string, Slider>();
@@ -2361,6 +2362,10 @@ namespace ModernVoicesConfig
             get { using (Label sample = new Label()) { sample.AutoSize = true; sample.Font = Font; sample.UseMnemonic = false; sample.Text = WidestValue; return sample.PreferredSize.Width; } }
         }
         int ValueFit { get { return 6 + ValueLabelWidth; } }
+        static int LabelWidth(string text, Font font)
+        {
+            using (Label sample = new Label()) { sample.AutoSize = true; sample.Font = font; sample.UseMnemonic = false; sample.Text = text; return sample.PreferredSize.Width; }
+        }
         // (0.18.20) The value column of a framed section: room for the widest value that stays on one line.
         public static readonly string[] OneLineValues = { "MAX", "150%", "200%", "2.5x", "+3000 ms", "\u22121500 ms", "none added", "no change" };
         int OneLineValueFit
@@ -3542,6 +3547,7 @@ namespace ModernVoicesConfig
                 Slider slider = partSliders[part];
                 TrackBar bar = slider.Bar;
                 VariationBars[part] = bar;
+                VariationValues[part] = slider.Value;
                 slider.Value.Font = boldFont;
                 EventHandler shown = delegate
                 {
@@ -3550,11 +3556,12 @@ namespace ModernVoicesConfig
                     string words = percent == byDefault ? (percent == 100 ? "(default, unmodified)" : "(default)") : percent == 100 ? "(unmodified)" : percent == 0 ? "(none)" : "";
                     // (0.22.2) The words in brackets on a line of their own; "(default, unmodified)", too wide for the
                     // value column, on two, broken after its comma (bold while its longest line fits, else plain).
-                    int room = ValueLabelWidth;
-                    bool oneLine = TextRenderer.MeasureText(words, boldFont).Width <= room;
+                    // (Measured as a label measures itself, padding and all, against the room the label is given.)
+                    int room = slider.Value.MaximumSize.Width > 0 ? slider.Value.MaximumSize.Width : ValueLabelWidth;
+                    bool oneLine = LabelWidth(words, boldFont) <= room;
                     string bracketed = oneLine ? words : words.Replace(", ", ",\r\n");
                     bool boldFits = true;
-                    foreach (string line in bracketed.Split(new string[] { "\r\n" }, StringSplitOptions.None)) { if (TextRenderer.MeasureText(line, boldFont).Width > room) { boldFits = false; } }
+                    foreach (string line in bracketed.Split(new string[] { "\r\n" }, StringSplitOptions.None)) { if (LabelWidth(line, boldFont) > room) { boldFits = false; } }
                     slider.Value.Text = percent + "%" + (bracketed.Length > 0 ? "\r\n" + bracketed : "");
                     slider.Value.Font = boldFits ? boldFont : Font;
                 };
@@ -7455,6 +7462,16 @@ namespace ModernVoicesConfig
                     int noteBottom = ui.HeardNote.PointToScreen(new Point(0, ui.HeardNote.Height)).Y, resetTop = ui.PausesReset.PointToScreen(Point.Empty).Y;
                     int resetRight = ui.PausesReset.PointToScreen(new Point(ui.PausesReset.Width, 0)).X, advancedRight = ui.AdvancedFrame.PointToScreen(new Point(ui.AdvancedFrame.Width, 0)).X;
                     int noteLeft = ui.HeardNote.PointToScreen(Point.Empty).X, defaultsLeft = ui.DefaultsNote.PointToScreen(Point.Empty).X;
+                    // (Rhythm's value at 100%: no line of it broken by the label, no ")" alone.)
+                    Label rhythmValue = ui.VariationValues["rhythm"];
+                    int rhythmWas = ui.VariationBars["rhythm"].Value;
+                    ui.VariationBars["rhythm"].Value = 100;
+                    int linesWanted = rhythmValue.Text.Split('\n').Length;
+                    Size fitted = rhythmValue.GetPreferredSize(new Size(rhythmValue.MaximumSize.Width > 0 ? rhythmValue.MaximumSize.Width : 1000, 0));
+                    int rhythmLines = (int)Math.Round(fitted.Height / (double)rhythmValue.Font.Height);
+                    Note("Rhythm at 100%: '" + rhythmValue.Text.Replace("\r\n", " | ") + "', " + rhythmLines + " line(s) shown for " + linesWanted + " (bold: " + rhythmValue.Font.Bold + ")");
+                    Check(rhythmLines == linesWanted, "Rhythm's value at 100% shows its own lines, none broken further (" + rhythmLines + " of " + linesWanted + ")");
+                    ui.VariationBars["rhythm"].Value = rhythmWas;
                     Check(advancedTop > globalBottom && advancedTop - globalBottom < 40 && noteTop >= advancedBottom && resetTop >= noteBottom && Math.Abs(resetRight - advancedRight) <= 2 &&
                         Math.Abs(noteLeft - defaultsLeft) <= 1 &&
                         !HasText(ui.AdvancedFrame, "Preview uses a new value straight away. Programs that are already open use it after you restart them."),
