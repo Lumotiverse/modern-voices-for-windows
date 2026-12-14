@@ -325,8 +325,8 @@ pub fn global_speed(info: &str) -> f32 {
 /// How much of Piper's own variation the voices use, as a factor (100% is Piper's own). Without a
 /// setting, 0.6: Piper's own is a little strong, each saying of a sentence wandering further in tone and
 /// timing than sounds natural.
-/// (0.22.0, his ask) Two parts, set apart: `Part::Expression` scales Piper's `noise_scale` (the sound:
-/// intonation, how a word is coloured) and `Part::Rhythm` its `noise_w` (how long each sound lasts). Each
+/// (0.22.0, his ask) Two parts, set apart: `Vary::Expression` scales Piper's `noise_scale` (the sound:
+/// intonation, how a word is coloured) and `Vary::Rhythm` its `noise_w` (how long each sound lasts). Each
 /// is its own key (`expression_percent`, `rhythm_percent`; a voice's `own_expression_percent`...; a
 /// speaker's `s_own_expression_percent`...), and where it is not set, the one Voice variation from before
 /// 0.22.0 at the same level (`variation_percent`, `own_variation_percent`, `s_own_variation_percent`)
@@ -334,30 +334,30 @@ pub fn global_speed(info: &str) -> f32 {
 pub const DEFAULT_VARIATION_PERCENT: f32 = 60.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Part { Expression, Rhythm }
+pub enum Vary { Expression, Rhythm }
 
-impl Part {
+impl Vary {
     fn word(self) -> &'static str {
-        match self { Part::Expression => "expression", Part::Rhythm => "rhythm" }
+        match self { Vary::Expression => "expression", Vary::Rhythm => "rhythm" }
     }
 }
 
 /// The percentage `info` sets for `part` under `prefix` ("", "own_", "s_own_"): its own key, else the old
 /// variation key; below 0 when neither is set.
-fn part_percent(info: &str, prefix: &str, part: Part) -> f32 {
+fn part_percent(info: &str, prefix: &str, part: Vary) -> f32 {
     let own = number(info, &format!("{prefix}{}_percent", part.word()), -1.0);
     if own >= 0.0 { own } else { number(info, &format!("{prefix}variation_percent"), -1.0) }
 }
 
 /// The setting for every voice (settings.json).
-pub fn variation(info: &str, part: Part) -> f32 {
+pub fn variation(info: &str, part: Vary) -> f32 {
     let percent = part_percent(info, "", part);
     (if percent >= 0.0 { percent } else { DEFAULT_VARIATION_PERCENT }).clamp(0.0, 150.0) / 100.0
 }
 
 /// A voice's own, from its own settings file, when the voice overrides the settings for every voice
 /// (`"own_pauses": 1`, the one tick for pauses and variation). None otherwise.
-pub fn own_variation(info: &str, part: Part) -> Option<f32> {
+pub fn own_variation(info: &str, part: Vary) -> Option<f32> {
     let percent = part_percent(info, "own_", part);
     (number(info, "own_pauses", 0.0) >= 1.0 && percent >= 0.0).then(|| percent.clamp(0.0, 150.0) / 100.0)
 }
@@ -366,7 +366,7 @@ pub fn own_variation(info: &str, part: Part) -> Option<f32> {
 /// set, that; ticked without it, or unticked (`s_own_pauses` 0), none of its own (the setting for every
 /// voice). A speaker without a block, or a block that does not say, is as the voice has it
 /// (`own_variation`). Absolute, not added on: 20 is 20%.
-pub fn speaker_variation(info: &str, speaker: i32, part: Part) -> Option<f32> {
+pub fn speaker_variation(info: &str, speaker: i32, part: Vary) -> Option<f32> {
     let block = speaker_block(info, speaker);
     let ticked = number(block, "s_own_pauses", -1.0);
     if block.is_empty() || ticked < 0.0 {
@@ -954,7 +954,7 @@ mod tests {
 
     #[test]
     fn variation_setting() {
-        use Part::{Expression as E, Rhythm as R};
+        use Vary::{Expression as E, Rhythm as R};
         assert_eq!(variation("", E), 0.6);
         assert_eq!(variation("", R), 0.6);
         // (Before 0.22.0) one value for both.

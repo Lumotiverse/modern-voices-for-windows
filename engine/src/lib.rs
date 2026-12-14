@@ -381,8 +381,8 @@ fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, spea
     let own = settings_file.and_then(|path| std::fs::read_to_string(own_file(path, model_dir)).ok()).unwrap_or_default();
     // (0.22.0) Expression (noise_scale) and Rhythm (noise_w) apart.
     let all = settings_file.and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
-    let expression = speaker_variation(&own, speaker, Part::Expression).unwrap_or_else(|| variation(&all, Part::Expression));
-    let rhythm = speaker_variation(&own, speaker, Part::Rhythm).unwrap_or_else(|| variation(&all, Part::Rhythm));
+    let expression = speaker_variation(&own, speaker, Vary::Expression).unwrap_or_else(|| variation(&all, Vary::Expression));
+    let rhythm = speaker_variation(&own, speaker, Vary::Rhythm).unwrap_or_else(|| variation(&all, Vary::Rhythm));
     let key = format!("{model_dir}|{data_dir}|{:.0}|{:.0}", expression * 100.0, rhythm * 100.0);
     let slot = slots().lock().ok()?.entry(key.clone())
         .or_insert_with(|| Arc::new(Slot { model: Mutex::new(None), used: AtomicU64::new(0) })).clone();
