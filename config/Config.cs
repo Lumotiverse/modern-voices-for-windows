@@ -3552,10 +3552,10 @@ namespace ModernVoicesConfig
                     // value column, on two, broken after its comma (bold while its longest line fits, else plain).
                     int room = ValueLabelWidth;
                     bool oneLine = TextRenderer.MeasureText(words, boldFont).Width <= room;
-                    string shown = oneLine ? words : words.Replace(", ", ",\r\n");
+                    string bracketed = oneLine ? words : words.Replace(", ", ",\r\n");
                     bool boldFits = true;
-                    foreach (string line in shown.Split(new string[] { "\r\n" }, StringSplitOptions.None)) { if (TextRenderer.MeasureText(line, boldFont).Width > room) { boldFits = false; } }
-                    slider.Value.Text = percent + "%" + (shown.Length > 0 ? "\r\n" + shown : "");
+                    foreach (string line in bracketed.Split(new string[] { "\r\n" }, StringSplitOptions.None)) { if (TextRenderer.MeasureText(line, boldFont).Width > room) { boldFits = false; } }
+                    slider.Value.Text = percent + "%" + (bracketed.Length > 0 ? "\r\n" + bracketed : "");
                     slider.Value.Font = boldFits ? boldFont : Font;
                 };
                 Filling = true;
