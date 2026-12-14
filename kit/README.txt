@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.22.1
+Modern Voices (for Windows) 0.22.2
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -118,7 +118,10 @@ Changes are saved as you move a slider and take effect straight away, also in pr
 using the voice (from the next thing they say): no restarting, no repair. Click the play button (the
 triangle at the left of a voice's row, under the speaker heading), double-click the row, or press Enter
 on a selected row, to hear it say the text in the "Preview says" box
-as it now is (Enter in the box starts a new line, which gets the paragraph gap). While it speaks, its
+as it now is (Enter in the box starts a new line, which gets the paragraph gap). What you type there
+is forgotten when Config closes. To change the text it starts with for good, edit "Preview text.txt"
+in C:\ProgramData\Modern Voices for Windows with Notepad (empty it to have the original text back);
+voices of other languages keep their own text. While it speaks, its
 play button is a stop square: click it to stop. Clicking another voice's play button stops the one
 speaking and starts that one. Reset puts back 100%, 1.5x, 100%. Each installed speaker of a voice has its own row, each
 naming the voice (a voice with one speaker leaves Speaker empty). Each speaker has its own settings too: the
@@ -182,12 +185,11 @@ On the Speed & Pauses tab, for every voice:
 Advanced settings, at the bottom of the tab: Rhythm and Expression (one "Voice variation" before
 0.22.0; an old setting carries over to both). The voices are made fresh each time they speak, with a
 little chance in it, so the same sentence never comes out quite the same twice.
-  Rhythm       how much a voice varies its timing: how long it holds each sound. Lower is more even
-               (at 0% a sentence is the same length every time), higher is looser; very high can
-               sound uneven. Default 100%, as the voices were made.
-  Expression   how much a voice varies its tone: how far its pitch moves, how it colours a word.
-               Lower is steadier and flatter, higher is livelier; very high can sound wobbly or
-               slurred. Default 60% (100% is as the voices were made).
+  Rhythm       how much a voice varies its timing and how long it holds each sound (at 0% a
+               sentence is the same length every time). Default 100%, unmodified (as the voices
+               were made).
+  Expression   how much a voice varies its pitch and tone. Values above 100% can cause wobbly or
+               slurred sounding speech. Default 60%.
 Both are the same for every voice. Programs already open use a new value after they are restarted.
 
 Each pause is silence added to the voice's own, in milliseconds at 100% dictation speed and a program's

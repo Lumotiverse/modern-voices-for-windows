@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.22.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.22.2.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1327,17 +1327,50 @@ namespace ModernVoicesConfig
                 "Ви можете змінити гучність, швидкість диктування, і значення 'пауз', щоб налаштувати звучання кожного голосу на свій смак.\r\n\r\n" +
                 "Змініть 'Paragraph gap', щоб налаштувати час очікування перед початком нового абзацу." },
         };
-        // A language's preview text (English for one without).
+        // (0.22.2, his ask) The English preview text is kept in a file anyone can change with Notepad: "Preview
+        // text.txt" in the settings folder (C:\ProgramData\...), made with the program's own text when missing.
+        // Config starts with it each time it opens; what is typed in the box is forgotten when Config closes.
+        // (Other languages keep their own texts.) Emptied, the program's own text is used.
+        public const string FileName = "Preview text.txt";
+        public static string FilePath { get { return Path.Combine(App.SettingsFolder ?? "", FileName); } }
+        static string english;
+        public static string English
+        {
+            get
+            {
+                if (english != null) { return english; }
+                english = ByLanguage["en"];
+                try
+                {
+                    if (File.Exists(FilePath))
+                    {
+                        string read = File.ReadAllText(FilePath, Encoding.UTF8).Trim();
+                        if (read.Length > 0) { english = read.Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "\r\n"); }
+                    }
+                    else if (!string.IsNullOrEmpty(App.SettingsFolder))
+                    {
+                        Directory.CreateDirectory(App.SettingsFolder);
+                        File.WriteAllText(FilePath, ByLanguage["en"] + "\r\n", new UTF8Encoding(true));
+                    }
+                }
+                catch (Exception) { }
+                return english;
+            }
+        }
+        public static void Reload() { english = null; }      // (the self-test)
+        // A language's preview text (English, the file's, for one without).
         public static string For(string family)
         {
             string text;
-            return family != null && ByLanguage.TryGetValue(family, out text) ? text : ByLanguage["en"];
+            if (family == null || family == "en" || !ByLanguage.TryGetValue(family, out text)) { return English; }
+            return text;
         }
         // Whether a text is one of these, as given (not typed over): it can be swapped for another language's.
         public static bool IsOneOfThem(string text)
         {
             string plain = Plain(text);
             if (plain.Length == 0) { return true; }
+            if (Plain(English) == plain) { return true; }
             foreach (string known in ByLanguage.Values) { if (Plain(known) == plain) { return true; } }
             // (And the English texts of earlier versions; and any of these as they were before 0.18.8, without
             // the empty line before their last.)
@@ -1980,6 +2013,8 @@ namespace ModernVoicesConfig
         public Label PreviewLabel;
         int previewGap;      // Windows' default voice, in its box
         public TableLayoutPanel SoundFrame, PauseFrame, GlobalGrid, AdvancedGrid, GlobalFrame, AdvancedFrame;
+        public Label HeardNote;            // (0.22.2) under the Advanced settings box
+        public Button PausesReset;         // (0.22.2) Speed and pauses' Reset to defaults: below everything, on the right
         public FlowLayoutPanel WordTools;      // Pronunciation's ticks and buttons (at the right since 0.19.5)
         public Label WordHelp;                 // and the instructions under them      // the framed sections, and the Speed tab's sliders
         public TableLayoutPanel OutLine;
@@ -3464,36 +3499,40 @@ namespace ModernVoicesConfig
             // screen, measured in 0.19.5's pictures: 23 px from the tabs to the title's words before.)
             titleLine.Margin = new Padding(Math.Max(0, GlobalFrame.Margin.Left - titleInset), titleAbove + Px(10), Math.Max(0, GlobalFrame.Margin.Right - titleInset), 0);
             GlobalFrame.Margin = new Padding(GlobalFrame.Margin.Left, Math.Max(0, hearRoom - titleBelow - GlobalFrame.Padding.Top), GlobalFrame.Margin.Right, 0);
-            TableLayoutPanel resetLine = Line("auto", "fill");
-            resetLine.Margin = new Padding(GlobalFrame.Margin.Left, Px(14), resetLine.Margin.Right, resetLine.Margin.Bottom);
-            Button pausesReset = Btn("Reset to defaults");
-            pausesReset.Margin = new Padding(0, pausesReset.Margin.Top, pausesReset.Margin.Right, pausesReset.Margin.Bottom);
-            resetLine.Controls.Add(pausesReset, 0, 0);
-            // (Its words level with the button's: in the middle of the row's height.)
-            Label defaultsNote = Words("Defaults: speed 100%, sentence 500 ms, comma 100 ms, paragraph 1200 ms, rhythm 100%, expression 60%. Changes are saved straight away.", true);
-            defaultsNote.Dock = DockStyle.None; defaultsNote.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            defaultsNote.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            resetLine.Controls.Add(defaultsNote, 1, 0);
-            Row(page, resetLine);
-
             // Advanced: how much the voices vary from one saying to the next; framed, its heading inside.
             Label advanced = Words("Advanced settings", false, true);
             TableLayoutPanel advancedGrid = Line("auto", "fill", "auto");
             // (0.22.0, his ask) Voice variation in two; (0.22.1) Rhythm above Expression, with the other timing.
             Dictionary<string, Slider> partSliders = new Dictionary<string, Slider>();
             partSliders["rhythm"] = AddSlider(advancedGrid, "Rhythm", 0, Store.VariationLimit, 5, 25, 25, true);
-            AddNote(advancedGrid, Words("How much a voice varies its timing each time it speaks: how long it holds each sound. " +
-                "Lower is more even, higher is looser; very high can sound uneven. 100% (as the voices were made) is the default.", true));
+            AddNote(advancedGrid, Words("How much a voice varies its timing and how long it holds each sound.", true));
             partSliders["expression"] = AddSlider(advancedGrid, "Expression", 0, Store.VariationLimit, 5, 25, 25, true);
-            AddNote(advancedGrid, Words("How much a voice varies its tone each time it speaks: how far its pitch moves, how it colours a word. " +
-                "Lower is steadier and flatter, higher is livelier; very high can sound wobbly or slurred. 60% is the default (100% is as the voices were made).", true));
-            AddNote(advancedGrid, Words("Preview uses a new value straight away. Programs that are already open use it after you restart them.", true));
+            AddNote(advancedGrid, Words("How much a voice varies its pitch and tone. Values above 100% can cause wobbly or slurred sounding speech.", true));
             AdvancedFrame = Frame();
             FrameSliders(AdvancedFrame, advancedGrid, sectionLeft, Px(22));
+            // (0.22.2, his ask) Straight under the pauses' frame; under it the note on when a change is heard,
+            // then Reset to defaults, on the right, below everything.
+            AdvancedFrame.Margin = new Padding(AdvancedFrame.Margin.Left, Px(14), AdvancedFrame.Margin.Right, AdvancedFrame.Margin.Bottom);
             AdvancedGrid = advancedGrid;
             Row(AdvancedFrame, advanced);
             Row(AdvancedFrame, advancedGrid);
             Row(page, AdvancedFrame);
+            Label heardNote = Words("Preview uses a new value straight away. Programs that are already open use it after you restart them.", true);
+            heardNote.Margin = new Padding(AdvancedFrame.Margin.Left + FramePad, Px(8), AdvancedFrame.Margin.Right, 0);
+            HeardNote = heardNote;
+            Row(page, heardNote);
+            TableLayoutPanel resetLine = Line("fill", "auto");
+            resetLine.Margin = new Padding(AdvancedFrame.Margin.Left, Px(14), AdvancedFrame.Margin.Right, resetLine.Margin.Bottom);
+            Button pausesReset = Btn("Reset to defaults");
+            pausesReset.Margin = new Padding(Px(12), pausesReset.Margin.Top, 0, pausesReset.Margin.Bottom);
+            // (Its words level with the button's: in the middle of the row's height.)
+            Label defaultsNote = Words("Defaults: speed 100%, sentence 500 ms, comma 100 ms, paragraph 1200 ms, rhythm 100%, expression 60%. Changes are saved straight away.", true);
+            defaultsNote.Dock = DockStyle.None; defaultsNote.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            defaultsNote.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            resetLine.Controls.Add(defaultsNote, 0, 0);
+            resetLine.Controls.Add(pausesReset, 1, 0);
+            PausesReset = pausesReset;
+            Row(page, resetLine);
             foreach (string p in Store.Parts)
             {
                 string part = p;
@@ -3505,7 +3544,7 @@ namespace ModernVoicesConfig
                 {
                     int percent = bar.Value;
                     int byDefault = Store.VariationDefault(part);
-                    slider.Value.Text = percent + "%" + (percent == byDefault ? (percent == 100 ? " (default, as made)" : " (default)") : percent == 100 ? " (as made)" : percent == 0 ? " (none)" : "");
+                    slider.Value.Text = percent + "%" + (percent == byDefault ? (percent == 100 ? " (default, unmodified)" : " (default)") : percent == 100 ? " (unmodified)" : percent == 0 ? " (none)" : "");
                 };
                 Filling = true;
                 try { bar.Value = Clamp(Math.Round(Store.GetVariation(App.SettingsFile, part) / 5.0) * 5, 0, Store.VariationLimit); }
@@ -4873,7 +4912,7 @@ namespace ModernVoicesConfig
         // (0.19.15) A voice's own Expression or Rhythm as its slider shows it.
         public static string VariationWords(int percent)
         {
-            return percent + "%" + (percent == 100 ? " (as made)" : percent == 0 ? " (none)" : "");
+            return percent + "%" + (percent == 100 ? " (unmodified)" : percent == 0 ? " (none)" : "");
         }
         // (0.19.13) An override slider's value: "+20 ms", "\u221210 ms" (a minus sign), "no change".
         public static string FormatOffset(int ms)
@@ -7397,6 +7436,16 @@ namespace ModernVoicesConfig
                     ui.VariationBars["rhythm"].PointToScreen(Point.Empty).Y < ui.VariationBars["expression"].PointToScreen(Point.Empty).Y && HasText(ui.AdvancedFrame, "Advanced settings") && !HasText(ui.GlobalFrame, "Reset to defaults") &&
                     ui.GlobalFrame.Width == ui.AdvancedFrame.Width,
                     "Speed and pauses: the four sliders in a frame, Reset to defaults outside it, Rhythm above Expression in a frame of their own with its heading");
+                // (0.22.2) Advanced straight under the pauses, the note under it, then Reset to defaults on the right.
+                {
+                    int globalBottom = ui.GlobalFrame.PointToScreen(new Point(0, ui.GlobalFrame.Height)).Y, advancedTop = ui.AdvancedFrame.PointToScreen(Point.Empty).Y;
+                    int advancedBottom = ui.AdvancedFrame.PointToScreen(new Point(0, ui.AdvancedFrame.Height)).Y, noteTop = ui.HeardNote.PointToScreen(Point.Empty).Y;
+                    int noteBottom = ui.HeardNote.PointToScreen(new Point(0, ui.HeardNote.Height)).Y, resetTop = ui.PausesReset.PointToScreen(Point.Empty).Y;
+                    int resetRight = ui.PausesReset.PointToScreen(new Point(ui.PausesReset.Width, 0)).X, advancedRight = ui.AdvancedFrame.PointToScreen(new Point(ui.AdvancedFrame.Width, 0)).X;
+                    Check(advancedTop > globalBottom && advancedTop - globalBottom < 40 && noteTop >= advancedBottom && resetTop >= noteBottom && Math.Abs(resetRight - advancedRight) <= 2 &&
+                        !HasText(ui.AdvancedFrame, "Preview uses a new value straight away. Programs that are already open use it after you restart them."),
+                        "Speed and pauses: Advanced settings just under the pauses (" + (advancedTop - globalBottom) + " px), the note under it, Reset to defaults last, its right edge on the frames' (" + resetRight + ", " + advancedRight + ")");
+                }
                 int speedPageFrameLeft = ui.GlobalFrame.PointToScreen(Point.Empty).X;
                 ui.ShowPage(0);
                 Settle(50);
@@ -7667,6 +7716,24 @@ namespace ModernVoicesConfig
                 Check(PreviewTexts.For("de").StartsWith("Hier", StringComparison.Ordinal) && PreviewTexts.For("xx") == App.PreviewText &&
                     PreviewTexts.LanguageOfKey("de_DE-thorsten-medium") == "de" && PreviewTexts.IsOneOfThem(PreviewTexts.For("fr")) &&
                     PreviewTexts.IsOneOfThem(App.OldPreviewText) && !PreviewTexts.IsOneOfThem("my own words"), "a voice's language picks its preview text; typed text is kept");
+                // (0.22.2) The English text is the file's (made when missing): changed there, Config says that instead.
+                {
+                    string file = PreviewTexts.FilePath;
+                    bool previewMade = File.Exists(file);
+                    string was = previewMade ? File.ReadAllText(file, Encoding.UTF8) : null;
+                    bool asFile = previewMade && PreviewTexts.English.Replace("\r", "").Trim() == was.Replace("\r", "").Trim();
+                    File.WriteAllText(file, "My own preview.\nSecond line, with a comma.", new UTF8Encoding(true));
+                    PreviewTexts.Reload();
+                    bool changed = PreviewTexts.For("en") == "My own preview.\r\nSecond line, with a comma." && PreviewTexts.IsOneOfThem("My own preview.\r\nSecond line, with a comma.") &&
+                        PreviewTexts.For("de").StartsWith("Hier", StringComparison.Ordinal);
+                    File.WriteAllText(file, "  ", new UTF8Encoding(true));
+                    PreviewTexts.Reload();
+                    bool emptied = PreviewTexts.For("en") == PreviewTexts.ByLanguage["en"];
+                    if (was != null) { File.WriteAllText(file, was, new UTF8Encoding(true)); } else { File.Delete(file); }
+                    PreviewTexts.Reload();
+                    Check(previewMade && asFile && changed && emptied, "the English preview text is " + PreviewTexts.FileName + " (there: " + previewMade + ", Config shows it: " + asFile +
+                        "); changed there, it is what Config says (" + changed + "); emptied, the program's own (" + emptied + ")");
+                }
             }
 
             // Voice variation (Speed and pauses, Advanced): 60% unless set; moved, it is saved for the engine.
