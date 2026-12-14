@@ -136,11 +136,7 @@ impl Piper {
     /// cuts). A mark whose phoneme isn't in tokens.txt is passed over (the caller's count then differs).
     pub fn breaks(&self, s: &Sentence) -> Vec<(usize, usize)> {
         let starts = s.id_starts();
-        // ids: ^ _ then two (the phoneme, a pad) for each phoneme found in tokens.txt, as `espeak::ids`.
-        let mut at = 2;
-        let id_of: Vec<Option<usize>> = s.phonemes.iter().map(|c| {
-            self.tokens.contains_key(c).then(|| { at += 2; at - 2 })
-        }).collect();
+        let id_of = self.id_of(&s.phonemes);
         let mut found = Vec::new();
         for (p, &c) in s.phonemes.iter().enumerate() {
             let Some(mark) = id_of[p].filter(|_| matches!(c, ',' | ';' | ':')) else { continue };
@@ -151,6 +147,33 @@ impl Piper {
             }
         }
         found
+    }
+
+    /// Each phoneme's id index in its sentence's ids: ^ _ then two (the phoneme, a pad) for each phoneme found
+    /// in tokens.txt, as `espeak::ids`; None for one that isn't (it has no id, so no sound).
+    fn id_of(&self, phonemes: &[char]) -> Vec<Option<usize>> {
+        let mut at = 2;
+        phonemes.iter().map(|c| self.tokens.contains_key(c).then(|| { at += 2; at - 2 })).collect()
+    }
+
+    /// (0.23.7, stage 6c) Every phoneme of `made` that has an id, in order through its sentences: the phoneme,
+    /// where its sound starts and where it ends (its pad's end: where the next phoneme starts), in `Made::samples`.
+    pub fn phones(&self, made: &Made) -> Vec<(char, usize, usize)> {
+        let mut out = Vec::new();
+        for s in &made.sentences {
+            let starts = s.id_starts();
+            for (&c, id) in s.phonemes.iter().zip(self.id_of(&s.phonemes)) {
+                if let Some(id) = id {
+                    if let (Some(&a), Some(&b)) = (starts.get(id), starts.get(id + 2)) { out.push((c, a, b.max(a))); }
+                }
+            }
+        }
+        out
+    }
+
+    /// (0.23.7) A word said on its own: its phonemes (espeak's, as for a sentence; all its sentences joined).
+    pub fn phonemize_word(&self, word: &str) -> Vec<char> {
+        espeak::phonemize(word, &self.voice).concat()
     }
 
     /// `text` said at `speed` (as GenerationConfig's: 1 is the model's own) by speaker `sid`, each

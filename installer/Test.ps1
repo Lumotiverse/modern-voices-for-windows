@@ -100,6 +100,27 @@ function Get-WavGaps([string]$Path, [int]$SampleRate) {
     return ,$gaps
 }
 
+# (0.23.7) Where each of those silences ends (the sound after it starts), in ms from the file's start.
+function Get-WavGapEnds([string]$Path, [int]$SampleRate) {
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    $count = [int](($bytes.Length - 44) / 2)
+    $samples = New-Object 'int16[]' $count
+    [Buffer]::BlockCopy($bytes, 44, $samples, 0, $count * 2)
+    $quiet = 655
+    $first = 0; while ($first -lt $count -and [math]::Abs([int]$samples[$first]) -lt $quiet) { $first++ }
+    $last = $count - 1; while ($last -gt $first -and [math]::Abs([int]$samples[$last]) -lt $quiet) { $last-- }
+    $ends = @()
+    $run = 0
+    for ($i = $first; $i -le $last; $i++) {
+        if ([math]::Abs([int]$samples[$i]) -lt $quiet) { $run++ }
+        else {
+            if ($run -ge $SampleRate * 0.06) { $ends += [math]::Round($i * 1000.0 / $SampleRate) }
+            $run = 0
+        }
+    }
+    return ,$ends
+}
+
 # The silence at the end of a 16-bit mono WAV, in ms.
 function Get-WavTail([string]$Path, [int]$SampleRate) {
     $bytes = [System.IO.File]::ReadAllBytes($Path)
@@ -116,14 +137,25 @@ if ($Measure) {
     $synth.SelectVoice($Measure)
     $synth.Rate = $Rate
     $wav = Join-Path $env:TEMP ("modernvoices_measure_{0}.wav" -f [guid]::NewGuid().ToString('N'))
+    # (0.23.7) And where each word's event came (SAPI's AudioPosition, ms): the build checks them against the
+    # engine's log (this process's id) and the audio.
+    $words = 'mvw_measure_words'
+    Register-ObjectEvent -InputObject $synth -EventName SpeakProgress -SourceIdentifier $words | Out-Null
     $synth.SetOutputToWaveFile($wav, $format)
     $synth.Speak($text)
     $synth.SetOutputToNull()
+    Start-Sleep -Milliseconds 300     # let the queued events arrive
+    $wordMs = @(Get-Event -SourceIdentifier $words -ErrorAction SilentlyContinue | ForEach-Object {
+        [math]::Round($_.SourceEventArgs.AudioPosition.TotalMilliseconds, 1).ToString([Globalization.CultureInfo]::InvariantCulture) })
+    Unregister-Event -SourceIdentifier $words -ErrorAction SilentlyContinue
+    Remove-Event -SourceIdentifier $words -ErrorAction SilentlyContinue
     $gaps = Get-WavGaps $wav 22050
+    $gapEnds = Get-WavGapEnds $wav 22050
     $tail = Get-WavTail $wav 22050
     $seconds = [math]::Round(((Get-Item $wav).Length - 44) / 44100.0, 3)
     Remove-Item $wav -ErrorAction SilentlyContinue
-    ('{"seconds":' + $seconds.ToString([Globalization.CultureInfo]::InvariantCulture) + ',"tail":' + $tail + ',"gaps":[' + ($gaps -join ',') + ']}')
+    ('{"seconds":' + $seconds.ToString([Globalization.CultureInfo]::InvariantCulture) + ',"tail":' + $tail + ',"gaps":[' + ($gaps -join ',') +
+        '],"gap_ends":[' + ($gapEnds -join ',') + '],"word_ms":[' + ($wordMs -join ',') + '],"pid":' + $PID + '}')
     exit 0
 }
 

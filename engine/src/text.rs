@@ -492,8 +492,15 @@ pub enum Break {
 /// break between parts is. espeak gives an ellipsis or a dash no mark (no pause: "Hmm... let" is "hamlet"),
 /// so each one that ends a part is said as a comma; a comma ending the whole sentence ("Yes, sir,") is said
 /// as a full stop (so the voice ends it properly). The caller adds `with_end_mark`.
+#[allow(dead_code)] // (0.23.7: the engine uses one_go_pieces; kept for the tests)
 pub fn one_go_text(said: &[u16], parts: &[(usize, usize)]) -> (String, Vec<Break>) {
-    let mut out = String::new();
+    let (pieces, breaks) = one_go_pieces(said, parts);
+    (pieces.join(" "), breaks)
+}
+
+/// (0.23.7) As `one_go_text`, each part's text on its own (joined with a space, they are the one text).
+pub fn one_go_pieces(said: &[u16], parts: &[(usize, usize)]) -> (Vec<String>, Vec<Break>) {
+    let mut out = Vec::with_capacity(parts.len());
     let mut breaks = Vec::new();
     for (k, &(a, b)) in parts.iter().enumerate() {
         let mut e = b;
@@ -522,8 +529,7 @@ pub fn one_go_text(said: &[u16], parts: &[(usize, usize)]) -> (String, Vec<Break
         } else {
             String::from_utf16_lossy(&said[a..b])
         };
-        if !out.is_empty() { out.push(' '); }
-        out.push_str(&piece);
+        out.push(piece);
     }
     (out, breaks)
 }
@@ -578,6 +584,185 @@ pub fn one_go_cuts(audio: &[f32], regions: &[(usize, usize)], sample_rate: u32) 
     }
     // In order and apart (regions are; a stray overlap would mean bad timing: said in parts then).
     cuts.windows(2).all(|w| w[0].1 <= w[1].0).then_some(cuts)
+}
+
+// --- (0.23.7, stage 6c) Exact word events: each word's event where the model starts saying it ---
+//
+// The model's own times (`Sentence::id_starts`) say where each phoneme starts. Which phonemes are which word
+// is found by saying each word on its own and lining those phonemes up against the sentence's (stage 6a,
+// align.py): espeak's own word breaks can't be used, as it joins short words ("on the" is one) and turns
+// numbers, money and smileys into several.
+
+/// (0.23.7) Whether a phoneme counts when lining words up: stress marks, spaces and punctuation marks don't.
+pub fn counts_as_phoneme(c: char) -> bool {
+    !(c.is_whitespace() || matches!(c, '\u{2c8}' | '\u{2cc}' | ',' | ';' | ':' | '.' | '?' | '!'))
+}
+
+/// (0.23.7) Whether a word of the text is said at all: a letter, digit or a sign said as a word ("&", "%").
+/// A dash or a lone mark isn't (its event goes with the next word that is).
+pub fn says_something(word: &[u16]) -> bool {
+    word.iter().any(|&u| {
+        let c = char_of(u);
+        c.is_alphanumeric() || matches!(c, '&' | '%' | '@' | '#' | '$' | '\u{a3}' | '\u{20ac}' | '+' | '=' | '\u{b0}' | '\u{a7}')
+    })
+}
+
+/// (0.23.7) The words of a text given to the voice that say something, in order (as `words`, `says_something`).
+pub fn said_words(text: &str) -> Vec<String> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    words(&units, 0, units.len()).into_iter().filter(|&(a, b)| says_something(&units[a..b]))
+        .map(|(a, b)| String::from_utf16_lossy(&units[a..b])).collect()
+}
+
+/// (0.23.7) A longest common subsequence of `a` and `b`: for each `a[i]`, the `b` index it is matched to.
+/// Matched pairs are in order in both. (Nothing matched when the two are too long to compare: over 4 million cells.)
+pub fn lcs_matches(a: &[char], b: &[char]) -> Vec<Option<usize>> {
+    let (n, m) = (a.len(), b.len());
+    let mut out = vec![None; n];
+    if n == 0 || m == 0 || (n + 1) * (m + 1) > 4_000_000 { return out; }
+    let w = m + 1;
+    // dp[i][j]: the longest common subsequence of a[i..] and b[j..].
+    let mut dp = vec![0u16; (n + 1) * w];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            dp[i * w + j] = if a[i] == b[j] { dp[(i + 1) * w + j + 1] + 1 } else { dp[(i + 1) * w + j].max(dp[i * w + j + 1]) };
+        }
+    }
+    let (mut i, mut j) = (0, 0);
+    while i < n && j < m {
+        if a[i] == b[j] {
+            out[i] = Some(j);
+            i += 1;
+            j += 1;
+        } else if dp[(i + 1) * w + j] >= dp[i * w + j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    out
+}
+
+/// (0.23.7) Where each word is in a sentence's phonemes. `words`: each word's phonemes, said on its own;
+/// `phones`: the sentence's. Stress marks, spaces and punctuation marks are left out of both, the rest lined
+/// up (`lcs_matches`), and each word gets the first and last of `phones` (indexes) its phonemes matched. None
+/// for a word nothing of which matched (most often "a", said alone as the letter, "ay").
+pub fn align_words(words: &[Vec<char>], phones: &[char]) -> Vec<Option<(usize, usize)>> {
+    let at: Vec<usize> = (0..phones.len()).filter(|&i| counts_as_phoneme(phones[i])).collect();
+    let b: Vec<char> = at.iter().map(|&i| phones[i]).collect();
+    let mut a = Vec::new();
+    let mut owner = Vec::new();
+    for (k, word) in words.iter().enumerate() {
+        for &c in word.iter().filter(|&&c| counts_as_phoneme(c)) {
+            a.push(c);
+            owner.push(k);
+        }
+    }
+    let mut spans: Vec<Option<(usize, usize)>> = vec![None; words.len()];
+    for (i, hit) in lcs_matches(&a, &b).into_iter().enumerate() {
+        if let Some(j) = hit {
+            let p = at[j];
+            let span = &mut spans[owner[i]];
+            *span = Some(span.map_or((p, p), |(first, _)| (first, p)));
+        }
+    }
+    spans
+}
+
+/// (0.23.7) Each word's (start, end) in samples, from `spans` (those placed by `align_words`, as samples) and
+/// `speech` (where the sound of all of them starts and ends). An unplaced word starts where the word before it
+/// ends (in 6a's test sentences, nearly always right: "has | a | dog"); several unplaced in a row share the
+/// stretch to the next placed word by their `weights`. Always in order.
+pub fn place_words(spans: &[Option<(usize, usize)>], weights: &[f32], speech: (usize, usize)) -> Vec<(usize, usize)> {
+    let mut placed: Vec<(usize, usize)> = Vec::with_capacity(spans.len());
+    let mut i = 0;
+    while i < spans.len() {
+        let (prev_start, prev_end) = placed.last().copied().unwrap_or((speech.0, speech.0));
+        if let Some((s, e)) = spans[i] {
+            let s = s.max(prev_start);
+            placed.push((s, e.max(s)));
+            i += 1;
+            continue;
+        }
+        let j = (i..spans.len()).find(|&k| spans[k].is_some()).unwrap_or(spans.len());
+        let next = if j < spans.len() { spans[j].unwrap().0 } else { speech.1 };
+        let from = prev_end.max(prev_start).min(next.max(prev_start));
+        let to = next.max(from);
+        if j - i == 1 {
+            placed.push((from, to));
+        } else {
+            let total: f32 = weights[i..j].iter().sum::<f32>().max(1e-6);
+            let mut before = 0f32;
+            for k in i..j {
+                let s = from + ((to - from) as f32 * before / total) as usize;
+                before += weights[k];
+                let e = from + ((to - from) as f32 * before / total) as usize;
+                placed.push((s, e.max(s)));
+            }
+        }
+        i = j;
+    }
+    placed
+}
+
+/// (0.23.7) Where each of the text's own words starts. `own`: per clause, each word's weight and whether it
+/// `says_something`; `said`: per clause (the same clauses, as said: after pronunciation rules and money), the
+/// said words' (start, end), those that say something. Clause by clause when there are as many clauses of
+/// each (else the whole sentence as one): a clause with as many words each way gets each said word's start;
+/// one where a rule changed the count ("lf" -> "looking for"), its words by weight over its said words. A word
+/// that says nothing ("-") starts with the next word that does (or where the last one ended). None when
+/// nothing was said.
+pub fn own_word_starts(own: &[Vec<(f32, bool)>], said: &[Vec<(usize, usize)>]) -> Option<Vec<usize>> {
+    let flat = |groups: &[Vec<(f32, bool)>]| vec![groups.concat()];
+    let (own, said): (Vec<Vec<(f32, bool)>>, Vec<Vec<(usize, usize)>>) =
+        if own.len() == said.len() && own.iter().zip(said).all(|(o, s)| !s.is_empty() || !o.iter().any(|w| w.1)) {
+            (own.to_vec(), said.to_vec())
+        } else {
+            (flat(own), vec![said.concat()])
+        };
+    let end = said.iter().flatten().map(|w| w.1).max()?;
+    let mut starts: Vec<Option<usize>> = Vec::new();
+    for (words, heard) in own.iter().zip(&said) {
+        let counted: Vec<f32> = words.iter().filter(|w| w.1).map(|w| w.0).collect();
+        let mut at: Vec<usize> = if counted.len() == heard.len() {
+            heard.iter().map(|w| w.0).collect()
+        } else if counted.is_empty() {
+            Vec::new()
+        } else {
+            let (a, b) = (heard[0].0, heard.iter().map(|w| w.1).max().unwrap_or(heard[0].0).max(heard[0].0));
+            let total: f32 = counted.iter().sum::<f32>().max(1e-6);
+            let mut before = 0f32;
+            counted.iter().map(|w| {
+                let s = a + ((b - a) as f32 * before / total) as usize;
+                before += w;
+                s
+            }).collect()
+        }.into_iter().rev().collect();
+        for w in words {
+            starts.push(if w.1 { at.pop() } else { None });
+        }
+    }
+    // Words that say nothing: with the next that does.
+    let mut next = end;
+    let mut out = vec![0; starts.len()];
+    for (k, s) in starts.iter().enumerate().rev() {
+        if let Some(s) = s { next = *s; }
+        out[k] = next;
+    }
+    // In order.
+    for k in 1..out.len() { out[k] = out[k].max(out[k - 1]); }
+    Some(out)
+}
+
+/// (0.23.7) A position in audio that was put out in pieces: `raw` is each piece's [from, to) in it, `out` each
+/// piece's start and length as put out (after resampling, with gaps between). Inside a piece, in proportion;
+/// before a piece (or in what was taken out before it), that piece's start; after the last, its end.
+pub fn through_pieces(p: usize, raw: &[(usize, usize)], out: &[(usize, usize)]) -> usize {
+    for (&(a, b), &(start, len)) in raw.iter().zip(out) {
+        if p < a { return start; }
+        if p < b { return start + ((p - a) as u64 * len as u64 / (b - a).max(1) as u64) as usize; }
+    }
+    out.last().map_or(0, |&(start, len)| start + len)
 }
 
 /// Silence written after the last thing a Speak call says, in milliseconds: the voice's audio ends on
@@ -690,17 +875,24 @@ pub fn money(text: &str) -> String {
 /// of its loudest), keeping `margin` samples of the silence on each side that is trimmed: where a
 /// sentence is said in parts (a gap at its commas), the silence each part starts and ends with comes
 /// off, so only the gap is added to the voice's own short pause. `head`/`tail`: which ends to trim.
+#[allow(dead_code)] // (0.23.7: the engine uses trim_bounds)
 pub fn trim_silence(audio: &[f32], head: bool, tail: bool, margin: usize) -> &[f32] {
+    let (from, to) = trim_bounds(audio, head, tail, margin);
+    &audio[from..to]
+}
+
+/// (0.23.7) What `trim_silence` keeps, as [from, to) in `audio`.
+pub fn trim_bounds(audio: &[f32], head: bool, tail: bool, margin: usize) -> (usize, usize) {
     let loudest = audio.iter().fold(0f32, |m, s| m.max(s.abs()));
     if loudest <= 0.0 {
-        return audio;
+        return (0, audio.len());
     }
     let threshold = loudest / 50.0;
     let first = audio.iter().position(|s| s.abs() > threshold).unwrap_or(0);
     let last = audio.iter().rposition(|s| s.abs() > threshold).map(|p| p + 1).unwrap_or(audio.len());
     let from = if head { first.saturating_sub(margin) } else { 0 };
     let to = if tail { (last + margin).min(audio.len()) } else { audio.len() };
-    &audio[from..to.max(from)]
+    (from, to.max(from))
 }
 
 
@@ -1654,6 +1846,84 @@ mod tests {
         let a = vec![0.5f32; 1400];
         assert_eq!(pause_points(&a, &[4.0, 6.0, 4.0], &[2]), [900]);
         assert!((gap_samples(100.0, 2.0, HZ) * 2).abs_diff(gap_samples(100.0, 1.0, HZ)) <= 1);
+    }
+
+    #[test]
+    fn words_lined_up_with_the_sentence() {
+        let ch = |s: &str| s.chars().collect::<Vec<char>>();
+        // Plain LCS: in order, each matched once.
+        let m = lcs_matches(&ch("abcd"), &ch("xaybzd"));
+        assert_eq!(m, [Some(1), Some(3), None, Some(5)]);
+        assert!(lcs_matches(&[], &ch("ab")).is_empty());
+        // "on the" said as one espeak word ("ɒnðə"); each word alone lined up: stress marks, spaces, marks left out.
+        // Sentence: "sit on the mat." -> sˈɪt ɒnðə mˈat.
+        let sentence = ch("s\u{2c8}\u{26a}t \u{252}n\u{f0}\u{259} m\u{2c8}at.");
+        let words = [ch("s\u{2c8}\u{26a}t"), ch("\u{2c8}\u{252}n"), ch("\u{f0}\u{259}"), ch("m\u{2c8}at.")];
+        assert_eq!(align_words(&words, &sentence), [Some((0, 3)), Some((5, 6)), Some((7, 8)), Some((10, 13))]);
+        // "a" alone is the letter ("ˈeɪ"); in the sentence "ɐ": not placed.
+        let sentence = ch("h\u{2c8}az \u{250} d\u{2c8}\u{252}\u{261}.");
+        let words = [ch("h\u{2c8}az"), ch("\u{2c8}e\u{26a}"), ch("d\u{2c8}\u{252}\u{261}.")];
+        assert_eq!(align_words(&words, &sentence), [Some((0, 3)), None, Some((7, 10))]);
+    }
+
+    #[test]
+    fn unplaced_words_between_their_neighbours() {
+        // "has a dog": "a" from where "has" ends to where "dog" starts.
+        let spans = [Some((100, 400)), None, Some((500, 900))];
+        assert_eq!(place_words(&spans, &[4.0, 2.0, 4.0], (50, 950)), [(100, 400), (400, 500), (500, 900)]);
+        // Two in a row share the stretch by weight; a first one starts with the speech.
+        let spans = [None, Some((300, 400)), None, None, Some((1000, 1100))];
+        let got = place_words(&spans, &[1.0, 1.0, 1.0, 3.0, 1.0], (100, 1200));
+        assert_eq!(got, [(100, 300), (300, 400), (400, 550), (550, 1000), (1000, 1100)]);
+        // A last one runs to the end of speech; never before the word before.
+        assert_eq!(place_words(&[Some((300, 400)), None], &[1.0, 1.0], (0, 700)), [(300, 400), (400, 700)]);
+        assert_eq!(place_words(&[Some((300, 400)), Some((250, 500))], &[1.0, 1.0], (0, 700)), [(300, 400), (300, 500)]);
+    }
+
+    #[test]
+    fn own_words_mapped_to_said_words() {
+        let w = |n: f32| (n, true);
+        // As many words each way: each its said word's start, clause by clause.
+        let own = vec![vec![w(5.0)], vec![w(2.0), w(6.0)]];
+        let said = vec![vec![(100, 300)], vec![(500, 600), (650, 900)]];
+        assert_eq!(own_word_starts(&own, &said), Some(vec![100, 500, 650]));
+        // A rule made one word two ("lf" -> "looking for"): that clause by weight over its said words; the other exact.
+        let own = vec![vec![w(3.0), w(3.0)], vec![w(4.0)]];
+        let said = vec![vec![(100, 200), (200, 300), (300, 400)], vec![(600, 800)]];
+        assert_eq!(own_word_starts(&own, &said), Some(vec![100, 250, 600]));
+        // A dash says nothing: it starts with the next word; at the end, where the last ended.
+        let own = vec![vec![w(5.0), (3.0, false)], vec![w(3.0), (1.0, false)]];
+        let said = vec![vec![(100, 300)], vec![(400, 600)]];
+        assert_eq!(own_word_starts(&own, &said), Some(vec![100, 400, 400, 600]));
+        // Clauses that don't match (a rule added a comma): the whole sentence as one.
+        let own = vec![vec![w(1.0), w(1.0), w(1.0)]];
+        let said = vec![vec![(100, 200)], vec![(300, 400), (500, 600)]];
+        assert_eq!(own_word_starts(&own, &said), Some(vec![100, 300, 500]));
+        assert_eq!(own_word_starts(&[vec![w(1.0)]], &[vec![]]), None);
+    }
+
+    #[test]
+    fn positions_through_cut_pieces() {
+        // Pieces [0, 1000) and [1200, 2000) of the model's audio, resampled to half and put out with a 300 gap.
+        let raw = [(0, 1000), (1200, 2000)];
+        let out = [(0, 500), (800, 400)];
+        assert_eq!(through_pieces(0, &raw, &out), 0);
+        assert_eq!(through_pieces(600, &raw, &out), 300);
+        assert_eq!(through_pieces(1100, &raw, &out), 800); // in what was taken out: the next piece's start
+        assert_eq!(through_pieces(1600, &raw, &out), 1000);
+        assert_eq!(through_pieces(5000, &raw, &out), 1200);
+        // One piece, trimmed at its head (the parts path): before what was kept, its start.
+        assert_eq!(through_pieces(10, &[(50, 450)], &[(7, 400)]), 7);
+        assert_eq!(trim_bounds(&[0.0, 0.0, 0.5, 0.5, 0.0, 0.0], true, true, 1), (1, 5));
+        assert_eq!(trim_bounds(&[0.0, 0.0, 0.5, 0.5, 0.0, 0.0], false, true, 0), (0, 4));
+        assert!(says_something(&"&".encode_utf16().collect::<Vec<u16>>()));
+        assert!(!says_something(&"\u{2014}".encode_utf16().collect::<Vec<u16>>()));
+        // The pieces, joined, are one_go_text's text.
+        let said: Vec<u16> = "Wait... what - no, \"fine,\" she said.".encode_utf16().collect();
+        let parts = clauses(&said, 0, said.len());
+        let (pieces, breaks) = one_go_pieces(&said, &parts);
+        assert_eq!(pieces.len(), parts.len());
+        assert_eq!(one_go_text(&said, &parts), (pieces.join(" "), breaks));
     }
 
     #[test]

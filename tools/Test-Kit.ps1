@@ -261,7 +261,8 @@ function Measure-Speech([string]$Voice, [string]$Text, [int]$Rate = 0) {
     Write-Host "    measured ($Voice, rate $Rate): $line" -ForegroundColor DarkGray
     $r = $line | ConvertFrom-Json
     $longest = if (@($r.gaps).Count) { (@($r.gaps) | Measure-Object -Maximum).Maximum } else { 0 }
-    return [pscustomobject]@{ Seconds = [double]$r.seconds; Longest = [double]$longest; Tail = [double]$r.tail; Gaps = @($r.gaps) }
+    return [pscustomobject]@{ Seconds = [double]$r.seconds; Longest = [double]$longest; Tail = [double]$r.tail; Gaps = @($r.gaps)
+        GapEnds = @($r.gap_ends); WordMs = @($r.word_ms); Pid = [int]$r.pid }
 }
 function Check-Added([string]$What, $Without, $With, [double]$Expected, [double]$Slack) {
     # Without the gap, the silence where it goes can be too short to be counted as one (then there is one
@@ -341,7 +342,29 @@ $withOne = Measure-Speech $albaName $one
 # (Not by total length: Piper varies its timing a little each time it speaks.)
 Check ($withOne.Tail -lt $baseOne.Tail + 150) ("no gap after the last sentence: silence at the end {0:N0} ms with a 1000 ms sentence gap, {1:N0} ms without" -f $withOne.Tail, $baseOne.Tail)
 Set-GlobalPauses $settingsFile 0 600 0
-Check-Added 'comma gap 600 ms (in one go where the voice pauses cleanly, else in parts)' $baseComma (Measure-Speech $albaName $comma) 600 80
+$withComma = Measure-Speech $albaName $comma
+Check-Added 'comma gap 600 ms (in one go where the voice pauses cleanly, else in parts)' $baseComma $withComma 600 80
+# (0.23.7, stage 6c) Exact word events: each word's event where the model starts saying it. The engine logs where it
+# put each (the model's own phoneme times, moved with the gap); SAPI's AudioPosition for each word must be there,
+# within about one frame (+/- 15 ms). And "watch", after the 600 ms comma gap, where the sound starts again.
+$wordLines = @(Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName } |
+    ForEach-Object { if ($_ -match ('\[' + $withComma.Pid + ':') -and $_ -match 'word events \(ms in the stream\): (.*)$') { $Matches[1] } })
+$logged = @($wordLines | ForEach-Object { $_ -split ' \| ' } | ForEach-Object {
+    $at = $_.LastIndexOf('@'); [pscustomobject]@{ Word = $_.Substring(0, $at); Ms = [double]$_.Substring($at + 1) } })
+$sapiMs = @($withComma.WordMs | ForEach-Object { [double]$_ })
+Write-Host ("    logged: {0}" -f (($logged | ForEach-Object { "$($_.Word)@$($_.Ms)" }) -join ' | ')) -ForegroundColor DarkGray
+Write-Host ("    SAPI:   {0}; sound after the gap at {1} ms" -f ($sapiMs -join ', '), ($withComma.GapEnds -join ', ')) -ForegroundColor DarkGray
+$off = 0
+for ($k = 0; $k -lt [math]::Min($logged.Count, $sapiMs.Count); $k++) { $off = [math]::Max($off, [math]::Abs($sapiMs[$k] - $logged[$k].Ms)) }
+Check ($logged.Count -eq 9 -and $sapiMs.Count -eq 9 -and $off -le 15) ("exact word events (stage 6c): 9 words logged at the model's times ({0}) and reported by SAPI ({1}), at most {2:N1} ms apart (+/- 15)" -f $logged.Count, $sapiMs.Count, $off)
+$inOrder = $sapiMs.Count -gt 1 -and @(for ($k = 1; $k -lt $sapiMs.Count; $k++) { if ($sapiMs[$k] -lt $sapiMs[$k - 1]) { $k } }).Count -eq 0
+Check $inOrder 'exact word events: in order'
+# (The comma's gap is the longest silence inside the sentence; where it ends, the sound of "watch" starts.)
+$longestAt = -1
+for ($k = 0; $k -lt @($withComma.Gaps).Count; $k++) { if ($longestAt -lt 0 -or [double]$withComma.Gaps[$k] -gt [double]$withComma.Gaps[$longestAt]) { $longestAt = $k } }
+$gapEnd = if ($longestAt -ge 0 -and $longestAt -lt @($withComma.GapEnds).Count) { [double]$withComma.GapEnds[$longestAt] } else { -1000 }
+$watchMs = if ($sapiMs.Count -ge 4) { $sapiMs[3] } else { -1 }
+Check ([math]::Abs($watchMs - $gapEnd) -le 15) ("exact word events: 'watch' at {0:N0} ms, its sound after the comma gap at {1:N0} ms (+/- 15)" -f $watchMs, $gapEnd)
 # (0.22.1) An ellipsis is a pause three times the comma pause (not the end of a sentence): the same
 # "Wait... what happened" with a 200 ms comma pause is 300 ms longer than with 100 ms (600 against 300 ms
 # after the ellipsis; the parts said are the same). Expression and Rhythm 0: said the same way each time.
