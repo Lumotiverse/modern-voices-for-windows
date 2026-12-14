@@ -469,12 +469,12 @@ if ($null -ne $readerStateWas) { [System.IO.File]::WriteAllText($readerState, $r
 
 Step 'Repair (registers everything again; settings kept)'
 Set-VoiceSettings $albaDir 0.8 2 1
-Set-SpeakerSettings $vctkDir $vctkNumber 0.6 1 1 $true -300 0 0 35
+Set-SpeakerSettings $vctkDir $vctkNumber 0.6 1 1 $true -300 0 0 35 70
 $code = Invoke-Install @('-Repair', '-Unattended', '-NoPause')
 Check ($code -eq 0) 'repair finished without errors'
 [void](Test-Speech $PS64 64 3 @{ $albaName = 0.8; $vctkName = 0.6 })
 $kept = Get-SpeakerSettings $vctkDir $vctkNumber
-Check ($kept.Peak -eq 0.6 -and $kept.Own -and $kept.Sentence -eq -300 -and $kept.Variation -eq 35) "a speaker's own settings are kept too (VCTK p239: peak $($kept.Peak), own sentence offset $($kept.Sentence) ms, variation $($kept.Variation)%)"
+Check ($kept.Peak -eq 0.6 -and $kept.Own -and $kept.Sentence -eq -300 -and $kept.Expression -eq 35 -and $kept.Rhythm -eq 70) "a speaker's own settings are kept too (VCTK p239: peak $($kept.Peak), own sentence offset $($kept.Sentence) ms, expression $($kept.Expression)%, rhythm $($kept.Rhythm)%)"
 Set-VoiceSettings $albaDir 1 1.5 1
 Clear-SpeakerSettings $vctkDir $vctkNumber
 
@@ -606,12 +606,15 @@ Set-Dictionary $germanRules @($trolle) $true
 $germanOff = Measure-Speech $germanName $germanText
 Check ([math]::Abs($germanOff.Seconds - $germanBase.Seconds) -lt 0.6) ("the German list switched off as a whole: as without it ({0:N2} s)" -f $germanOff.Seconds)
 Remove-Item $germanRules -ErrorAction SilentlyContinue
-# Voice variation (settings.json's variation_percent): at 0 a voice says a sentence the same way each time.
-Set-GlobalNumber $settingsFile 'variation_percent' 0
+# (0.22.0) Rhythm (settings.json's rhythm_percent) is the timing: at 0 a voice says a sentence at the same
+# length each time, even with Expression (the tone, expression_percent) high.
+Set-GlobalNumber $settingsFile 'expression_percent' 100
+Set-GlobalNumber $settingsFile 'rhythm_percent' 0
 $steadyOne = Measure-Speech $germanName $germanText
 $steadyTwo = Measure-Speech $germanName $germanText
-Check ([math]::Abs($steadyOne.Seconds - $steadyTwo.Seconds) -lt 0.03) ("voice variation 0%: the same sentence comes out the same length twice ({0:N3} s, {1:N3} s)" -f $steadyOne.Seconds, $steadyTwo.Seconds)
-Set-GlobalNumber $settingsFile 'variation_percent' 75
+Check ([math]::Abs($steadyOne.Seconds - $steadyTwo.Seconds) -lt 0.03) ("rhythm 0% (expression 100%): the same sentence comes out the same length twice ({0:N3} s, {1:N3} s)" -f $steadyOne.Seconds, $steadyTwo.Seconds)
+Set-GlobalNumber $settingsFile 'expression_percent' 60
+Set-GlobalNumber $settingsFile 'rhythm_percent' 60
 
 Step 'Change voices: Alba only'
 $code = Invoke-Install @('-Voices', 'en_GB-alba-medium', '-Unattended', '-NoPause')

@@ -404,7 +404,8 @@ function Reset-OldOwnPauses([string]$Folder) {
 function Get-SpeakerPattern([int]$Number) { return '"speaker_' + $Number + '"\s*:\s*\{([^}]*)\}' }
 
 # What a speaker's block sets: Stored (it has one), Peak, Boost, LengthScale, Own, Sentence, Comma,
-# Paragraph ($null where it says nothing).
+# Paragraph, Expression and Rhythm ($null where it says nothing; 0.22.0: each, where not set, its old one
+# s_own_variation_percent, which stood for both).
 function Get-SpeakerSettings([string]$Dir, [int]$Number) {
     $block = [regex]::Match((Get-VoiceText $Dir), (Get-SpeakerPattern $Number))
     $inside = if ($block.Success) { $block.Groups[1].Value } else { '' }
@@ -418,14 +419,15 @@ function Get-SpeakerSettings([string]$Dir, [int]$Number) {
     return [pscustomobject]@{ Stored = $block.Success; Peak = (& $read 's_peak'); Boost = (& $read 's_boost'); LengthScale = (& $read 's_length_scale')
         Own = $(if ($null -ne $ownPauses) { $ownPauses -ge 1 } else { $null })
         Sentence = (& $read 's_sentence_add_ms'); Comma = (& $read 's_comma_add_ms'); Paragraph = (& $read 's_paragraph_add_ms')
-        Variation = (& $read 's_own_variation_percent') }
+        Expression = $(if ($null -ne (& $read 's_own_expression_percent')) { & $read 's_own_expression_percent' } else { & $read 's_own_variation_percent' })
+        Rhythm = $(if ($null -ne (& $read 's_own_rhythm_percent')) { & $read 's_own_rhythm_percent' } else { & $read 's_own_variation_percent' }) }
 }
 
 # Records everything a speaker has of its own: loudness, speed, and its pause offsets ($OwnPauses true: they apply;
 # false: those for every voice apply, its values kept for next time).
 function Set-SpeakerSettings([string]$Dir, [int]$Number, [double]$Peak, [double]$Boost, [double]$LengthScale,
                              [bool]$OwnPauses = $false, [double]$Sentence = 0, [double]$Comma = 0, [double]$Paragraph = 0,
-                             [double]$Variation = -1) {
+                             [double]$Expression = -1, [double]$Rhythm = -1) {
     if ($Number -lt 0) { throw 'no speaker number' }
     Test-VoiceSettings $Peak $Boost $LengthScale
     Test-Offsets $Sentence $Comma $Paragraph
@@ -433,7 +435,8 @@ function Set-SpeakerSettings([string]$Dir, [int]$Number, [double]$Peak, [double]
     $text = Get-SettingsText $path
     $block = "`"speaker_$Number`": { `"s_peak`": $(Format-Number $Peak), `"s_boost`": $(Format-Number $Boost), `"s_length_scale`": $(Format-Number $LengthScale), " +
         "`"s_own_pauses`": $([int]$OwnPauses), `"s_sentence_add_ms`": $(Format-Number $Sentence), `"s_comma_add_ms`": $(Format-Number $Comma), `"s_paragraph_add_ms`": $(Format-Number $Paragraph)" +
-        $(if ($Variation -ge 0) { if ($Variation -gt 150) { throw "variation must be 0 to 150% (got $Variation)" }; ", `"s_own_variation_percent`": $(Format-Number $Variation)" } else { '' }) + ' }'
+        $(if ($Expression -ge 0) { if ($Expression -gt 150) { throw "expression must be 0 to 150% (got $Expression)" }; ", `"s_own_expression_percent`": $(Format-Number $Expression)" } else { '' }) +
+        $(if ($Rhythm -ge 0) { if ($Rhythm -gt 150) { throw "rhythm must be 0 to 150% (got $Rhythm)" }; ", `"s_own_rhythm_percent`": $(Format-Number $Rhythm)" } else { '' }) + ' }'
     $existing = [regex]::Match($text, (Get-SpeakerPattern $Number))
     if ($existing.Success) {
         $text = $text.Substring(0, $existing.Index) + $block + $text.Substring($existing.Index + $existing.Length)

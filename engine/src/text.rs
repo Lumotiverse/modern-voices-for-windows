@@ -322,32 +322,57 @@ pub fn global_speed(info: &str) -> f32 {
     number(info, "speed_percent", DEFAULT_SPEED_PERCENT).clamp(25.0, 200.0) / 100.0
 }
 
-/// How much of Piper's own variation the voices use (the settings file's `variation_percent`, 0 to 150:
-/// 100 is Piper's own), as a factor. Without one, 0.6: Piper's own is a little strong, each saying of
-/// a sentence wandering further in tone and timing than sounds natural.
+/// How much of Piper's own variation the voices use, as a factor (100% is Piper's own). Without a
+/// setting, 0.6: Piper's own is a little strong, each saying of a sentence wandering further in tone and
+/// timing than sounds natural.
+/// (0.22.0, his ask) Two parts, set apart: `Part::Expression` scales Piper's `noise_scale` (the sound:
+/// intonation, how a word is coloured) and `Part::Rhythm` its `noise_w` (how long each sound lasts). Each
+/// is its own key (`expression_percent`, `rhythm_percent`; a voice's `own_expression_percent`...; a
+/// speaker's `s_own_expression_percent`...), and where it is not set, the one Voice variation from before
+/// 0.22.0 at the same level (`variation_percent`, `own_variation_percent`, `s_own_variation_percent`)
+/// stands for both: settings from before keep sounding the same.
 pub const DEFAULT_VARIATION_PERCENT: f32 = 60.0;
-pub fn variation(info: &str) -> f32 {
-    number(info, "variation_percent", DEFAULT_VARIATION_PERCENT).clamp(0.0, 150.0) / 100.0
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Part { Expression, Rhythm }
+
+impl Part {
+    fn word(self) -> &'static str {
+        match self { Part::Expression => "expression", Part::Rhythm => "rhythm" }
+    }
 }
 
-/// A voice's own variation, from its own settings file: its `own_variation_percent`, when the voice
-/// overrides the settings for every voice (`"own_pauses": 1`, the one tick for both). None otherwise.
-pub fn own_variation(info: &str) -> Option<f32> {
-    let percent = number(info, "own_variation_percent", -1.0);
+/// The percentage `info` sets for `part` under `prefix` ("", "own_", "s_own_"): its own key, else the old
+/// variation key; below 0 when neither is set.
+fn part_percent(info: &str, prefix: &str, part: Part) -> f32 {
+    let own = number(info, &format!("{prefix}{}_percent", part.word()), -1.0);
+    if own >= 0.0 { own } else { number(info, &format!("{prefix}variation_percent"), -1.0) }
+}
+
+/// The setting for every voice (settings.json).
+pub fn variation(info: &str, part: Part) -> f32 {
+    let percent = part_percent(info, "", part);
+    (if percent >= 0.0 { percent } else { DEFAULT_VARIATION_PERCENT }).clamp(0.0, 150.0) / 100.0
+}
+
+/// A voice's own, from its own settings file, when the voice overrides the settings for every voice
+/// (`"own_pauses": 1`, the one tick for pauses and variation). None otherwise.
+pub fn own_variation(info: &str, part: Part) -> Option<f32> {
+    let percent = part_percent(info, "own_", part);
     (number(info, "own_pauses", 0.0) >= 1.0 && percent >= 0.0).then(|| percent.clamp(0.0, 150.0) / 100.0)
 }
 
-/// (0.19.15) The variation for one speaker of a voice: with its own block (`speaker_block`), ticked
-/// (`s_own_pauses` 1) and `s_own_variation_percent` set, that; ticked without it, or unticked
-/// (`s_own_pauses` 0), none of its own (the setting for every voice). A speaker without a block, or a
-/// block that does not say, is as the voice has it (`own_variation`). Absolute, not added on: 20 is 20%.
-pub fn speaker_variation(info: &str, speaker: i32) -> Option<f32> {
+/// (0.19.15) One speaker's of a voice: with its own block (`speaker_block`), ticked (`s_own_pauses` 1) and
+/// set, that; ticked without it, or unticked (`s_own_pauses` 0), none of its own (the setting for every
+/// voice). A speaker without a block, or a block that does not say, is as the voice has it
+/// (`own_variation`). Absolute, not added on: 20 is 20%.
+pub fn speaker_variation(info: &str, speaker: i32, part: Part) -> Option<f32> {
     let block = speaker_block(info, speaker);
     let ticked = number(block, "s_own_pauses", -1.0);
     if block.is_empty() || ticked < 0.0 {
-        return own_variation(info);
+        return own_variation(info, part);
     }
-    let percent = number(block, "s_own_variation_percent", -1.0);
+    let percent = part_percent(block, "s_own_", part);
     (ticked >= 1.0 && percent >= 0.0).then(|| percent.clamp(0.0, 150.0) / 100.0)
 }
 
@@ -929,31 +954,49 @@ mod tests {
 
     #[test]
     fn variation_setting() {
-        assert_eq!(variation(""), 0.6);
-        assert_eq!(variation(r#"{ "speed_percent": 100, "variation_percent": 100 }"#), 1.0);
-        assert_eq!(variation(r#"{ "variation_percent": 0 }"#), 0.0);
-        assert_eq!(variation(r#"{ "variation_percent": 400 }"#), 1.5);
+        use Part::{Expression as E, Rhythm as R};
+        assert_eq!(variation("", E), 0.6);
+        assert_eq!(variation("", R), 0.6);
+        // (Before 0.22.0) one value for both.
+        assert_eq!(variation(r#"{ "speed_percent": 100, "variation_percent": 100 }"#, E), 1.0);
+        assert_eq!(variation(r#"{ "variation_percent": 0 }"#, R), 0.0);
+        assert_eq!(variation(r#"{ "variation_percent": 400 }"#, E), 1.5);
+        // (0.22.0) Each its own, the old one where one is not set.
+        let split = r#"{ "variation_percent": 80, "expression_percent": 30 }"#;
+        assert_eq!(variation(split, E), 0.3);
+        assert_eq!(variation(split, R), 0.8);
+        assert_eq!(variation(r#"{ "expression_percent": 0, "rhythm_percent": 120 }"#, E), 0.0);
+        assert_eq!(variation(r#"{ "expression_percent": 0, "rhythm_percent": 120 }"#, R), 1.2);
         // A voice's own: only with its override on, and set.
-        assert_eq!(own_variation(r#"{ "own_variation_percent": 120, "pauses": { "own_pauses": 1 } }"#), Some(1.2));
-        assert_eq!(own_variation(r#"{ "own_variation_percent": 120, "pauses": { "own_pauses": 0 } }"#), None);
-        assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 } }"#), None);
-        assert_eq!(own_variation(r#"{ "own_variation_percent": 0, "pauses": { "own_pauses": 1 } }"#), Some(0.0));
+        assert_eq!(own_variation(r#"{ "own_variation_percent": 120, "pauses": { "own_pauses": 1 } }"#, E), Some(1.2));
+        assert_eq!(own_variation(r#"{ "own_variation_percent": 120, "pauses": { "own_pauses": 0 } }"#, R), None);
+        assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 } }"#, E), None);
+        assert_eq!(own_variation(r#"{ "own_variation_percent": 0, "pauses": { "own_pauses": 1 } }"#, R), Some(0.0));
+        let own_split = r#"{ "pauses": { "own_pauses": 1 }, "own_rhythm_percent": 10 }"#;
+        assert_eq!(own_variation(own_split, R), Some(0.1));
+        assert_eq!(own_variation(own_split, E), None);
         // (The key for every voice is not found in a voice's own, nor the other way round.)
-        assert_eq!(variation(r#"{ "own_variation_percent": 120 }"#), 0.6);
+        assert_eq!(variation(r#"{ "own_variation_percent": 120, "own_expression_percent": 10 }"#, E), 0.6);
+        assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 }, "expression_percent": 10 }"#, E), None);
         // A speaker's own (0.19.15): its block, ticked and set; unticked or not set: none; no block: the voice's.
         let several = r#"{ "pauses": { "own_pauses": 1 }, "own_variation_percent": 90,
   "speaker_2": { "s_own_pauses": 1, "s_own_variation_percent": 20 },
   "speaker_3": { "s_own_pauses": 0, "s_own_variation_percent": 20 },
   "speaker_4": { "s_own_pauses": 1 },
-  "speaker_5": { "s_peak": 1 } }"#;
-        assert_eq!(speaker_variation(several, 2), Some(0.2));
-        assert_eq!(speaker_variation(several, 3), None);
-        assert_eq!(speaker_variation(several, 4), None);
-        assert_eq!(speaker_variation(several, 5), Some(0.9));
-        assert_eq!(speaker_variation(several, 7), Some(0.9));
-        assert_eq!(speaker_variation("", 0), None);
+  "speaker_5": { "s_peak": 1 },
+  "speaker_6": { "s_own_pauses": 1, "s_own_expression_percent": 40, "s_own_rhythm_percent": 70 } }"#;
+        assert_eq!(speaker_variation(several, 2, E), Some(0.2));
+        assert_eq!(speaker_variation(several, 2, R), Some(0.2));
+        assert_eq!(speaker_variation(several, 3, E), None);
+        assert_eq!(speaker_variation(several, 4, R), None);
+        assert_eq!(speaker_variation(several, 5, E), Some(0.9));
+        assert_eq!(speaker_variation(several, 7, R), Some(0.9));
+        assert_eq!(speaker_variation(several, 6, E), Some(0.4));
+        assert_eq!(speaker_variation(several, 6, R), Some(0.7));
+        assert_eq!(speaker_variation("", 0, E), None);
         // (The voice's own key is not a speaker's, nor the other way round.)
-        assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 }, "speaker_2": { "s_own_variation_percent": 20 } }"#), None);
+        assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 }, "speaker_2": { "s_own_variation_percent": 20 } }"#, E), None);
+        assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 }, "speaker_2": { "s_own_rhythm_percent": 20 } }"#, R), None);
     }
 
     #[test]

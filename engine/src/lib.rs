@@ -371,17 +371,19 @@ fn make_room(keep: &str) {
 const NOISE_SCALE: f32 = 0.6;
 const NOISE_W: f32 = 0.65;
 /// How much of that variation is used, whatever sets it (a voice.json has its model's own, Piper's 0.667
-/// and 0.8 for most), is the settings file's `variation_percent` (`text::variation`; 60% without: 0.667
-/// and 0.8 become 0.4 and 0.48). A model is loaded with it, so a change is heard from the next time a
+/// and 0.8 for most), is the settings file's Expression (noise_scale) and Rhythm (noise_w) (`text::variation`;
+/// 60% without: 0.667 and 0.8 become 0.4 and 0.48; one `variation_percent` for both before 0.22.0). A model is loaded with it, so a change is heard from the next time a
 /// program takes up a voice (a model loaded with another amount is another model here).
 fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, speaker: i32) -> Option<Arc<Model>> {
     // (A voice that overrides the settings for every voice can have its own: its own settings file's; a
     // speaker of a voice of several its own too, since 0.19.15: then a model of the same voice loaded with
     // another amount is another model in memory, ~75 MB, while it is in use.)
     let own = settings_file.and_then(|path| std::fs::read_to_string(own_file(path, model_dir)).ok()).unwrap_or_default();
-    let varied = speaker_variation(&own, speaker)
-        .unwrap_or_else(|| variation(&settings_file.and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default()));
-    let key = format!("{model_dir}|{data_dir}|{:.0}", varied * 100.0);
+    // (0.22.0) Expression (noise_scale) and Rhythm (noise_w) apart.
+    let all = settings_file.and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
+    let expression = speaker_variation(&own, speaker, Part::Expression).unwrap_or_else(|| variation(&all, Part::Expression));
+    let rhythm = speaker_variation(&own, speaker, Part::Rhythm).unwrap_or_else(|| variation(&all, Part::Rhythm));
+    let key = format!("{model_dir}|{data_dir}|{:.0}|{:.0}", expression * 100.0, rhythm * 100.0);
     let slot = slots().lock().ok()?.entry(key.clone())
         .or_insert_with(|| Arc::new(Slot { model: Mutex::new(None), used: AtomicU64::new(0) })).clone();
     slot.used.store(CLOCK.fetch_add(1, Ordering::Relaxed) + 1, Ordering::Relaxed);
@@ -397,7 +399,7 @@ fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, spea
     let started = Instant::now();
     let info = std::fs::read_to_string(format!("{model_dir}\\voice.json")).unwrap_or_default();
     // sherpa-onnx takes 0 as "not set" and uses its own 0.667 and 0.8: 0 here is near enough 0 instead.
-    let (noise_scale, noise_w) = ((number(&info, "noise_scale", NOISE_SCALE) * varied).max(0.001), (number(&info, "noise_w", NOISE_W) * varied).max(0.001));
+    let (noise_scale, noise_w) = ((number(&info, "noise_scale", NOISE_SCALE) * expression).max(0.001), (number(&info, "noise_w", NOISE_W) * rhythm).max(0.001));
     let config = OfflineTtsConfig {
         model: OfflineTtsModelConfig {
             vits: OfflineTtsVitsModelConfig {

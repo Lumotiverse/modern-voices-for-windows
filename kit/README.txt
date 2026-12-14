@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.21.4
+Modern Voices (for Windows) 0.22.0
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -178,9 +178,16 @@ On the Speed & Pauses tab, for every voice:
                   each part of a sentence separately so the pause can go between them, which can make
                   the intonation a little more broken up.
 
-Advanced setting, at the bottom of the tab: Voice variation. How much a voice changes its tone and
-rhythm each time it speaks: lower is steadier, higher is livelier. It is the same for every voice. 100% is how the voices were made,
-60% is the default (75% before 0.18.1). Programs already open use a new value after they are restarted.
+Advanced settings, at the bottom of the tab: Expression and Rhythm (one "Voice variation" before
+0.22.0; an old setting carries over to both). The voices are made fresh each time they speak, with a
+little chance in it, so the same sentence never comes out quite the same twice.
+  Expression   how much a voice varies its tone: how far its pitch moves, how it colours a word.
+               Lower is steadier and flatter, higher is livelier; very high can sound wobbly or slurred.
+  Rhythm       how much a voice varies its timing: how long it holds each sound. Lower is more even
+               (at 0% a sentence is the same length every time), higher is looser; very high can
+               sound uneven.
+Both are the same for every voice. 100% is how the voices were made, 60% is the default. Programs
+already open use a new value after they are restarted.
 
 Each pause is silence added to the voice's own, in milliseconds at 100% dictation speed and a program's
 speech rate 0. Faster speech uses a smaller share of it and slower a larger share, in step with the
@@ -199,10 +206,10 @@ A voice can have its own (each speaker of a voice of several speakers likewise):
 tick "Override pauses and variation for the selected voice" and make its three pauses longer or shorter
 than the ones for all voices: each slider is + or - milliseconds on those ("no change" in the middle;
 a pause never goes below none), in steps of 10 ms. The sliders are greyed until it is ticked. Changes apply straight away,
-like volume. (Own pauses set before 0.19.13 were reset by the update.) Its Voice variation is used in
-place of the one for all voices (20% means 20%); each speaker of a voice of several can have its own.
+like volume. (Own pauses set before 0.19.13 were reset by the update.) Its Expression and Rhythm are
+used in place of those for all voices (20% means 20%); each speaker of a voice of several can have its own.
 Preview hears it straight away; a program that already has the voice open, after it is restarted. A
-speaker with a variation of its own takes a little more memory while in use (another copy of its
+speaker with an Expression or Rhythm of its own takes a little more memory while in use (another copy of its
 voice, about 75 MB, for each amount in use at once); nothing more is stored on disk. Preview on this tab says the Voice
 manager's line with the voice chosen beside it (top right, "Preview with").
 
