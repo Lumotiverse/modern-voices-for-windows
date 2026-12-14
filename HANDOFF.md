@@ -17,10 +17,16 @@ Do NOT push a change to build.yml while a build is running: its publish step the
 Resource not accessible by integration" (the token may not tag a commit whose workflow differs from main),
 and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit this on 12 Dec 2026).
 
+**Run titles (14 Dec 2026, his ask):** a run started by hand has no commit message, so runs 236-243 were all
+titled just "build". build.yml now has `run-name` and a `description` input: ALWAYS start a hand run with the
+commit's message as its title, e.g. `gh workflow run build.yml --ref exact-gaps -f description="0.23.6: ..."`
+(through the API: POST .../actions/workflows/build.yml/dispatches with `{"ref": ..., "inputs": {"description": ...}}`).
+Left empty it reads "build (BRANCH, run by hand)". Pushes still show their commit message.
+
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (14 Dec 2026): branch `exact-timing` 0.23.5 RELEASED from main (exact-timing merged, fast-forward; switch off by default), he confirmed the cut-off first word fixed (100 ms lead-in; see its section); next: plan stage 6. FLAKY TEST: "an ellipsis pauses three times the comma pause" failed again on main's first try (150 ms, 300 wanted; 2nd time, after 0.23.2's), passed on re-running the failed job; always exactly 150: worth finding why, 0.23.4 built, all tests pass (stage 4c done; his listening: own run sounds the same as sherpa; next: merge), 0.23.3 built, all tests pass (stage 4b), 0.23.2 built, all tests pass (stage 4a done: onnxruntime and espeak reached in 64- and 32-bit), 0.23.1 built (comma splitting back; see its section), 0.23.0 built (one go per sentence, exact comma pauses, dashes, lone words stressed; see its section; ask how it sounds), 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (14 Dec 2026, evening): stage 6 PLANNED, not started (see "Stage 6 plan"; waiting for his OK). Run titles fixed (build.yml `run-name`, see the top). Before that: branch `exact-timing` 0.23.5 RELEASED from main (exact-timing merged, fast-forward; switch off by default), he confirmed the cut-off first word fixed (100 ms lead-in; see its section). FLAKY TEST: "an ellipsis pauses three times the comma pause" failed again on main's first try (150 ms, 300 wanted; 2nd time, after 0.23.2's), passed on re-running the failed job; always exactly 150: worth finding why, 0.23.4 built, all tests pass (stage 4c done; his listening: own run sounds the same as sherpa; next: merge), 0.23.3 built, all tests pass (stage 4b), 0.23.2 built, all tests pass (stage 4a done: onnxruntime and espeak reached in 64- and 32-bit), 0.23.1 built (comma splitting back; see its section), 0.23.0 built (one go per sentence, exact comma pauses, dashes, lone words stressed; see its section; ask how it sounds), 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +46,48 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## Stage 6 plan (14 Dec 2026, proposed, NOT started; his OK first)
+
+Goal: with the exact-timing switch on (the own run), each sentence is said IN ONE GO (no splitting at commas: no
+"sirt" burst, no pitch/loudness restart per clause, which is what 0.23.0 wanted), with the comma gap placed at the
+exact time of each break, and word events at each word's exact start. Switch off: unchanged (sherpa, split as 0.23.1).
+Why it should work where 0.23.0 failed: 0.23.0 GUESSED where the voice paused from the audio; now `Sentence::id_starts`
+says where the comma mark's frames are, to the frame (256 samples, ~12 ms), through ScaleSilence's cuts.
+Work on a new branch `exact-gaps` from main; hand runs titled (see the top). Each step one Opus job.
+
+6a (Python here, no repo change, like stage 1): answer before building, and make samples for him to hear.
+  1. Breaks: espeak drops "..." and dashes (no mark: "Hmm... let" -> "hamlet"), so in one go they'd vanish. Replace
+     each with ", " in what is said (ellipsis remembered for x3) and check that the comma/colon/semicolon marks in the
+     phonemes then match `clauses(said)` one for one, on ~200 sentences (rules-added commas, money, numbers "1,000",
+     abbreviations "e.g.", quotes, a final comma "Yes, sir,"). espeak may also split a sentence itself (mid "?" or "!",
+     "Dr."): those are sentence ends in `Made`, not breaks; count them apart.
+  2. Gap region: from the comma mark's id start to the next word's first phoneme id (skipping the mark, the space and
+     the `_` pads between). How much of the previous word's sound spills into the mark's frames (keep that tail, faded,
+     maybe <= 30 ms) and where the next word's sound truly starts (an onset can begin a frame or two early).
+  3. Words: do espeak's space-separated phoneme words line up with the text's words (`words()`)? Per clause, how often
+     the counts match (numbers, money, rules that change a word into two, hyphenated words, merged function words).
+  4. WAVs for him: the same sentences as 0.23.5 says them (split) and one-go with exact gaps; Jenny, Aru (a speaker) and
+     one more; comma 100 and 300 ms, speeds 60/100/200%. HE decides by listening whether 6b goes ahead.
+6b (engine, `exact-gaps` 0.23.6): `Voicing::Own` gets `Model::made()` returning the `Made` (phonemes, ids, frames).
+  say_sentence with the own run and comma_ms > 0: one generate for the whole sentence (lone-word respelling only when
+  the WHOLE sentence is one word); breaks from the marks; each break's region replaced by exactly the set gap
+  (x3 after an ellipsis, following pace), with the kept tail faded; positions scaled by the pitch shift's resample.
+  If the marks don't match the breaks one for one: the 0.23.1 split path, and a log line "exact gaps: breaks don't
+  match (N said, M marks)". comma_ms 0: one go, no edits (as now). Pure parts in text.rs with unit tests (mark
+  positions, regions, gap placement). Test-Kit already speaks with the own run, so its millisecond gap tests and the
+  ellipsis x3 test check this directly; add: no "breaks don't match" line for its texts. Look again at the ellipsis
+  flake (always exactly 150 ms for 300 wanted: half; it may vanish with one-go, or show its cause).
+6c (0.23.7): exact word events: each word's event at its phoneme word's first id (as written, before the gap edits,
+  then moved with them). Per clause: counts match -> exact; else that clause's words by weight inside the clause's
+  exact span (still far better than over the whole sentence); clauses don't match -> by weight over the whole, as now.
+  Test-Kit: System.Speech SpeakProgress AudioPosition for a known sentence within one frame (+-15 ms) of the expected
+  start. The Reader's highlighting is what he will see change.
+6d: his listening and the Reader's highlighting on Windows 10 and 11 (switch file on). Then the question for him:
+  the own run ON by default (0.24.0: a major change, so the minor number goes up), with the file then turning it OFF.
+  Later, optional: drop sherpa's OfflineTts altogether (one engine path; keep the static libs for onnxruntime/espeak).
+Not in stage 6: lowering the Sentence pause default (his D4) and the final-comma "t" (with one go, a final comma can
+  simply be said as a full stop; check in 6a whether it still bursts).
 
 ## 0.23.5 (14 Dec 2026, branch `exact-timing`): a lead-in of silence before speech (Opus 5.5)
 

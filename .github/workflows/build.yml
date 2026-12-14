@@ -1,4 +1,9 @@
 name: build
+# The title each run gets in the Actions list. A push shows its commit message (as GitHub does on its
+# own). A run started by hand has no commit message, so it shows the "description" typed in (Claude
+# passes the commit's message: gh workflow run build.yml --ref BRANCH -f description="..."), or, if left
+# empty, "build (BRANCH, run by hand)".
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.description || format('build ({0}, run by hand)', github.ref_name)) || github.event.head_commit.message }}
 
 on:
   push:
@@ -12,6 +17,11 @@ on:
       - VOICE-LICENCES.md
       - .github/workflows/licences.yml
   workflow_dispatch:
+    inputs:
+      description:
+        description: "What this build is (shown as the run's title), e.g. 0.23.6: what changed"
+        required: false
+        type: string
 
 jobs:
   engine-x64:
