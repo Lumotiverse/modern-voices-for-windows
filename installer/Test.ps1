@@ -145,7 +145,8 @@ if ($Measure) {
     $synth.Speak($text)
     $synth.SetOutputToNull()
     Start-Sleep -Milliseconds 300     # let the queued events arrive
-    $wordMs = @(Get-Event -SourceIdentifier $words -ErrorAction SilentlyContinue | ForEach-Object {
+    # (PowerShell's event queue can hand them back out of order: sorted by where each word is in the text.)
+    $wordMs = @(Get-Event -SourceIdentifier $words -ErrorAction SilentlyContinue | Sort-Object { $_.SourceEventArgs.CharacterPosition } | ForEach-Object {
         [math]::Round($_.SourceEventArgs.AudioPosition.TotalMilliseconds, 1).ToString([Globalization.CultureInfo]::InvariantCulture) })
     Unregister-Event -SourceIdentifier $words -ErrorAction SilentlyContinue
     Remove-Event -SourceIdentifier $words -ErrorAction SilentlyContinue
