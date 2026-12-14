@@ -49,6 +49,8 @@ speech."; "as made" -> "unmodified" (Rhythm at 100: "(default, unmodified)"; ove
 "Preview uses a new value straight away..." note under the Advanced settings box (`HeardNote`); Reset to
 defaults moved below everything, on the right (its defaults line to its left; `PausesReset`), Advanced box
 straight under the pauses' frame. Test checks that order and Reset's right edge on the frames'.
+Value column (`OneLineValues`) now also fits "(unmodified)": Rhythm at 100 shows "100%" / "(default," /
+"unmodified)", bold (`LabelWidth` measures as a label does; test checks no extra line).
 Preview text: typed text was already forgotten when Config closes (never saved). New: the English text is
 `C:\ProgramData\Modern Voices for Windows\Preview text.txt` (`PreviewTexts.FilePath`), made by Config with the
 program's text when missing (UTF-8 with BOM), read once per run; empty = the program's own. Other
@@ -64,8 +66,8 @@ languages keep their built-in texts. Self-test: changed file shown, emptied fall
    `text::ellipsis_at` ("…" or 3+ full stops), `sentences` no longer ends a sentence there, `clauses`
    cuts after it (and its closing quotes) when more follows, even "wait...what"; lib.rs speak: the gap
    after a piece that `ends_in_ellipsis` is comma_ms * 3. Comma pause 0: no split, no gap (before, "... "
-   ended a sentence: a sentence pause). Test-Kit: rhythm 0, comma 200: "Wait... what happened to the car"
-   250-550 ms longer than the comma version.
+   ended a sentence: a sentence pause). Test-Kit (0.22.2): expression and rhythm 0, the same ellipsis
+   sentence at comma 100 and 200 ms: 300 +-40 ms longer (comparing with a comma version varied 243-393).
 
 ## 0.22.0 (14 Dec 2026): Voice variation split into Expression and Rhythm (Opus 5.5)
 

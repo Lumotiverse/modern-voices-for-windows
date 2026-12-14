@@ -339,16 +339,19 @@ $withOne = Measure-Speech $albaName $one
 Check ($withOne.Tail -lt $baseOne.Tail + 150) ("no gap after the last sentence: silence at the end {0:N0} ms with a 1000 ms sentence gap, {1:N0} ms without" -f $withOne.Tail, $baseOne.Tail)
 Set-GlobalPauses $settingsFile 0 600 0
 Check-Added 'comma gap 600 ms (each part said separately)' $baseComma (Measure-Speech $albaName $comma) 600 80
-# (0.22.1) An ellipsis is a pause three times the comma pause (not the end of a sentence): with a 200 ms
-# comma pause, "Wait... what happened" is about 400 ms longer than "Wait, what happened" (timing held
-# steady with Rhythm 0).
-Set-GlobalPauses $settingsFile 1000 200 2000
+# (0.22.1) An ellipsis is a pause three times the comma pause (not the end of a sentence): the same
+# "Wait... what happened" with a 200 ms comma pause is 300 ms longer than with 100 ms (600 against 300 ms
+# after the ellipsis; the parts said are the same). Expression and Rhythm 0: said the same way each time.
 Set-GlobalNumber $settingsFile 'rhythm_percent' 0
-$withComma = Measure-Speech $albaName 'Wait, what happened to the car'
-$withDots = Measure-Speech $albaName 'Wait... what happened to the car'
-$dotsAdded = ($withDots.Seconds - $withComma.Seconds) * 1000
-Check ($dotsAdded -gt 250 -and $dotsAdded -lt 550) ("an ellipsis pauses three times the comma pause: {0:N0} ms more than a comma (200 ms comma pause, 600 ms after the ellipsis; the sentence gap of 1000 ms would be about 800 more)" -f $dotsAdded)
+Set-GlobalNumber $settingsFile 'expression_percent' 0
+Set-GlobalPauses $settingsFile 1000 100 2000
+$dotsShort = Measure-Speech $albaName 'Wait... what happened to the car'
+Set-GlobalPauses $settingsFile 1000 200 2000
+$dotsLong = Measure-Speech $albaName 'Wait... what happened to the car'
+$dotsAdded = ($dotsLong.Seconds - $dotsShort.Seconds) * 1000
+Check ([math]::Abs($dotsAdded - 300) -lt 40) ("an ellipsis pauses three times the comma pause: 100 ms more comma pause, {0:N0} ms longer (300 wanted)" -f $dotsAdded)
 Set-GlobalNumber $settingsFile 'rhythm_percent' 100
+Set-GlobalNumber $settingsFile 'expression_percent' 60
 Set-GlobalPauses $settingsFile 0 600 0
 # A voice's own pauses (0.19.13: + or - ms on those for every voice): Alba -700 (300 ms) while every
 # other voice has 1000; +400 (1400 ms); -1000 (none: never below 0).
