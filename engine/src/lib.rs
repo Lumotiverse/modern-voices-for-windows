@@ -146,7 +146,7 @@ const DEFAULT_RATE: u32 = 22050;
 /// sentence at a time per model: each takes a fraction of its length to make, so programs speaking at
 /// once only wait a moment for each other. Up to max_models of them stay loaded.
 struct Model {
-    tts: OfflineTts,
+    tts: Voicing,
     sample_rate: u32,
     busy: Mutex<()>,
     /// The model's folder, for its voice.json.
@@ -155,6 +155,24 @@ struct Model {
     /// voice.json, and its own settings file; None before the first reading), their text (the own
     /// file's first), and what it gives each speaker asked for since (see `Settings::of`).
     settings: Mutex<(Option<(Option<SystemTime>, Option<SystemTime>)>, String, HashMap<i32, Settings>)>,
+}
+
+/// (0.23.4, stage 4c) What makes a model's speech: sherpa-onnx's OfflineTts, or with the exact-timing switch on,
+/// the engine's own run (piper.rs; same audio, plus each phoneme's length). One or the other in a process.
+enum Voicing {
+    Sherpa(OfflineTts),
+    Own(piper::Piper),
+}
+
+impl Model {
+    /// `text` said with `config`'s speed, speaker and silence scale. None when nothing was made.
+    fn generate(&self, text: &str, config: &GenerationConfig) -> Option<Vec<f32>> {
+        match &self.tts {
+            Voicing::Sherpa(tts) => tts.generate_with_config(text, config, None::<fn(&[f32], f32) -> bool>)
+                .map(|made| made.samples().to_vec()),
+            Voicing::Own(own) => own.generate(text, config.sid as i64, config.speed, config.silence_scale).map(|made| made.samples),
+        }
+    }
 }
 
 /// What is set for how a voice sounds, read while speaking (so a change takes effect from the next
@@ -403,63 +421,83 @@ fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, spea
     let info = std::fs::read_to_string(format!("{model_dir}\\voice.json")).unwrap_or_default();
     // sherpa-onnx takes 0 as "not set" and uses its own 0.667 and 0.8: 0 here is near enough 0 instead.
     let (noise_scale, noise_w) = ((number(&info, "noise_scale", NOISE_SCALE) * expression).max(0.001), (number(&info, "noise_w", NOISE_W) * rhythm).max(0.001));
-    let config = OfflineTtsConfig {
-        model: OfflineTtsModelConfig {
-            vits: OfflineTtsVitsModelConfig {
-                model: Some(format!("{model_dir}\\model.onnx")),
-                tokens: Some(format!("{model_dir}\\tokens.txt")),
-                data_dir: Some(data_dir.to_string()),
-                noise_scale,
-                noise_scale_w: noise_w,
-                // Speed is applied per line instead, from the voice's settings as they are then.
-                length_scale: 1.0,
+    // (0.23.4, stage 4c) With the exact-timing switch on, the engine's own run (piper.rs) and espeak-ng set up here;
+    // sherpa-onnx makes nothing in this process.
+    let (tts, sample_rate, speakers) = if exact_timing_on() {
+        if let Err(code) = espeak::initialize(data_dir) {
+            log::write(&format!("could not set up espeak-ng with {data_dir} (it answered {code})"));
+            return None;
+        }
+        match piper::Piper::load(model_dir, noise_scale, noise_w, 2) {
+            Ok(own) => {
+                let (rate, speakers) = (own.sample_rate, own.speakers() as i32);
+                (Voicing::Own(own), rate, speakers)
+            }
+            Err(e) => {
+                log::write(&format!("could not load the model in {model_dir} (own run): {e}"));
+                return None;
+            }
+        }
+    } else {
+        let config = OfflineTtsConfig {
+            model: OfflineTtsModelConfig {
+                vits: OfflineTtsVitsModelConfig {
+                    model: Some(format!("{model_dir}\\model.onnx")),
+                    tokens: Some(format!("{model_dir}\\tokens.txt")),
+                    data_dir: Some(data_dir.to_string()),
+                    noise_scale,
+                    noise_scale_w: noise_w,
+                    // Speed is applied per line instead, from the voice's settings as they are then.
+                    length_scale: 1.0,
+                    ..Default::default()
+                },
+                num_threads: 2,
+                debug: false,
+                provider: Some("cpu".into()),
                 ..Default::default()
             },
-            num_threads: 2,
-            debug: false,
-            provider: Some("cpu".into()),
+            // The engine splits sentences itself and asks for one at a time.
+            max_num_sentences: 1,
             ..Default::default()
-        },
-        // The engine splits sentences itself and asks for one at a time.
-        max_num_sentences: 1,
-        ..Default::default()
+        };
+        let Some(tts) = OfflineTts::create(&config) else {
+            log::write(&format!("could not load the model in {model_dir} (espeak data: {data_dir})"));
+            return None;
+        };
+        let sample_rate = u32::try_from(tts.sample_rate()).unwrap_or(DEFAULT_RATE);
+        let speakers = tts.num_speakers().max(1);
+        (Voicing::Sherpa(tts), sample_rate, speakers)
     };
-    let Some(tts) = OfflineTts::create(&config) else {
-        log::write(&format!("could not load the model in {model_dir} (espeak data: {data_dir})"));
-        return None;
-    };
-    let sample_rate = u32::try_from(tts.sample_rate()).unwrap_or(DEFAULT_RATE);
-    let speakers = tts.num_speakers().max(1);
     let model = Arc::new(Model { tts, sample_rate, busy: Mutex::new(()), dir: model_dir.to_string(),
         settings: Mutex::new((None, String::new(), HashMap::new())) });
     *cell = Some(model.clone());
     drop(cell);
-    log::write(&format!("loaded {model_dir}: {sample_rate} Hz, {speakers} speaker(s), noise {noise_scale}/{noise_w}, {:?} ({})",
-        started.elapsed(), memory()));
+    log::write(&format!("loaded {model_dir}: {sample_rate} Hz, {speakers} speaker(s), noise {noise_scale}/{noise_w}, {}{:?} ({})",
+        if matches!(model.tts, Voicing::Own(_)) { "own run, " } else { "" }, started.elapsed(), memory()));
     static EXACT_TIMING_CHECK: OnceLock<()> = OnceLock::new();
-    EXACT_TIMING_CHECK.get_or_init(|| exact_timing_check(&info, model_dir, noise_scale, noise_w));
+    EXACT_TIMING_CHECK.get_or_init(|| exact_timing_check(&info, model_dir, &model));
     make_room(&key);
     Some(model)
 }
 
 /// (0.23.3, exact-timing stage 4b) The switch for the engine's own model run (piper.rs): the file
-/// `exact-timing` beside engine.log (as `verbose` is), looked for once per process. Off by default; with it
-/// on, for now only the check below uses the own run (stage 4c: speech too).
+/// `exact-timing` beside engine.log (as `verbose` is), looked for once per process. Off by default.
+/// (0.23.4, stage 4c) On: every voice in the process is loaded and said with the own run, not sherpa-onnx.
 fn exact_timing_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let on = log::folder().is_some_and(|folder| folder.join("exact-timing").exists());
         if on {
-            log::write("exact timing: switched on (the file exact-timing beside this log)");
+            log::write("exact timing: switched on (the file exact-timing beside this log): voices said by the engine's own run");
         }
         on
     })
 }
 
 /// (0.23.2, exact-timing stage 4a) Shows in the log, once per process after the first voice has loaded, that the
-/// engine reaches the onnxruntime and espeak-ng inside the static sherpa-onnx libraries. (0.23.3, 4b) With the
-/// switch on, the engine's own run of that voice's model too: loaded, "Hello, world." said with it, then freed.
-fn exact_timing_check(info: &str, model_dir: &str, noise_scale: f32, noise_w: f32) {
+/// engine reaches the onnxruntime and espeak-ng inside the static sherpa-onnx libraries. (0.23.4, 4c) With the
+/// switch on, that voice (said with the own run) says "Hello, world." too, and the log shows its phoneme frames.
+fn exact_timing_check(info: &str, model_dir: &str, model: &Model) {
     log::write("exact timing check: onnxruntime ...");
     let ort = match ort::Api::get() { Some(_) => format!("onnxruntime {} (C API ok)", ort::Api::version()), None => "onnxruntime: no C API".into() };
     log::write(&format!("exact timing check: {ort}; espeak ..."));
@@ -469,23 +507,19 @@ fn exact_timing_check(info: &str, model_dir: &str, noise_scale: f32, noise_w: f3
     let phonemes: Vec<String> = sentences.iter().map(|s| s.iter().collect()).collect();
     let ids: usize = sentences.iter().filter_map(|s| espeak::ids(s, &tokens)).map(|v| v.len()).sum();
     log::write(&format!("exact timing check: {ort}; espeak ({voice}) \"Hello, world.\" -> {phonemes:?}, {ids} ids"));
-    if !exact_timing_on() {
-        return;
-    }
-    let started = Instant::now();
-    let own = match piper::Piper::load(model_dir, noise_scale, noise_w, 2) {
-        Ok(own) => own,
-        Err(e) => return log::write(&format!("exact timing check: own model run: could not load {model_dir}: {e}")),
-    };
-    let loaded = started.elapsed();
+    let Voicing::Own(own) = &model.tts else { return };
     let said = Instant::now();
-    match own.generate("Hello, world.", 0, 1.0, piper::SILENCE_SCALE) {
+    let made = {
+        let _turn = model.busy.lock();
+        own.generate("Hello, world.", 0, 1.0, piper::SILENCE_SCALE)
+    };
+    match made {
         Some(made) => {
             let frames: Vec<u32> = made.sentences.iter().map(|s| s.frames.iter().sum()).collect();
             let raw: Vec<usize> = made.sentences.iter().map(|s| s.raw_len).collect();
-            log::write(&format!("exact timing check: own model run ok ({}-bit): loaded in {loaded:?}, \"Hello, world.\" in {:?}: \
-                {} samples at {} Hz, {} sentence(s), frames {frames:?} (x{} = {raw:?} before ScaleSilence), ({})",
-                usize::BITS, said.elapsed(), made.samples.len(), own.sample_rate, made.sentences.len(), piper::FRAME, memory()));
+            log::write(&format!("exact timing check: own model run ok ({}-bit): \"Hello, world.\" in {:?}: \
+                {} samples at {} Hz, {} sentence(s), frames {frames:?} (x{} = {raw:?} before ScaleSilence)",
+                usize::BITS, said.elapsed(), made.samples.len(), own.sample_rate, made.sentences.len(), piper::FRAME));
         }
         None => log::write("exact timing check: own model run: nothing made for \"Hello, world.\""),
     }
@@ -893,11 +927,10 @@ impl Engine_Impl {
             let started = Instant::now();
             let made = {
                 let _turn = voice.model.busy.lock();
-                voice.model.tts.generate_with_config(&text, config, None::<fn(&[f32], f32) -> bool>)
+                voice.model.generate(&text, config)
             };
             let audio = match made {
-                Some(made) => {
-                    let mut raw = made.samples().to_vec();
+                Some(mut raw) => {
                     apply_loudness(&mut raw, settings.peak, settings.boost);
                     // Said in parts: the silence where a part meets the next comes off (the gap replaces it).
                     let margin = (rate_hz as usize) * 40 / 1000;

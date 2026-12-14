@@ -2,10 +2,12 @@
 //! (piper-phonemize's phonemize_eSpeak + sherpa's PiperPhonemesToIdsVits), using the espeak-ng
 //! that is inside the static sherpa-onnx libraries.
 //!
-//! (Stage 4a) For now espeak-ng is set up by sherpa-onnx, once per process (std::call_once, when the
-//! first voice loads, with that voice's data dir), so only call `phonemize` after an OfflineTts exists.
-//! Stage 4c will set it up here instead, when the engine stops creating sherpa-onnx's OfflineTts. espeak-ng isn't thread-safe: everything goes through LOCK. sherpa-onnx
-//! has its own lock that we can't reach, so don't phonemize while sherpa-onnx is generating on another thread.
+//! espeak-ng is set up once per process, by whoever comes first. With the exact-timing switch off, sherpa-onnx
+//! does it (std::call_once, when the first voice loads, with that voice's data dir), so only call `phonemize`
+//! after an OfflineTts exists. (0.23.4, stage 4c) With it on, the engine creates no OfflineTts and `initialize`
+//! does it here, as sherpa-onnx would; never both in one process. espeak-ng isn't thread-safe: everything goes
+//! through LOCK. sherpa-onnx has its own lock that we can't reach, so don't phonemize while sherpa-onnx is
+//! generating on another thread (with the switch on, no sherpa-onnx is generating).
 #![allow(dead_code)]
 use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
@@ -14,6 +16,7 @@ use unicode_normalization::UnicodeNormalization;
 
 unsafe extern "C" {
     // cdecl on both x64 and x86 (x86 names: _espeak_..., no @n).
+    fn espeak_Initialize(output: c_int, buflength: c_int, path: *const c_char, options: c_int) -> c_int;
     fn espeak_SetVoiceByName(name: *const c_char) -> c_int;
     fn espeak_TextToPhonemesWithTerminator(text: *mut *const c_void, textmode: c_int, phonememode: c_int, terminator: *mut c_int) -> *const c_char;
 }
@@ -29,6 +32,23 @@ const CLAUSE_EXCLAMATION: c_int = 45 | 0x3000 | 0x0008_0000;
 const CLAUSE_COMMA: c_int = 20 | 0x1000 | 0x0004_0000;
 const CLAUSE_COLON: c_int = 30 | 0x0000 | 0x0004_0000;
 const CLAUSE_SEMICOLON: c_int = 30 | 0x1000 | 0x0004_0000;
+
+const AUDIO_OUTPUT_SYNCHRONOUS: c_int = 2;
+
+/// (0.23.4) Sets espeak-ng up with `data_dir` (espeak-ng-data), once per process, as sherpa-onnx's InitEspeak does:
+/// later calls return the first one's result, whatever folder they name. Ok when espeak-ng answered 22050 (its
+/// sample rate), as sherpa-onnx requires; else its answer. Only in a process where sherpa-onnx never loads a voice.
+pub fn initialize(data_dir: &str) -> Result<(), i32> {
+    static DONE: std::sync::OnceLock<Result<(), i32>> = std::sync::OnceLock::new();
+    *DONE.get_or_init(|| {
+        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let Ok(path) = CString::new(data_dir) else { return Err(-1) };
+        match unsafe { espeak_Initialize(AUDIO_OUTPUT_SYNCHRONOUS, 0, path.as_ptr(), 0) } {
+            22050 => Ok(()),
+            other => Err(other),
+        }
+    })
+}
 
 /// Text to phonemes, one Vec per sentence as espeak-ng splits it (piper-phonemize's phonemize_eSpeak).
 /// `voice` is the model's espeak voice (voice.json "espeak": {"voice": ...}).

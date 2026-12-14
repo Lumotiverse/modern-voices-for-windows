@@ -9,10 +9,9 @@
 //! when the model has a `sid` input (a speaker out of range is 0); each sentence's audio through
 //! ScaleSilence(silence_scale) on its own, then joined with nothing between.
 //!
-//! Stage 4b: nothing speaks with it yet. With the switch on (the file `exact-timing` beside engine.log),
-//! the once-per-process check in lib.rs loads it for the first voice, says "Hello, world." with it and
-//! logs the result. Stage 4c: say_sentence uses it instead of sherpa-onnx when the switch is on.
-//! espeak-ng must already be set up (see espeak.rs) and nothing else may be using it.
+//! (0.23.4, stage 4c) With the switch on (the file `exact-timing` beside engine.log), every voice is loaded and
+//! said with this instead of sherpa-onnx (lib.rs: `Model`, `Voicing::Own`), and the engine sets espeak-ng up
+//! itself (espeak::initialize). With it off, sherpa-onnx as before and nothing here is used.
 #![allow(dead_code)]
 use std::collections::HashMap;
 
@@ -121,6 +120,11 @@ impl Piper {
         let sample_rate = whole(&info, "sample_rate").filter(|&r| r > 0).unwrap_or(22050) as u32;
         let speakers = whole(&info, "n_speakers").or_else(|| whole(&info, "num_speakers")).unwrap_or(1);
         Ok(Piper { session, tokens, voice, sample_rate, speakers, has_sid, noise_scale, noise_w })
+    }
+
+    /// The model's speakers, at least 1.
+    pub fn speakers(&self) -> i64 {
+        self.speakers.max(1)
     }
 
     pub fn voice(&self) -> &str {
