@@ -3548,9 +3548,15 @@ namespace ModernVoicesConfig
                     int percent = bar.Value;
                     int byDefault = Store.VariationDefault(part);
                     string words = percent == byDefault ? (percent == 100 ? "(default, unmodified)" : "(default)") : percent == 100 ? "(unmodified)" : percent == 0 ? "(none)" : "";
-                    // (0.22.2) The words in brackets on a line of their own, bold where they fit the column, else plain.
-                    slider.Value.Text = percent + "%" + (words.Length > 0 ? "\r\n" + words : "");
-                    slider.Value.Font = TextRenderer.MeasureText(words, boldFont).Width <= valueColumn - slider.Value.Margin.Horizontal - Px(6) ? boldFont : Font;
+                    // (0.22.2) The words in brackets on a line of their own; "(default, unmodified)", too wide for the
+                    // value column, on two, broken after its comma (bold while its longest line fits, else plain).
+                    int room = ValueLabelWidth;
+                    bool oneLine = TextRenderer.MeasureText(words, boldFont).Width <= room;
+                    string shown = oneLine ? words : words.Replace(", ", ",\r\n");
+                    bool boldFits = true;
+                    foreach (string line in shown.Split(new string[] { "\r\n" }, StringSplitOptions.None)) { if (TextRenderer.MeasureText(line, boldFont).Width > room) { boldFits = false; } }
+                    slider.Value.Text = percent + "%" + (shown.Length > 0 ? "\r\n" + shown : "");
+                    slider.Value.Font = boldFits ? boldFont : Font;
                 };
                 Filling = true;
                 try { bar.Value = Clamp(Math.Round(Store.GetVariation(App.SettingsFile, part) / 5.0) * 5, 0, Store.VariationLimit); }
