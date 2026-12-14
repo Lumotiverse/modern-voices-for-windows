@@ -341,7 +341,7 @@ $withOne = Measure-Speech $albaName $one
 # (Not by total length: Piper varies its timing a little each time it speaks.)
 Check ($withOne.Tail -lt $baseOne.Tail + 150) ("no gap after the last sentence: silence at the end {0:N0} ms with a 1000 ms sentence gap, {1:N0} ms without" -f $withOne.Tail, $baseOne.Tail)
 Set-GlobalPauses $settingsFile 0 600 0
-Check-Added 'comma gap 600 ms (each part said separately)' $baseComma (Measure-Speech $albaName $comma) 600 80
+Check-Added 'comma gap 600 ms (in one go where the voice pauses cleanly, else in parts)' $baseComma (Measure-Speech $albaName $comma) 600 80
 # (0.22.1) An ellipsis is a pause three times the comma pause (not the end of a sentence): the same
 # "Wait... what happened" with a 200 ms comma pause is 300 ms longer than with 100 ms (600 against 300 ms
 # after the ellipsis; the parts said are the same). Expression and Rhythm 0: said the same way each time.
@@ -653,6 +653,12 @@ foreach ($bits in 64, 32) {
 }
 Check ($allLog -notmatch 'own model run: |own model run failed') "exact timing (stage 4b): the engine's own model run never failed"
 $allLog -split "`n" | Where-Object { $_ -match 'own model run' } | Select-Object -First 4 | ForEach-Object { Write-Host "  $_" }
+# (0.23.6, stage 6b) Sentences with breaks said in one go where the voice pauses cleanly at each, else in parts.
+$oneGo = @($allLog -split "`n" | Where-Object { $_ -match 'said in one go' })
+$inParts = @($allLog -split "`n" | Where-Object { $_ -match 'said in parts: no clean pause' })
+$unmatched = @($allLog -split "`n" | Where-Object { $_ -match 'said in parts: \d+ breaks, the voice marked' })
+Check ($oneGo.Count -gt 0) ("exact gaps (stage 6b): sentences said in one go: {0}; in parts, no clean pause: {1}; breaks and marks differing: {2}" -f $oneGo.Count, $inParts.Count, $unmatched.Count)
+$oneGo + $inParts + $unmatched | Select-Object -First 12 | ForEach-Object { Write-Host "  $_" }
 
 # (Read before Uninstall, which removes it since 0.18.23; shown at the end.)
 $engineLog = @(Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object {

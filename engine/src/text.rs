@@ -422,18 +422,23 @@ pub fn line_break_between(text: &[u16], from: usize, to: usize) -> bool {
 }
 
 /// The clauses of the sentence text[from..to): it split after each , ; or : that a space follows
-/// (not "3,000" or "10:30"), and (0.23.0) after a dash (`dash_at`), each with its mark. Pieces with nothing to say join the one before.
+/// (not "3,000" or "10:30"; (0.23.6) closing quotes or brackets between them go with the clause), and (0.23.0) after a dash (`dash_at`), each with its mark. Pieces with nothing to say join the one before.
 pub fn clauses(text: &[u16], from: usize, to: usize) -> Vec<(usize, usize)> {
     let mut found: Vec<(usize, usize)> = Vec::new();
     let mut start = from;
     let mut i = from;
     while i < to {
         let c = char_of(text[i]);
-        if matches!(c, ',' | ';' | ':') && i + 1 < to && is_space(text[i + 1]) {
-            if text[start..=i].iter().any(|&u| is_wordy(u)) {
-                found.push((start, i + 1));
-                start = i + 1;
+        // (0.23.6) Also inside closing quotes or brackets: `"I don't know," he said` (the voice pauses there too).
+        let mut after = i + 1;
+        while matches!(c, ',' | ';' | ':') && after < to && is_closing(text[after]) { after += 1; }
+        if matches!(c, ',' | ';' | ':') && after < to && is_space(text[after]) {
+            if text[start..after].iter().any(|&u| is_wordy(u)) {
+                found.push((start, after));
+                start = after;
             }
+            i = after;
+            continue;
         } else if dash_at(text, i, from, to) > 0 {
             // (0.23.0, his ask) After a dash, when more follows: "wait—no", "wait - no".
             let j = i + dash_at(text, i, from, to);
@@ -469,6 +474,110 @@ pub fn clauses(text: &[u16], from: usize, to: usize) -> Vec<(usize, usize)> {
         while b > a && is_space(text[b - 1]) { b -= 1; }
         (a, b)
     }).collect()
+}
+
+/// (0.23.6, stage 6b) What a break between two clauses becomes when the sentence is said in one go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Break {
+    /// A , ; : or dash: the comma pause.
+    Comma,
+    /// An ellipsis: three times the comma pause.
+    Ellipsis,
+    /// A comma straight after an abbreviation's full stop ("e.g.,", "etc."): espeak says none, so no pause
+    /// (dropping the full stop would keep the comma but change the reading: "e.g," is "ee-jee").
+    Silent,
+}
+
+/// (0.23.6) The sentence `said`, split into `parts` by `clauses`, as one text for the voice, and what each
+/// break between parts is. espeak gives an ellipsis or a dash no mark (no pause: "Hmm... let" is "hamlet"),
+/// so each one that ends a part is said as a comma; a comma ending the whole sentence ("Yes, sir,") is said
+/// as a full stop (so the voice ends it properly). The caller adds `with_end_mark`.
+pub fn one_go_text(said: &[u16], parts: &[(usize, usize)]) -> (String, Vec<Break>) {
+    let mut out = String::new();
+    let mut breaks = Vec::new();
+    for (k, &(a, b)) in parts.iter().enumerate() {
+        let mut e = b;
+        while e > a && is_closing(said[e - 1]) { e -= 1; }
+        let close = String::from_utf16_lossy(&said[e..b]);
+        let last = k + 1 == parts.len();
+        let piece = if e == a {
+            String::from_utf16_lossy(&said[a..b])
+        } else if !last && ends_in_ellipsis(said, a, e) {
+            breaks.push(Break::Ellipsis);
+            let mut f = e;
+            while f > a && matches!(char_of(said[f - 1]), '.' | '\u{2026}') { f -= 1; }
+            format!("{},{close}", String::from_utf16_lossy(&said[a..f]).trim_end())
+        } else if !last && matches!(char_of(said[e - 1]), '-' | '\u{2014}' | '\u{2013}') {
+            breaks.push(Break::Comma);
+            let mut f = e;
+            while f > a && (matches!(char_of(said[f - 1]), '-' | '\u{2014}' | '\u{2013}') || is_space(said[f - 1])) { f -= 1; }
+            format!("{},{close}", String::from_utf16_lossy(&said[a..f]))
+        } else if !last {
+            let abbreviation = char_of(said[e - 1]) == ',' && e >= a + 3 && char_of(said[e - 2]) == '.' && is_wordy(said[e - 3])
+                && !ends_in_ellipsis(said, a, e - 1);
+            breaks.push(if abbreviation { Break::Silent } else { Break::Comma });
+            String::from_utf16_lossy(&said[a..b])
+        } else if char_of(said[e - 1]) == ',' {
+            format!("{}.{close}", String::from_utf16_lossy(&said[a..e - 1]))
+        } else {
+            String::from_utf16_lossy(&said[a..b])
+        };
+        if !out.is_empty() { out.push(' '); }
+        out.push_str(&piece);
+    }
+    (out, breaks)
+}
+
+/// (0.23.6) Each `n` samples' loudness (root mean square); a last part shorter than `n` is left out.
+pub fn frame_rms(audio: &[f32], n: usize) -> Vec<f32> {
+    if n == 0 { return Vec::new(); }
+    audio.chunks_exact(n).map(|f| (f.iter().map(|s| s * s).sum::<f32>() / n as f32).sqrt()).collect()
+}
+
+/// (0.23.6) The longest run of frames in [from, to) at or below `limit`, as [start, end) frames.
+pub fn longest_quiet(rms: &[f32], from: usize, to: usize, limit: f32) -> Option<(usize, usize)> {
+    let mut best: Option<(usize, usize)> = None;
+    let mut start = None;
+    for i in from..to.min(rms.len()) {
+        if rms[i] <= limit {
+            let s = *start.get_or_insert(i);
+            if best.is_none_or(|(a, b)| i + 1 - s > b - a) { best = Some((s, i + 1)); }
+        } else {
+            start = None;
+        }
+    }
+    best
+}
+
+/// (0.23.6) Frames of 5 ms for finding pauses; a pause must be quiet (a fiftieth of the sentence's loudest
+/// 5 ms) for at least 20 ms; 40 ms of it are kept each side of a gap put in it (as the split way keeps).
+pub const ONE_GO_FRAME_MS: u32 = 5;
+pub const ONE_GO_QUIET_MS: u32 = 20;
+pub const ONE_GO_KEEP_MS: u32 = 40;
+
+/// (0.23.6, stage 6b) Where to put the gaps in a sentence said in one go. `regions`: for each break that has
+/// a mark, where the mark's sound starts and where the next word's starts (the model's own timing, so the
+/// pause found is never inside a word, as 0.23.0's guesses were). For each, the stretch to take out and put
+/// the gap in: the region's longest quiet run, less 40 ms each side (its middle when shorter than 80 ms:
+/// nothing taken out). None when any region has no quiet run of 20 ms: some voices (Aru) make a sound at
+/// a comma instead of a pause (a hiss, a "t"), and cutting through it is heard ("wells", "tomorrowd ... tif",
+/// 6a); such a sentence is said in parts, as before.
+pub fn one_go_cuts(audio: &[f32], regions: &[(usize, usize)], sample_rate: u32) -> Option<Vec<(usize, usize)>> {
+    let n = (sample_rate * ONE_GO_FRAME_MS / 1000) as usize;
+    let rms = frame_rms(audio, n);
+    let loudest = rms.iter().fold(0f32, |m, &x| m.max(x));
+    if loudest <= 0.0 { return None; }
+    let keep = (sample_rate * ONE_GO_KEEP_MS / 1000) as usize;
+    let mut cuts = Vec::with_capacity(regions.len());
+    for &(a, b) in regions {
+        let (fa, fb) = (a / n, (b / n).max(a / n + 1));
+        let (qa, qb) = longest_quiet(&rms, fa, fb, loudest / 50.0)?;
+        if (qb - qa) * (ONE_GO_FRAME_MS as usize) < ONE_GO_QUIET_MS as usize { return None; }
+        let (s, e) = (qa * n, qb * n);
+        cuts.push(if e - s > 2 * keep { (s + keep, e - keep) } else { ((s + e) / 2, (s + e) / 2) });
+    }
+    // In order and apart (regions are; a stray overlap would mean bad timing: said in parts then).
+    cuts.windows(2).all(|w| w[0].1 <= w[1].0).then_some(cuts)
 }
 
 /// Silence written after the last thing a Speak call says, in milliseconds: the voice's audio ends on
@@ -1392,6 +1501,59 @@ mod tests {
     fn tone(n: f32) -> Vec<f32> { (0..ms(n)).map(|i| 0.5 * (i as f32 * 0.07).sin().signum() * 0.9).collect() }
     fn hush(n: f32) -> Vec<f32> { vec![0.0; ms(n)] }
     fn join(parts: &[Vec<f32>]) -> Vec<f32> { parts.concat() }
+
+    #[test]
+    fn quoted_commas_split_clauses() {
+        let s = "\"I don't know,\" he said, \"but I'll find out.\"";
+        let t = utf16(s);
+        assert_eq!(texts(s, &clauses(&t, 0, t.len())), ["\"I don't know,\"", "he said,", "\"but I'll find out.\""]);
+        let s = "'Fine,' she said (quietly,) then left.";
+        let t = utf16(s);
+        assert_eq!(texts(s, &clauses(&t, 0, t.len())), ["'Fine,'", "she said (quietly,)", "then left."]);
+        let s = "He said \"no,\"";
+        let t = utf16(s);
+        assert_eq!(clauses(&t, 0, t.len()).len(), 1);
+    }
+
+    #[test]
+    fn one_go_text_and_breaks() {
+        let go = |s: &str| { let t = utf16(s); one_go_text(&t, &clauses(&t, 0, t.len())) };
+        assert_eq!(go("Hmm... let me think."), ("Hmm, let me think.".to_string(), vec![Break::Ellipsis]));
+        assert_eq!(go("I was going to tell you\u{2014}but then I forgot."), ("I was going to tell you, but then I forgot.".to_string(), vec![Break::Comma]));
+        assert_eq!(go("It was late - far too late - to turn back."), ("It was late, far too late, to turn back.".to_string(), vec![Break::Comma, Break::Comma]));
+        assert_eq!(go("\"Wait...\" she whispered, \"do you hear it?\""), ("\"Wait,\" she whispered, \"do you hear it?\"".to_string(), vec![Break::Ellipsis, Break::Comma]));
+        assert_eq!(go("Some fruits, e.g., apples, keep."), ("Some fruits, e.g., apples, keep.".to_string(), vec![Break::Comma, Break::Silent, Break::Comma]));
+        assert_eq!(go("Yes, sir,"), ("Yes, sir.".to_string(), vec![Break::Comma]));
+        assert_eq!(go("\"Yes, sir,\""), ("\"Yes, sir.\"".to_string(), vec![Break::Comma]));
+        assert_eq!(go("Wait... what... no."), ("Wait, what, no.".to_string(), vec![Break::Ellipsis, Break::Ellipsis]));
+        assert_eq!(go("No breaks here."), ("No breaks here.".to_string(), vec![]));
+    }
+
+    #[test]
+    fn one_go_cuts_in_quiet_runs() {
+        let sr = 22050u32;
+        let ms = |m: usize| m * sr as usize / 1000;
+        let tone = |m: usize| (0..ms(m)).map(|i| (i as f32 * 0.3).sin() * 0.5).collect::<Vec<f32>>();
+        let quiet = |m: usize| vec![0.0f32; ms(m)];
+        // word, 200 ms pause, word: the gap goes in the pause, 40 ms kept each side.
+        let audio = [tone(300), quiet(200), tone(300)].concat();
+        let cuts = one_go_cuts(&audio, &[(ms(290), ms(510))], sr).unwrap();
+        assert_eq!(cuts.len(), 1);
+        let (a, b) = cuts[0];
+        assert!(a.abs_diff(ms(340)) <= ms(5) && b.abs_diff(ms(460)) <= ms(5), "{a} {b}");
+        // a 60 ms pause: nothing taken out, the gap in its middle.
+        let audio = [tone(300), quiet(60), tone(300)].concat();
+        let (a, b) = one_go_cuts(&audio, &[(ms(295), ms(365))], sr).unwrap()[0];
+        assert!(a == b && a.abs_diff(ms(330)) <= ms(5));
+        // no quiet run (a hiss at the comma), or one under 20 ms: None (said in parts).
+        let hiss: Vec<f32> = (0..ms(100)).map(|i| if i % 2 == 0 { 0.1 } else { -0.1 }).collect();
+        let audio = [tone(300), hiss, tone(300)].concat();
+        assert!(one_go_cuts(&audio, &[(ms(300), ms(400))], sr).is_none());
+        let audio = [tone(300), quiet(12), tone(300)].concat();
+        assert!(one_go_cuts(&audio, &[(ms(290), ms(320))], sr).is_none());
+        // silence: None (nothing to measure against).
+        assert!(one_go_cuts(&vec![0.0; ms(500)], &[(ms(100), ms(200))], sr).is_none());
+    }
 
     #[test]
     fn dashes_split_clauses() {

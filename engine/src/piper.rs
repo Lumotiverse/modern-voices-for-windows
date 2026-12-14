@@ -131,6 +131,28 @@ impl Piper {
         &self.voice
     }
 
+    /// (0.23.6, stage 6b) Each , ; or : that espeak put in a sentence, but its last thing: where the mark's
+    /// sound starts and where the next word's first sound starts, in `Made::samples` (through ScaleSilence's
+    /// cuts). A mark whose phoneme isn't in tokens.txt is passed over (the caller's count then differs).
+    pub fn breaks(&self, s: &Sentence) -> Vec<(usize, usize)> {
+        let starts = s.id_starts();
+        // ids: ^ _ then two (the phoneme, a pad) for each phoneme found in tokens.txt, as `espeak::ids`.
+        let mut at = 2;
+        let id_of: Vec<Option<usize>> = s.phonemes.iter().map(|c| {
+            self.tokens.contains_key(c).then(|| { at += 2; at - 2 })
+        }).collect();
+        let mut found = Vec::new();
+        for (p, &c) in s.phonemes.iter().enumerate() {
+            let Some(mark) = id_of[p].filter(|_| matches!(c, ',' | ';' | ':')) else { continue };
+            let next = (p + 1..s.phonemes.len())
+                .find(|&q| id_of[q].is_some() && !matches!(s.phonemes[q], ',' | ';' | ':' | ' '));
+            if let Some(q) = next.and_then(|q| id_of[q]) {
+                if let (Some(&a), Some(&b)) = (starts.get(mark), starts.get(q)) { found.push((a, b)); }
+            }
+        }
+        found
+    }
+
     /// `text` said at `speed` (as GenerationConfig's: 1 is the model's own) by speaker `sid`, each
     /// sentence's long pauses scaled by `silence_scale` (SILENCE_SCALE is sherpa-onnx's). None when espeak
     /// gave nothing (as sherpa-onnx: "Failed to convert ... to token IDs") or the model failed.

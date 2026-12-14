@@ -173,6 +173,15 @@ impl Model {
             Voicing::Own(own) => own.generate(text, config.sid as i64, config.speed, config.silence_scale).map(|made| made.samples),
         }
     }
+
+    /// (0.23.6, stage 6b) With the engine's own run only: `text` said (as `generate`), and for each , ; or : mark
+    /// espeak put in it (but the last), where its sound starts and where the next word's starts, in the audio.
+    fn one_go(&self, text: &str, config: &GenerationConfig) -> Option<(Vec<f32>, Vec<(usize, usize)>)> {
+        let Voicing::Own(own) = &self.tts else { return None };
+        let made = own.generate(text, config.sid as i64, config.speed, config.silence_scale)?;
+        let regions = made.sentences.iter().flat_map(|sentence| own.breaks(sentence)).collect();
+        Some((made.samples, regions))
+    }
 }
 
 /// What is set for how a voice sounds, read while speaking (so a change takes effect from the next
@@ -910,6 +919,14 @@ impl Engine_Impl {
         let own = if parts.len() > 1 { clauses(&run.text, from, to) } else { vec![(from, to)] };
         let per_part: Vec<Vec<(usize, usize)>> = own.iter().map(|&(a, b)| words(&run.text, a, b)).collect();
         let matched = own.len() == parts.len() && per_part.iter().map(Vec::len).sum::<usize>() == spoken_words.len();
+        // (0.23.6, stage 6b) With the engine's own run (the exact-timing switch), a sentence with breaks is said
+        // in one go when the voice pauses cleanly at each one (see `say_in_one_go`); else in parts, as below.
+        if parts.len() > 1 && matches!(voice.model.tts, Voicing::Own(_)) {
+            if let Some(done) = self.say_in_one_go(voice, run, &said, &parts, config, settings, (shift, gain), (comma_ms, pace),
+                                                   (matched, &per_part, &spoken_words), out) {
+                return done;
+            }
+        }
         let mut held: Vec<f32> = Vec::new();
         for (k, &(a, b)) in parts.iter().enumerate() {
             // (0.22.1, his ask) After an ellipsis, three times the comma pause.
@@ -963,6 +980,81 @@ impl Engine_Impl {
             }
         }
         matched || self.write_words(run, &held, &spoken_words, gain, out)
+    }
+
+    /// (0.23.6, stage 6b) The sentence `said` (in `parts`, at least two) said in one go, by the engine's own run:
+    /// no "t" where a part ends in a comma, no restart of pitch and loudness at each part (his ask since 0.23.0).
+    /// Each break's gap goes where the voice paused there, found between the model's own times for the
+    /// mark and the next word (`one_go_cuts`): the same silence as said in parts (40 ms of the voice's own
+    /// pause each side of the gap). None, with nothing written, when it can't be: the voice's marks don't
+    /// match the breaks, or at a break it made a sound and no clean pause (Aru's commas: a hiss or a "t",
+    /// cut through in 6a's samples, "wells", "tif"); the caller then says it in parts. Else whether to go on.
+    #[allow(clippy::too_many_arguments)]
+    fn say_in_one_go(&self, voice: &Voice, run: &Run, said: &[u16], parts: &[(usize, usize)], config: &GenerationConfig,
+                     settings: &Settings, (shift, gain): (f32, f32), (comma_ms, pace): (f32, f32),
+                     (matched, per_part, spoken_words): (bool, &[Vec<(usize, usize)>], &[(usize, usize)]),
+                     out: &mut Output) -> Option<bool> {
+        let (text, breaks) = one_go_text(said, parts);
+        let text = with_end_mark(&text);
+        let rate_hz = voice.model.sample_rate;
+        let started = Instant::now();
+        let made = {
+            let _turn = voice.model.busy.lock();
+            voice.model.one_go(&text, config)
+        };
+        let (mut audio, regions) = made?;
+        let marked: Vec<Break> = breaks.iter().copied().filter(|b| *b != Break::Silent).collect();
+        if regions.len() != marked.len() {
+            log::write(&format!("{}: said in parts: {} breaks, the voice marked {}: {text:?}", voice.name, marked.len(), regions.len()));
+            return None;
+        }
+        let Some(cuts) = one_go_cuts(&audio, &regions, rate_hz) else {
+            if log::enabled() {
+                log::write(&format!("{} (speaker {}): said in parts: no clean pause at a break: {text:?}", voice.name, voice.speaker));
+            }
+            return None;
+        };
+        apply_loudness(&mut audio, settings.peak, settings.boost);
+        // The pieces between the cuts, each with its gap after it (three times the comma pause after an ellipsis).
+        let mut pieces: Vec<(Vec<f32>, usize)> = Vec::with_capacity(cuts.len() + 1);
+        let mut at = 0;
+        for (k, &(from, to)) in cuts.iter().enumerate() {
+            let ms = if marked[k] == Break::Ellipsis { comma_ms * 3.0 } else { comma_ms };
+            pieces.push((resample(&audio[at..from], shift), gap_samples(ms, pace, rate_hz)));
+            at = to;
+        }
+        pieces.push((resample(&audio[at..], shift), 0));
+        if log::enabled() {
+            log::write(&format!("{} (speaker {}): {text:?} said in one go, {} breaks, {} samples in {:?} (speed {:.2}, shift {shift:.2})",
+                voice.name, voice.speaker, marked.len(), pieces.iter().map(|(p, g)| p.len() + g).sum::<usize>(),
+                started.elapsed(), config.speed));
+        }
+        if out.aborted() {
+            return Some(false);
+        }
+        if matched {
+            // Each piece's words: its parts' (a piece runs on over a break with no pause, "e.g.,").
+            let mut groups: Vec<Vec<(usize, usize)>> = vec![Vec::new()];
+            for (k, words) in per_part.iter().enumerate() {
+                groups.last_mut().unwrap().extend_from_slice(words);
+                if k < breaks.len() && breaks[k] != Break::Silent {
+                    groups.push(Vec::new());
+                }
+            }
+            for ((piece, gap), words) in pieces.iter().zip(&groups) {
+                if !self.write_words(run, piece, words, gain, out) || (*gap > 0 && !out.silence(*gap)) {
+                    return Some(false);
+                }
+            }
+            Some(true)
+        } else {
+            let mut held = Vec::new();
+            for (piece, gap) in pieces {
+                held.extend(piece);
+                held.resize(held.len() + gap, 0.0);
+            }
+            Some(self.write_words(run, &held, spoken_words, gain, out))
+        }
     }
 
     /// `audio` written word by word, each word's event (of `spoken`, ranges of the run's text) just before
