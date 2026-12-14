@@ -2015,6 +2015,7 @@ namespace ModernVoicesConfig
         public TableLayoutPanel SoundFrame, PauseFrame, GlobalGrid, AdvancedGrid, GlobalFrame, AdvancedFrame;
         public Label HeardNote;            // (0.22.2) under the Advanced settings box
         public Button PausesReset;         // (0.22.2) Speed and pauses' Reset to defaults: below everything, on the right
+        public Label DefaultsNote;         // (its words, to its left)
         public FlowLayoutPanel WordTools;      // Pronunciation's ticks and buttons (at the right since 0.19.5)
         public Label WordHelp;                 // and the instructions under them      // the framed sections, and the Speed tab's sliders
         public TableLayoutPanel OutLine;
@@ -3518,9 +3519,6 @@ namespace ModernVoicesConfig
             Row(AdvancedFrame, advancedGrid);
             Row(page, AdvancedFrame);
             Label heardNote = Words("Preview uses a new value straight away. Programs that are already open use it after you restart them.", true);
-            heardNote.Margin = new Padding(AdvancedFrame.Margin.Left + FramePad, Px(8), AdvancedFrame.Margin.Right, 0);
-            HeardNote = heardNote;
-            Row(page, heardNote);
             TableLayoutPanel resetLine = Line("fill", "auto");
             resetLine.Margin = new Padding(AdvancedFrame.Margin.Left, Px(14), AdvancedFrame.Margin.Right, resetLine.Margin.Bottom);
             Button pausesReset = Btn("Reset to defaults");
@@ -3532,6 +3530,11 @@ namespace ModernVoicesConfig
             resetLine.Controls.Add(defaultsNote, 0, 0);
             resetLine.Controls.Add(pausesReset, 1, 0);
             PausesReset = pausesReset;
+            // (Its words start where the defaults line's do.)
+            heardNote.Margin = new Padding(resetLine.Margin.Left + resetLine.Padding.Left + defaultsNote.Margin.Left, Px(8), AdvancedFrame.Margin.Right, 0);
+            HeardNote = heardNote;
+            DefaultsNote = defaultsNote;
+            Row(page, heardNote);
             Row(page, resetLine);
             foreach (string p in Store.Parts)
             {
@@ -3544,7 +3547,10 @@ namespace ModernVoicesConfig
                 {
                     int percent = bar.Value;
                     int byDefault = Store.VariationDefault(part);
-                    slider.Value.Text = percent + "%" + (percent == byDefault ? (percent == 100 ? " (default, unmodified)" : " (default)") : percent == 100 ? " (unmodified)" : percent == 0 ? " (none)" : "");
+                    string words = percent == byDefault ? (percent == 100 ? "(default, unmodified)" : "(default)") : percent == 100 ? "(unmodified)" : percent == 0 ? "(none)" : "";
+                    // (0.22.2) The words in brackets on a line of their own, bold where they fit the column, else plain.
+                    slider.Value.Text = percent + "%" + (words.Length > 0 ? "\r\n" + words : "");
+                    slider.Value.Font = TextRenderer.MeasureText(words, boldFont).Width <= valueColumn - slider.Value.Margin.Horizontal - Px(6) ? boldFont : Font;
                 };
                 Filling = true;
                 try { bar.Value = Clamp(Math.Round(Store.GetVariation(App.SettingsFile, part) / 5.0) * 5, 0, Store.VariationLimit); }
@@ -7442,9 +7448,12 @@ namespace ModernVoicesConfig
                     int advancedBottom = ui.AdvancedFrame.PointToScreen(new Point(0, ui.AdvancedFrame.Height)).Y, noteTop = ui.HeardNote.PointToScreen(Point.Empty).Y;
                     int noteBottom = ui.HeardNote.PointToScreen(new Point(0, ui.HeardNote.Height)).Y, resetTop = ui.PausesReset.PointToScreen(Point.Empty).Y;
                     int resetRight = ui.PausesReset.PointToScreen(new Point(ui.PausesReset.Width, 0)).X, advancedRight = ui.AdvancedFrame.PointToScreen(new Point(ui.AdvancedFrame.Width, 0)).X;
+                    int noteLeft = ui.HeardNote.PointToScreen(Point.Empty).X, defaultsLeft = ui.DefaultsNote.PointToScreen(Point.Empty).X;
                     Check(advancedTop > globalBottom && advancedTop - globalBottom < 40 && noteTop >= advancedBottom && resetTop >= noteBottom && Math.Abs(resetRight - advancedRight) <= 2 &&
+                        Math.Abs(noteLeft - defaultsLeft) <= 1 &&
                         !HasText(ui.AdvancedFrame, "Preview uses a new value straight away. Programs that are already open use it after you restart them."),
-                        "Speed and pauses: Advanced settings just under the pauses (" + (advancedTop - globalBottom) + " px), the note under it, Reset to defaults last, its right edge on the frames' (" + resetRight + ", " + advancedRight + ")");
+                        "Speed and pauses: Advanced settings just under the pauses (" + (advancedTop - globalBottom) + " px), the note under it (starting where the defaults line does: " + noteLeft + ", " + defaultsLeft +
+                        "), Reset to defaults last, its right edge on the frames' (" + resetRight + ", " + advancedRight + ")");
                 }
                 int speedPageFrameLeft = ui.GlobalFrame.PointToScreen(Point.Empty).X;
                 ui.ShowPage(0);
