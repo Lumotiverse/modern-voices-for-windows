@@ -19,11 +19,35 @@ pub fn is_wordy(unit: u16) -> bool {
 /// A sentence longer than this (UTF-16 units) is cut at a comma or a space, so speech starts soon.
 pub const LONGEST_SENTENCE: usize = 400;
 
+/// A closing quote or bracket.
+fn is_closing(u: u16) -> bool {
+    matches!(char_of(u), '"' | '\'' | '\u{201d}' | '\u{2019}' | ')' | ']' | '}' | '\u{bb}')
+}
+
+/// (0.22.1, his ask) An ellipsis starting at text[i]: "…", or three or more full stops (any more of
+/// either straight after it are part of it). Its length in units; 0 when there is none there.
+pub fn ellipsis_at(text: &[u16], i: usize) -> usize {
+    let dots = text[i..].iter().take_while(|&&u| char_of(u) == '.').count();
+    if dots >= 3 || (dots == 0 && char_of(text[i]) == '\u{2026}') {
+        text[i..].iter().take_while(|&&u| matches!(char_of(u), '.' | '\u{2026}')).count()
+    } else {
+        0
+    }
+}
+
+/// Whether text[from..to) ends in an ellipsis (closing quotes or brackets after it aside).
+pub fn ends_in_ellipsis(text: &[u16], from: usize, to: usize) -> bool {
+    let mut end = to;
+    while end > from && is_closing(text[end - 1]) { end -= 1; }
+    end > from && (char_of(text[end - 1]) == '\u{2026}' || (end >= from + 3 && text[end - 3..end].iter().all(|&u| char_of(u) == '.')))
+}
+
 /// The sentences of `text`, as [start, end) ranges without the space around them: each ends after
-/// . ! ? or … followed by a space (and any closing quotes or brackets), at a line break, or where a
-/// long one is cut. Ranges with nothing to say (no letters or digits) are left out.
+/// . ! ? followed by a space (and any closing quotes or brackets), at a line break, or where a long one
+/// is cut. Ranges with nothing to say (no letters or digits) are left out. (0.22.1) An ellipsis ("..."
+/// or "…") does not end one: it is a pause inside it (`clauses`), three times the comma pause.
 pub fn sentences(text: &[u16]) -> Vec<(usize, usize)> {
-    let closing = |u: u16| matches!(char_of(u), '"' | '\'' | '\u{201d}' | '\u{2019}' | ')' | ']' | '}' | '\u{bb}');
+    let closing = |u: u16| is_closing(u);
     let mut found = Vec::new();
     let mut start = 0;
     let mut i = 0;
@@ -41,7 +65,10 @@ pub fn sentences(text: &[u16]) -> Vec<(usize, usize)> {
         let mut end = None;
         if c == '\n' || c == '\r' {
             end = Some(i + 1);
-        } else if matches!(c, '.' | '!' | '?' | '\u{2026}') {
+        } else if matches!(c, '.' | '\u{2026}') && ellipsis_at(text, i) > 0 {
+            i += ellipsis_at(text, i);
+            continue;
+        } else if matches!(c, '.' | '!' | '?') {
             let mut j = i + 1;
             while j < text.len() && (matches!(char_of(text[j]), '.' | '!' | '?') || closing(text[j])) { j += 1; }
             if j >= text.len() || is_space(text[j]) {
@@ -323,15 +350,16 @@ pub fn global_speed(info: &str) -> f32 {
 }
 
 /// How much of Piper's own variation the voices use, as a factor (100% is Piper's own). Without a
-/// setting, 0.6: Piper's own is a little strong, each saying of a sentence wandering further in tone and
-/// timing than sounds natural.
+/// setting, Expression 0.6 (Piper's own wanders further in tone than sounds natural) and (0.22.1, his
+/// ask) Rhythm 1.0, as the voices were made.
 /// (0.22.0, his ask) Two parts, set apart: `Vary::Expression` scales Piper's `noise_scale` (the sound:
 /// intonation, how a word is coloured) and `Vary::Rhythm` its `noise_w` (how long each sound lasts). Each
 /// is its own key (`expression_percent`, `rhythm_percent`; a voice's `own_expression_percent`...; a
 /// speaker's `s_own_expression_percent`...), and where it is not set, the one Voice variation from before
 /// 0.22.0 at the same level (`variation_percent`, `own_variation_percent`, `s_own_variation_percent`)
 /// stands for both: settings from before keep sounding the same.
-pub const DEFAULT_VARIATION_PERCENT: f32 = 60.0;
+pub const DEFAULT_EXPRESSION_PERCENT: f32 = 60.0;
+pub const DEFAULT_RHYTHM_PERCENT: f32 = 100.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Vary { Expression, Rhythm }
@@ -339,6 +367,9 @@ pub enum Vary { Expression, Rhythm }
 impl Vary {
     fn word(self) -> &'static str {
         match self { Vary::Expression => "expression", Vary::Rhythm => "rhythm" }
+    }
+    fn default_percent(self) -> f32 {
+        match self { Vary::Expression => DEFAULT_EXPRESSION_PERCENT, Vary::Rhythm => DEFAULT_RHYTHM_PERCENT }
     }
 }
 
@@ -352,7 +383,7 @@ fn part_percent(info: &str, prefix: &str, part: Vary) -> f32 {
 /// The setting for every voice (settings.json).
 pub fn variation(info: &str, part: Vary) -> f32 {
     let percent = part_percent(info, "", part);
-    (if percent >= 0.0 { percent } else { DEFAULT_VARIATION_PERCENT }).clamp(0.0, 150.0) / 100.0
+    (if percent >= 0.0 { percent } else { part.default_percent() }).clamp(0.0, 150.0) / 100.0
 }
 
 /// A voice's own, from its own settings file, when the voice overrides the settings for every voice
@@ -395,14 +426,26 @@ pub fn line_break_between(text: &[u16], from: usize, to: usize) -> bool {
 pub fn clauses(text: &[u16], from: usize, to: usize) -> Vec<(usize, usize)> {
     let mut found: Vec<(usize, usize)> = Vec::new();
     let mut start = from;
-    for i in from..to {
+    let mut i = from;
+    while i < to {
         let c = char_of(text[i]);
         if matches!(c, ',' | ';' | ':') && i + 1 < to && is_space(text[i + 1]) {
             if text[start..=i].iter().any(|&u| is_wordy(u)) {
                 found.push((start, i + 1));
                 start = i + 1;
             }
+        } else if matches!(c, '.' | '\u{2026}') && ellipsis_at(text, i) > 0 {
+            // (0.22.1) After an ellipsis (and its closing quotes), when more follows: "Wait... what", "wait...what".
+            let mut j = (i + ellipsis_at(text, i)).min(to);
+            while j < to && is_closing(text[j]) { j += 1; }
+            if j < to && (is_space(text[j]) || is_wordy(text[j])) && text[start..j].iter().any(|&u| is_wordy(u)) {
+                found.push((start, j));
+                start = j;
+            }
+            i = j;
+            continue;
         }
+        i += 1;
     }
     if start < to {
         if text[start..to].iter().any(|&u| is_wordy(u)) || found.is_empty() {
@@ -699,6 +742,18 @@ mod tests {
 
     #[test]
     fn splits_sentences() {
+        // (0.22.1) An ellipsis does not end a sentence (its pause is made inside it).
+        let e = "Well... I think so. Wait\u{2026} no. Stop...";
+        let v = utf16(e);
+        assert_eq!(texts(e, &sentences(&v)), ["Well... I think so.", "Wait\u{2026} no.", "Stop..."]);
+        let c = "Wait... what? \"Stop\u{2026}\" she said, wait...what, and 3.5 or Mr. Smith.. here";
+        let w = utf16(c);
+        assert_eq!(texts(c, &clauses(&w, 0, w.len())), ["Wait...", "what? \"Stop\u{2026}\"", "she said,", "wait...", "what,", "and 3.5 or Mr. Smith.. here"]);
+        assert!(ends_in_ellipsis(&w, 0, 7) && !ends_in_ellipsis(&w, 8, 13));
+        let q = utf16("\"Stop\u{2026}\"");
+        assert!(ends_in_ellipsis(&q, 0, q.len()));
+        assert_eq!(ellipsis_at(&utf16("...."), 0), 4);
+        assert_eq!(ellipsis_at(&utf16(".."), 0), 0);
         let s = "  Hello there. \"Is it?\" Yes!  Mr. Smith said 3.5 is fine...\nNew line  ";
         assert_eq!(texts(s, &sentences(&utf16(s))),
             ["Hello there.", "\"Is it?\"", "Yes!", "Mr.", "Smith said 3.5 is fine...", "New line"]);
@@ -956,7 +1011,7 @@ mod tests {
     fn variation_setting() {
         use Vary::{Expression as E, Rhythm as R};
         assert_eq!(variation("", E), 0.6);
-        assert_eq!(variation("", R), 0.6);
+        assert_eq!(variation("", R), 1.0);
         // (Before 0.22.0) one value for both.
         assert_eq!(variation(r#"{ "speed_percent": 100, "variation_percent": 100 }"#, E), 1.0);
         assert_eq!(variation(r#"{ "variation_percent": 0 }"#, R), 0.0);
@@ -977,6 +1032,7 @@ mod tests {
         assert_eq!(own_variation(own_split, E), None);
         // (The key for every voice is not found in a voice's own, nor the other way round.)
         assert_eq!(variation(r#"{ "own_variation_percent": 120, "own_expression_percent": 10 }"#, E), 0.6);
+        assert_eq!(variation(r#"{ "own_rhythm_percent": 10 }"#, R), 1.0);
         assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 }, "expression_percent": 10 }"#, E), None);
         // A speaker's own (0.19.15): its block, ticked and set; unticked or not set: none; no block: the voice's.
         let several = r#"{ "pauses": { "own_pauses": 1 }, "own_variation_percent": 90,

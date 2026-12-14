@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (14 Dec 2026): 0.22.0 built (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (14 Dec 2026): 0.22.1 built (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +40,19 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.22.1 (14 Dec 2026): Rhythm first and 100% by default; an ellipsis pauses 3x the comma pause (Opus 5.5)
+
+1. His ask: Rhythm default 100% (as made), Expression stays 60%; Rhythm above Expression (with the other
+   timing sliders) in Speed & Pauses and the override section. Engine DEFAULT_RHYTHM_PERCENT /
+   DEFAULT_EXPRESSION_PERCENT (`Vary::default_percent`); Config `Store.VariationDefault(part)`, label
+   "(default, as made)" at 100 for Rhythm. Store.Parts is now { rhythm, expression }.
+2. His ask: "..." read as a pause 3x the comma pause. In the engine (every program, not just the Reader):
+   `text::ellipsis_at` ("…" or 3+ full stops), `sentences` no longer ends a sentence there, `clauses`
+   cuts after it (and its closing quotes) when more follows, even "wait...what"; lib.rs speak: the gap
+   after a piece that `ends_in_ellipsis` is comma_ms * 3. Comma pause 0: no split, no gap (before, "... "
+   ended a sentence: a sentence pause). Test-Kit: rhythm 0, comma 200: "Wait... what happened to the car"
+   250-550 ms longer than the comma version.
 
 ## 0.22.0 (14 Dec 2026): Voice variation split into Expression and Rhythm (Opus 5.5)
 

@@ -339,6 +339,17 @@ $withOne = Measure-Speech $albaName $one
 Check ($withOne.Tail -lt $baseOne.Tail + 150) ("no gap after the last sentence: silence at the end {0:N0} ms with a 1000 ms sentence gap, {1:N0} ms without" -f $withOne.Tail, $baseOne.Tail)
 Set-GlobalPauses $settingsFile 0 600 0
 Check-Added 'comma gap 600 ms (each part said separately)' $baseComma (Measure-Speech $albaName $comma) 600 80
+# (0.22.1) An ellipsis is a pause three times the comma pause (not the end of a sentence): with a 200 ms
+# comma pause, "Wait... what happened" is about 400 ms longer than "Wait, what happened" (timing held
+# steady with Rhythm 0).
+Set-GlobalPauses $settingsFile 1000 200 2000
+Set-GlobalNumber $settingsFile 'rhythm_percent' 0
+$withComma = Measure-Speech $albaName 'Wait, what happened to the car'
+$withDots = Measure-Speech $albaName 'Wait... what happened to the car'
+$dotsAdded = ($withDots.Seconds - $withComma.Seconds) * 1000
+Check ($dotsAdded -gt 250 -and $dotsAdded -lt 550) ("an ellipsis pauses three times the comma pause: {0:N0} ms more than a comma (200 ms comma pause, 600 ms after the ellipsis; the sentence gap of 1000 ms would be about 800 more)" -f $dotsAdded)
+Set-GlobalNumber $settingsFile 'rhythm_percent' 100
+Set-GlobalPauses $settingsFile 0 600 0
 # A voice's own pauses (0.19.13: + or - ms on those for every voice): Alba -700 (300 ms) while every
 # other voice has 1000; +400 (1400 ms); -1000 (none: never below 0).
 Set-GlobalPauses $settingsFile 1000 0 2000
@@ -614,7 +625,7 @@ $steadyOne = Measure-Speech $germanName $germanText
 $steadyTwo = Measure-Speech $germanName $germanText
 Check ([math]::Abs($steadyOne.Seconds - $steadyTwo.Seconds) -lt 0.03) ("rhythm 0% (expression 100%): the same sentence comes out the same length twice ({0:N3} s, {1:N3} s)" -f $steadyOne.Seconds, $steadyTwo.Seconds)
 Set-GlobalNumber $settingsFile 'expression_percent' 60
-Set-GlobalNumber $settingsFile 'rhythm_percent' 60
+Set-GlobalNumber $settingsFile 'rhythm_percent' 100
 
 Step 'Change voices: Alba only'
 $code = Invoke-Install @('-Voices', 'en_GB-alba-medium', '-Unattended', '-NoPause')

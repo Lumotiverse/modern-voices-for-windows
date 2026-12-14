@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.22.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.22.1.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1086,8 +1086,11 @@ namespace ModernVoicesConfig
         // rhythm_percent (a voice's own_..., a speaker's s_own_...). Where one is not set, the one Voice
         // variation from before (variation_percent, own_variation_percent, s_own_variation_percent) stands for
         // both, as the engine reads them (text::variation): settings from before sound the same.
-        public static readonly string[] Parts = { "expression", "rhythm" };
-        public const int VariationDefault = 60, VariationLimit = 150;
+        // (0.22.1, his ask) Rhythm listed first (it is timing, beside the pauses), its default 100% (as made);
+        // Expression's 60%.
+        public static readonly string[] Parts = { "rhythm", "expression" };
+        public const int ExpressionDefault = 60, RhythmDefault = 100, VariationLimit = 150;
+        public static int VariationDefault(string part) { return part == "rhythm" ? RhythmDefault : ExpressionDefault; }
         static double? ReadPart(string text, string prefix, string part)
         {
             return Read(text, prefix + part + "_percent") ?? Read(text, prefix + "variation_percent");
@@ -1099,7 +1102,7 @@ namespace ModernVoicesConfig
         public static double GetVariation(string path, string part)
         {
             double? found = ReadPart(ReadAll(path), "", part);
-            if (!found.HasValue) { return VariationDefault; }
+            if (!found.HasValue) { return VariationDefault(part); }
             return Math.Max(0, Math.Min(VariationLimit, found.Value));
         }
         public static void SetVariation(string path, string part, double percent)
@@ -2048,7 +2051,7 @@ namespace ModernVoicesConfig
         public Button DoneButton;
         public ComboBox PreviewVoiceBox;
         public TrackBar SpeedBar;
-        // Speed and pauses, Advanced: how much Piper varies each saying, Expression above Rhythm (one Voice
+        // Speed and pauses, Advanced: how much Piper varies each saying, Rhythm above Expression (one Voice
         // variation before 0.22.0); keyed by Store.Parts.
         public Dictionary<string, TrackBar> VariationBars = new Dictionary<string, TrackBar>();
         static string PartName(string part) { return part == "expression" ? "Expression" : "Rhythm"; }
@@ -2062,7 +2065,7 @@ namespace ModernVoicesConfig
         ToolTip tips = new ToolTip();
         static readonly string[] GapKeys = { "Sentence gap", "Comma gap", "Paragraph gap" };
         // (0.19.15) The override section's sliders: the pauses and the voice's own variation.
-        static readonly string[] OwnKeys = { "Sentence gap", "Comma gap", "Paragraph gap", "Own expression", "Own rhythm" };
+        static readonly string[] OwnKeys = { "Sentence gap", "Comma gap", "Paragraph gap", "Own rhythm", "Own expression" };
         // (0.19.15) Whether the selected row has a variation of its own saved, or its slider was moved since
         // it was selected: until then it shows (and follows) the one for all voices, and saves nothing.
         // (0.22.0) Each part (Store.Parts) apart.
@@ -3319,12 +3322,12 @@ namespace ModernVoicesConfig
             Describe(Sliders["Sentence gap"], "Longer or shorter than the sentence pause for all voices, for this voice.");
             Describe(Sliders["Comma gap"], "Longer or shorter than the comma pause for all voices, for this voice.");
             Describe(Sliders["Paragraph gap"], "Longer or shorter than the paragraph gap for all voices, for this voice.");
-            // (0.22.0) Its own Expression and Rhythm, in place of those for all voices.
-            Sliders["Own expression"] = AddSlider(gapGrid, "Expression", 0, Store.VariationLimit, 5, 5, 25, true);
-            Describe(Sliders["Own expression"], "How much this voice varies its tone each time it speaks, in place of the Expression for all voices.\r\n" +
-                "Preview uses it straight away. Programs that already have the voice open use it after you restart them.");
+            // (0.22.0) Its own Rhythm and Expression (0.22.1: Rhythm first), in place of those for all voices.
             Sliders["Own rhythm"] = AddSlider(gapGrid, "Rhythm", 0, Store.VariationLimit, 5, 5, 25, true);
             Describe(Sliders["Own rhythm"], "How much this voice varies its timing each time it speaks, in place of the Rhythm for all voices.\r\n" +
+                "Preview uses it straight away. Programs that already have the voice open use it after you restart them.");
+            Sliders["Own expression"] = AddSlider(gapGrid, "Expression", 0, Store.VariationLimit, 5, 5, 25, true);
+            Describe(Sliders["Own expression"], "How much this voice varies its tone each time it speaks, in place of the Expression for all voices.\r\n" +
                 "Preview uses it straight away. Programs that already have the voice open use it after you restart them.");
             foreach (string p in Store.Parts)
             {
@@ -3467,7 +3470,7 @@ namespace ModernVoicesConfig
             pausesReset.Margin = new Padding(0, pausesReset.Margin.Top, pausesReset.Margin.Right, pausesReset.Margin.Bottom);
             resetLine.Controls.Add(pausesReset, 0, 0);
             // (Its words level with the button's: in the middle of the row's height.)
-            Label defaultsNote = Words("Defaults: speed 100%, sentence 500 ms, comma 100 ms, paragraph 1200 ms, expression and rhythm 60%. Changes are saved straight away.", true);
+            Label defaultsNote = Words("Defaults: speed 100%, sentence 500 ms, comma 100 ms, paragraph 1200 ms, rhythm 100%, expression 60%. Changes are saved straight away.", true);
             defaultsNote.Dock = DockStyle.None; defaultsNote.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             defaultsNote.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             resetLine.Controls.Add(defaultsNote, 1, 0);
@@ -3476,16 +3479,15 @@ namespace ModernVoicesConfig
             // Advanced: how much the voices vary from one saying to the next; framed, its heading inside.
             Label advanced = Words("Advanced settings", false, true);
             TableLayoutPanel advancedGrid = Line("auto", "fill", "auto");
-            // (0.22.0, his ask) Voice variation in two: Expression above Rhythm.
+            // (0.22.0, his ask) Voice variation in two; (0.22.1) Rhythm above Expression, with the other timing.
             Dictionary<string, Slider> partSliders = new Dictionary<string, Slider>();
-            partSliders["expression"] = AddSlider(advancedGrid, "Expression", 0, Store.VariationLimit, 5, 25, 25, true);
-            AddNote(advancedGrid, Words("How much a voice varies its tone each time it speaks: how far its pitch moves, how it colours a word. " +
-                "Lower is steadier and flatter, higher is livelier; very high can sound wobbly or slurred.", true));
             partSliders["rhythm"] = AddSlider(advancedGrid, "Rhythm", 0, Store.VariationLimit, 5, 25, 25, true);
             AddNote(advancedGrid, Words("How much a voice varies its timing each time it speaks: how long it holds each sound. " +
-                "Lower is more even, higher is looser; very high can sound uneven.", true));
-            AddNote(advancedGrid, Words("100% is how the voices were made; 60% is this program's default. Preview uses a new value straight away. " +
-                "Programs that are already open use it after you restart them.", true));
+                "Lower is more even, higher is looser; very high can sound uneven. 100% (as the voices were made) is the default.", true));
+            partSliders["expression"] = AddSlider(advancedGrid, "Expression", 0, Store.VariationLimit, 5, 25, 25, true);
+            AddNote(advancedGrid, Words("How much a voice varies its tone each time it speaks: how far its pitch moves, how it colours a word. " +
+                "Lower is steadier and flatter, higher is livelier; very high can sound wobbly or slurred. 60% is the default (100% is as the voices were made).", true));
+            AddNote(advancedGrid, Words("Preview uses a new value straight away. Programs that are already open use it after you restart them.", true));
             AdvancedFrame = Frame();
             FrameSliders(AdvancedFrame, advancedGrid, sectionLeft, Px(22));
             AdvancedGrid = advancedGrid;
@@ -3502,11 +3504,12 @@ namespace ModernVoicesConfig
                 EventHandler shown = delegate
                 {
                     int percent = bar.Value;
-                    slider.Value.Text = percent + "%" + (percent == Store.VariationDefault ? " (default)" : percent == 100 ? " (as made)" : percent == 0 ? " (none)" : "");
+                    int byDefault = Store.VariationDefault(part);
+                    slider.Value.Text = percent + "%" + (percent == byDefault ? (percent == 100 ? " (default, as made)" : " (default)") : percent == 100 ? " (as made)" : percent == 0 ? " (none)" : "");
                 };
                 Filling = true;
                 try { bar.Value = Clamp(Math.Round(Store.GetVariation(App.SettingsFile, part) / 5.0) * 5, 0, Store.VariationLimit); }
-                catch (Exception) { bar.Value = Store.VariationDefault; }
+                catch (Exception) { bar.Value = Store.VariationDefault(part); }
                 finally { Filling = false; }
                 shown(null, EventArgs.Empty);
                 bar.ValueChanged += delegate
@@ -4943,7 +4946,7 @@ namespace ModernVoicesConfig
         void ResetGlobalPauses()
         {
             SpeedBar.Value = Store.SpeedDefault;
-            foreach (TrackBar bar in VariationBars.Values) { bar.Value = Store.VariationDefault; }
+            foreach (KeyValuePair<string, TrackBar> pair in VariationBars) { pair.Value.Value = Store.VariationDefault(pair.Key); }
             GlobalBars["Sentence gap"].Bar.Value = Store.SentenceDefault;
             GlobalBars["Comma gap"].Bar.Value = Store.CommaDefault;
             GlobalBars["Paragraph gap"].Bar.Value = Store.ParagraphDefault;
@@ -5355,7 +5358,7 @@ namespace ModernVoicesConfig
         // (0.19.15) The Expression or Rhythm for all voices, as saved (Speed & Pauses).
         static double GlobalVariation(string part)
         {
-            try { return Store.GetVariation(App.SettingsFile, part); } catch (Exception) { return Store.VariationDefault; }
+            try { return Store.GetVariation(App.SettingsFile, part); } catch (Exception) { return Store.VariationDefault(part); }
         }
 
         // The model's number of a row's speaker, for a voice of several speakers (each has its own settings:
@@ -5382,7 +5385,7 @@ namespace ModernVoicesConfig
             foreach (string k in GapKeys) { string key = k; OnHandleDoubleClick(Sliders[key].Bar, delegate { Sliders[key].Bar.Value = 0; }); }
             foreach (string p in Store.Parts) { string part = p; OnHandleDoubleClick(Sliders[OwnKey(part)].Bar, delegate { ResetOwnVariation(part); }); }
             OnHandleDoubleClick(SpeedBar, delegate { SpeedBar.Value = Store.SpeedDefault; });
-            foreach (TrackBar b in VariationBars.Values) { TrackBar bar = b; OnHandleDoubleClick(bar, delegate { bar.Value = Store.VariationDefault; }); }
+            foreach (KeyValuePair<string, TrackBar> pair in VariationBars) { TrackBar bar = pair.Value; int byDefault = Store.VariationDefault(pair.Key); OnHandleDoubleClick(bar, delegate { bar.Value = byDefault; }); }
             OnHandleDoubleClick(GlobalBars["Sentence gap"].Bar, delegate { GlobalBars["Sentence gap"].Bar.Value = Store.SentenceDefault; });
             OnHandleDoubleClick(GlobalBars["Comma gap"].Bar, delegate { GlobalBars["Comma gap"].Bar.Value = Store.CommaDefault; });
             OnHandleDoubleClick(GlobalBars["Paragraph gap"].Bar, delegate { GlobalBars["Paragraph gap"].Bar.Value = Store.ParagraphDefault; });
@@ -7371,7 +7374,7 @@ namespace ModernVoicesConfig
                 Settle(100);
                 int speedName = ui.GlobalBars["Sentence gap"].Name.PointToScreen(Point.Empty).X;
                 int speedRight = ui.SpeedBar.PointToScreen(new Point(ui.SpeedBar.Width, 0)).X;
-                int variationRight = ui.VariationBars["rhythm"].PointToScreen(new Point(ui.VariationBars["rhythm"].Width, 0)).X;
+                int variationRight = ui.VariationBars["expression"].PointToScreen(new Point(ui.VariationBars["expression"].Width, 0)).X;
                 Note("Speed and pauses: names at " + speedName + ", sliders end at " + speedRight + " and " + variationRight);
                 Check(Math.Abs(speedRight - variationRight) <= 1,
                     "Speed and pauses: its sliders stand in the same columns");
@@ -7391,9 +7394,9 @@ namespace ModernVoicesConfig
                     "); Preview just after the title (" + (buttonLeft - titleRight) + " px after it; Reset " + resetGap + " px after Modify); one line (" + titleMiddle + ", " + hearMiddle + ", " + buttonMid + ")");
                 Check(ui.GlobalFrame.Contains(ui.SpeedBar) && ui.GlobalFrame.Contains(ui.GlobalBars["Paragraph gap"].Bar) && !ui.GlobalFrame.Contains(ui.VariationBars["expression"]) &&
                     ui.AdvancedFrame.Contains(ui.VariationBars["expression"]) && ui.AdvancedFrame.Contains(ui.VariationBars["rhythm"]) &&
-                    ui.VariationBars["expression"].PointToScreen(Point.Empty).Y < ui.VariationBars["rhythm"].PointToScreen(Point.Empty).Y && HasText(ui.AdvancedFrame, "Advanced settings") && !HasText(ui.GlobalFrame, "Reset to defaults") &&
+                    ui.VariationBars["rhythm"].PointToScreen(Point.Empty).Y < ui.VariationBars["expression"].PointToScreen(Point.Empty).Y && HasText(ui.AdvancedFrame, "Advanced settings") && !HasText(ui.GlobalFrame, "Reset to defaults") &&
                     ui.GlobalFrame.Width == ui.AdvancedFrame.Width,
-                    "Speed and pauses: the four sliders in a frame, Reset to defaults outside it, Expression above Rhythm in a frame of their own with its heading");
+                    "Speed and pauses: the four sliders in a frame, Reset to defaults outside it, Rhythm above Expression in a frame of their own with its heading");
                 int speedPageFrameLeft = ui.GlobalFrame.PointToScreen(Point.Empty).X;
                 ui.ShowPage(0);
                 Settle(50);
@@ -7906,11 +7909,11 @@ namespace ModernVoicesConfig
                 ui.UpdateSliderLabels();
                 ui.SaveSettings();
                 ui.StopTimers();
-                bool expressionAbove = ui.Sliders["Own expression"].Bar.PointToScreen(Point.Empty).Y < ui.Sliders["Own rhythm"].Bar.PointToScreen(Point.Empty).Y;
-                Check(HasText(ui.PauseFrame, "Expression") && HasText(ui.PauseFrame, "Rhythm") && expressionAbove && ui.OwnBox.Text.Contains("variation") && !variationFirst.HasValue &&
+                bool rhythmAbove = ui.Sliders["Own rhythm"].Bar.PointToScreen(Point.Empty).Y < ui.Sliders["Own expression"].Bar.PointToScreen(Point.Empty).Y;
+                Check(HasText(ui.PauseFrame, "Expression") && HasText(ui.PauseFrame, "Rhythm") && rhythmAbove && ui.OwnBox.Text.Contains("variation") && !variationFirst.HasValue &&
                     variationAsAll && variationSnapped == 20 && Store.GetVoiceVariation(dir, "expression") == 20 && !Store.GetVoiceVariation(dir, "rhythm").HasValue &&
                     ui.Sliders["Own expression"].Value.Text == "20%" && ui.Sliders["Own expression"].Bar.Enabled,
-                    "the override section has its own Expression above Rhythm: untouched, none saved (" + (variationFirst.HasValue ? "saved " + variationFirst : "none") + "; shows those for all voices: " + variationAsAll +
+                    "the override section has its own Rhythm above Expression: untouched, none saved (" + (variationFirst.HasValue ? "saved " + variationFirst : "none") + "; shows those for all voices: " + variationAsAll +
                     " [" + variationStateFirst + "]); 22 snaps to " + variationSnapped +
                     "; Expression 20 saved as " + Store.GetVoiceVariation(dir, "expression") + ", Rhythm none of its own");
                 // (0.22.0) A voice's own Voice variation from before reads as both, and setting one keeps the other.

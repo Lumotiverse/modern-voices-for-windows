@@ -372,7 +372,7 @@ const NOISE_SCALE: f32 = 0.6;
 const NOISE_W: f32 = 0.65;
 /// How much of that variation is used, whatever sets it (a voice.json has its model's own, Piper's 0.667
 /// and 0.8 for most), is the settings file's Expression (noise_scale) and Rhythm (noise_w) (`text::variation`;
-/// 60% without: 0.667 and 0.8 become 0.4 and 0.48; one `variation_percent` for both before 0.22.0). A model is loaded with it, so a change is heard from the next time a
+/// without: Expression 60% (0.667 becomes 0.4), Rhythm 100% (0.22.1); one `variation_percent` for both before 0.22.0). A model is loaded with it, so a change is heard from the next time a
 /// program takes up a voice (a model loaded with another amount is another model here).
 fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, speaker: i32) -> Option<Arc<Model>> {
     // (A voice that overrides the settings for every voice can have its own: its own settings file's; a
@@ -781,7 +781,9 @@ impl Engine_Impl {
             out.boundary(SPEI_SENTENCE_BOUNDARY, &run.offsets, from, to);
             let pieces = if pauses.comma_ms > 0.0 { clauses(&run.text, from, to) } else { vec![(from, to)] };
             for (k, &(a, b)) in pieces.iter().enumerate() {
-                if k > 0 && !out.silence(gap_samples(pauses.comma_ms, pace, rate_hz)) {
+                // (0.22.1, his ask) After an ellipsis, three times the comma pause.
+                let gap = if k > 0 && ends_in_ellipsis(&run.text, pieces[k - 1].0, pieces[k - 1].1) { pauses.comma_ms * 3.0 } else { pauses.comma_ms };
+                if k > 0 && !out.silence(gap_samples(gap, pace, rate_hz)) {
                     return false;
                 }
                 // Said in parts: the silence where a part meets the next comes off (the gap replaces it).
