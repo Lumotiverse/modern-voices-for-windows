@@ -444,7 +444,9 @@ fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, spea
 /// (0.23.2, exact-timing stage 4a) Shows in the log, once per process after the first voice has loaded, that the
 /// engine reaches the onnxruntime and espeak-ng inside the static sherpa-onnx libraries. Nothing else uses them yet.
 fn exact_timing_check(info: &str, model_dir: &str) {
+    log::write("exact timing check: onnxruntime ...");
     let ort = match ort::Api::get() { Some(_) => format!("onnxruntime {} (C API ok)", ort::Api::version()), None => "onnxruntime: no C API".into() };
+    log::write(&format!("exact timing check: {ort}; espeak ..."));
     let voice = espeak::voice_name(info).unwrap_or_default();
     let tokens = espeak::read_tokens(&std::fs::read_to_string(format!("{model_dir}\\tokens.txt")).unwrap_or_default());
     let sentences = espeak::phonemize("Hello, world.", &voice);

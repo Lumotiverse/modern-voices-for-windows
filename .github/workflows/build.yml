@@ -141,6 +141,10 @@ jobs:
       - name: Install, test, repair, uninstall (Windows PowerShell, as users run it)
         shell: powershell
         run: ./tools/Test-Kit.ps1 -Kit "out/${{ steps.kit.outputs.name }}"
+      - name: Show the engine's log (when a test failed)
+        if: failure()
+        shell: pwsh
+        run: Get-ChildItem ~/AppData/Local/ModernVoices -Filter *.log | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
       - name: Publish as a release (only when every test passed)
         # (14 Dec 2026) Only from main: a build run by hand on a branch (exact-timing) keeps its kit as the
         # run's artifact and makes no release (it would overwrite that version's files with --clobber).
