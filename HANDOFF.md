@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (14 Dec 2026): 0.23.1 built (comma splitting back; see its section; next: exact-timing stages), 0.23.0 built (one go per sentence, exact comma pauses, dashes, lone words stressed; see its section; ask how it sounds), 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (14 Dec 2026): branch `exact-timing` 0.23.2 (stage 4a: not yet built; see its section), 0.23.1 built (comma splitting back; see its section), 0.23.0 built (one go per sentence, exact comma pauses, dashes, lone words stressed; see its section; ask how it sounds), 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +40,37 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.23.2 (14 Dec 2026, branch `exact-timing`): exact timings, stages 1-3 done, stage 4a (Opus 5.5)
+
+1. Stage 1 (Python, no repo change): sherpa-onnx 1.13.8's Piper ids reproduced exactly. With noise 0, our model run gave audio
+   bit-exact with sherpa-onnx on 1,030 runs (200 sentences: Aru sid 3 and 0, Jenny; 30 French: Siwis). Ids: `^ _ (phoneme _)* $`
+   (pad after ^ is sherpa's own; no pad after $). Phonemes: piper-phonemize's phonemize_eSpeak (espeak clause by clause, IPA,
+   NFD, "(xx)" flags dropped; period/?/! add the mark, comma/colon/semicolon add mark + space, others nothing). One model run
+   per espeak sentence. A closing quote after a full stop makes an empty sentence `^ _ $` (~0.3 s of near-silence).
+   sherpa then runs ScaleSilence(0.2, the default; the engine's `GenerationConfig { ..Default::default() }` uses it): each run of
+   |x| <= 0.01 longer than 0.2 s is cut to 20%. So /Ceil times are before that cut (stage 6: map through it, or skip it).
+   Quirks (sherpa's too): an ellipsis adds no mark or space ("Hmm... let" -> "hamlet"); dashes add nothing.
+2. Stage 2: the engine can call the onnxruntime inside the static libs. Both Windows packages' onnxruntime.lib (1.28.2) export
+   `OrtGetApiBase` (x86: `_OrtGetApiBase@0`, stdcall: Rust `extern "system"`). `src/ort.rs` uses the OrtApi table by slot (all
+   API v1 functions; slots never move). Tested on Linux in one process with the sherpa-onnx crate: bit-exact with 1 thread;
+   with 2 threads up to 2.6e-6 apart (thread sums), /Ceil frames always identical, frames x256 = audio length always.
+   The appended `/Ceil_output_0` output works (`ort::with_ceil_output`).
+3. Stage 3: `src/espeak.rs` makes the ids with the espeak-ng inside the static libs (cdecl, `extern "C"`): 430/430 sentences
+   identical to the reference (Aru, Jenny, Siwis). espeak is set up once per process by sherpa-onnx (call_once, first voice
+   loaded); never call espeak_Initialize while sherpa might. espeak.rs has its own lock; sherpa's is private. NFD kept (his
+   choice): it changed nothing in tests, but guarantees the match; crate `unicode-normalization` (+ `tinyvec`) added to
+   THIRD-PARTY-NOTICES and licenses/MIT-rust-crates.txt.
+4. Stage 4a (this build): ort.rs and espeak.rs in the engine, unused except `exact_timing_check` in lib.rs: once per process,
+   after the first voice loads, the log gets "exact timing check: onnxruntime 1.28.2 (C API ok); espeak (en-gb-x-rp)
+   "Hello, world." -> [...], N ids". Checks: x64 and x86 builds link (if OrtGetApiBase or the espeak functions didn't
+   resolve, the DLL wouldn't link), and that log line. Unit test `espeak::tests::voice_name_and_ids`. The engine can't be
+   compiled in the Linux container (windows-rs), so the modules were tested there on their own.
+5. NEXT, each one Opus job: 4b the engine's own model run behind a switch, off by default (own session with /Ceil, ids from
+   espeak.rs, ScaleSilence port; nothing calls it yet). 4c when on, say_sentence uses it instead of generate_with_config, the
+   engine calls espeak_Initialize itself and creates no sherpa OfflineTts (one model copy; the model bytes freed after the
+   session is made). 4d check on Windows (sherpa's C API takes noise 0 as "default", so compare lengths/frames at the same
+   settings, plus his listening), then merge. Stage 5 (32-bit) is mostly covered by 4a's x86 build; stage 6 exact gaps/events.
 
 ## 0.23.1 (14 Dec 2026): splitting at commas back (0.23.0's pause finding failed) (Opus 5.5)
 

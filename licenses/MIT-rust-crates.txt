@@ -1,9 +1,10 @@
 MIT License
 
 Applies to these Rust crates built into the engine, each under "MIT OR Apache-2.0" (or, for
-memchr, "Unlicense OR MIT"), used here under MIT: serde, serde_core, serde_json, itoa, memchr and
-zmij (by David Tolnay, Andrew Gallant and the serde contributors). Their copyright holders are
-named in each crate's repository.
+memchr, "Unlicense OR MIT"; for tinyvec, "Zlib OR Apache-2.0 OR MIT"), used here under MIT: serde,
+serde_core, serde_json, itoa, memchr and zmij (by David Tolnay, Andrew Gallant and the serde
+contributors), unicode-normalization (by the unicode-rs contributors) and tinyvec (by Lokathor).
+Their copyright holders are named in each crate's repository.
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

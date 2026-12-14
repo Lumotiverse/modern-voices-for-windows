@@ -26,7 +26,7 @@ in [licenses/](licenses) (and, installed, in `C:\Program Files\Spoken Players\li
 | **simple-sentencepiece** (in sherpa-onnx's build), by the k2-fsa contributors | Apache-2.0 ([licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)) | https://github.com/pkufool/simple-sentencepiece |
 | **KISS FFT** (in sherpa-onnx's build), by Mark Borgerding | BSD-3-Clause ([licenses/BSD-3-Clause-kissfft.txt](licenses/BSD-3-Clause-kissfft.txt)) | https://github.com/mborgerding/kissfft |
 | **windows-rs** (`windows`, `windows-core` and their companion crates: the Windows and COM bindings), by Microsoft Corporation | MIT or Apache-2.0, used under MIT ([licenses/MIT-windows-rs.txt](licenses/MIT-windows-rs.txt)) | https://github.com/microsoft/windows-rs |
-| `serde`, `serde_core`, `serde_json`, `itoa`, `memchr`, `zmij` (Rust crates used by the bindings) | MIT or Apache-2.0 (memchr: Unlicense or MIT), used under MIT ([licenses/MIT-rust-crates.txt](licenses/MIT-rust-crates.txt)) | https://crates.io |
+| `serde`, `serde_core`, `serde_json`, `itoa`, `memchr`, `zmij` (Rust crates used by the bindings); `unicode-normalization` and `tinyvec` (the engine's phonemes, since 0.23.2) | MIT or Apache-2.0 (memchr: Unlicense or MIT; tinyvec: Zlib, Apache-2.0 or MIT), used under MIT ([licenses/MIT-rust-crates.txt](licenses/MIT-rust-crates.txt)) | https://crates.io |
 | The Rust standard library | MIT or Apache-2.0 | https://github.com/rust-lang/rust |
 
 The C runtime is Microsoft's, linked statically as Visual Studio's license allows. The sherpa-onnx

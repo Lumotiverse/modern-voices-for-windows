@@ -18,7 +18,9 @@
 //! every call the program makes into the engine is too, with how long it took, on which thread, and
 //! from where (the modules on the calling thread's stack, as module+offset).
 
+mod espeak;
 mod log;
+mod ort;
 mod text;
 
 use text::*;
@@ -433,8 +435,22 @@ fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, spea
     drop(cell);
     log::write(&format!("loaded {model_dir}: {sample_rate} Hz, {speakers} speaker(s), noise {noise_scale}/{noise_w}, {:?} ({})",
         started.elapsed(), memory()));
+    static EXACT_TIMING_CHECK: OnceLock<()> = OnceLock::new();
+    EXACT_TIMING_CHECK.get_or_init(|| exact_timing_check(&info, model_dir));
     make_room(&key);
     Some(model)
+}
+
+/// (0.23.2, exact-timing stage 4a) Shows in the log, once per process after the first voice has loaded, that the
+/// engine reaches the onnxruntime and espeak-ng inside the static sherpa-onnx libraries. Nothing else uses them yet.
+fn exact_timing_check(info: &str, model_dir: &str) {
+    let ort = match ort::Api::get() { Some(_) => format!("onnxruntime {} (C API ok)", ort::Api::version()), None => "onnxruntime: no C API".into() };
+    let voice = espeak::voice_name(info).unwrap_or_default();
+    let tokens = espeak::read_tokens(&std::fs::read_to_string(format!("{model_dir}\\tokens.txt")).unwrap_or_default());
+    let sentences = espeak::phonemize("Hello, world.", &voice);
+    let phonemes: Vec<String> = sentences.iter().map(|s| s.iter().collect()).collect();
+    let ids: usize = sentences.iter().filter_map(|s| espeak::ids(s, &tokens)).map(|v| v.len()).sum();
+    log::write(&format!("exact timing check: {ort}; espeak ({voice}) \"Hello, world.\" -> {phonemes:?}, {ids} ids"));
 }
 
 /// The voice a token names: its model and speaker.
