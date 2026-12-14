@@ -91,6 +91,9 @@ function Test-Speech([string]$PowerShell, [int]$Bits, [int]$Expected, [hashtable
 $logFolder = Join-Path $env:LOCALAPPDATA 'ModernVoices'
 New-Item $logFolder -ItemType Directory -Force | Out-Null
 New-Item (Join-Path $logFolder 'verbose') -ItemType File -Force | Out-Null
+# (0.23.3, exact-timing stage 4b) The switch for the engine's own model run: for now only the engine's once-per-process
+# check uses it (each process's first voice also loaded and "Hello, world." said by it); speech is still sherpa-onnx's.
+New-Item (Join-Path $logFolder 'exact-timing') -ItemType File -Force | Out-Null
 
 $PS64 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $PS32 = "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe"
@@ -642,6 +645,14 @@ $code = Invoke-Install @('-ExactVoices', '-Unattended', '-NoPause')
 Check ($code -eq 0) 'finished without errors'
 Check ((Get-OurTokens $Tokens64).Count -eq 0 -and (Get-OurTokens $Tokens32).Count -eq 0) 'no voices left'
 Check ((Test-Path $configExe) -and -not (Test-Path (Join-Path $App 'voices\en_GB-alba-medium'))) "the last voice's files are gone; the program stays"
+
+# (0.23.3) The engine's own model run worked in 64- and 32-bit programs, and never failed (read before Uninstall).
+$allLog = (Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
+foreach ($bits in 64, 32) {
+    Check ($allLog -match "own model run ok \($bits-bit\)") "exact timing (stage 4b): the engine's own model run said ""Hello, world."" in a $bits-bit program"
+}
+Check ($allLog -notmatch 'own model run: |own model run failed') "exact timing (stage 4b): the engine's own model run never failed"
+$allLog -split "`n" | Where-Object { $_ -match 'own model run' } | Select-Object -First 4 | ForEach-Object { Write-Host "  $_" }
 
 # (Read before Uninstall, which removes it since 0.18.23; shown at the end.)
 $engineLog = @(Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object {

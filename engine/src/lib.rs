@@ -21,6 +21,7 @@
 mod espeak;
 mod log;
 mod ort;
+mod piper;
 mod text;
 
 use text::*;
@@ -436,14 +437,29 @@ fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, spea
     log::write(&format!("loaded {model_dir}: {sample_rate} Hz, {speakers} speaker(s), noise {noise_scale}/{noise_w}, {:?} ({})",
         started.elapsed(), memory()));
     static EXACT_TIMING_CHECK: OnceLock<()> = OnceLock::new();
-    EXACT_TIMING_CHECK.get_or_init(|| exact_timing_check(&info, model_dir));
+    EXACT_TIMING_CHECK.get_or_init(|| exact_timing_check(&info, model_dir, noise_scale, noise_w));
     make_room(&key);
     Some(model)
 }
 
+/// (0.23.3, exact-timing stage 4b) The switch for the engine's own model run (piper.rs): the file
+/// `exact-timing` beside engine.log (as `verbose` is), looked for once per process. Off by default; with it
+/// on, for now only the check below uses the own run (stage 4c: speech too).
+fn exact_timing_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = log::folder().is_some_and(|folder| folder.join("exact-timing").exists());
+        if on {
+            log::write("exact timing: switched on (the file exact-timing beside this log)");
+        }
+        on
+    })
+}
+
 /// (0.23.2, exact-timing stage 4a) Shows in the log, once per process after the first voice has loaded, that the
-/// engine reaches the onnxruntime and espeak-ng inside the static sherpa-onnx libraries. Nothing else uses them yet.
-fn exact_timing_check(info: &str, model_dir: &str) {
+/// engine reaches the onnxruntime and espeak-ng inside the static sherpa-onnx libraries. (0.23.3, 4b) With the
+/// switch on, the engine's own run of that voice's model too: loaded, "Hello, world." said with it, then freed.
+fn exact_timing_check(info: &str, model_dir: &str, noise_scale: f32, noise_w: f32) {
     log::write("exact timing check: onnxruntime ...");
     let ort = match ort::Api::get() { Some(_) => format!("onnxruntime {} (C API ok)", ort::Api::version()), None => "onnxruntime: no C API".into() };
     log::write(&format!("exact timing check: {ort}; espeak ..."));
@@ -453,6 +469,26 @@ fn exact_timing_check(info: &str, model_dir: &str) {
     let phonemes: Vec<String> = sentences.iter().map(|s| s.iter().collect()).collect();
     let ids: usize = sentences.iter().filter_map(|s| espeak::ids(s, &tokens)).map(|v| v.len()).sum();
     log::write(&format!("exact timing check: {ort}; espeak ({voice}) \"Hello, world.\" -> {phonemes:?}, {ids} ids"));
+    if !exact_timing_on() {
+        return;
+    }
+    let started = Instant::now();
+    let own = match piper::Piper::load(model_dir, noise_scale, noise_w, 2) {
+        Ok(own) => own,
+        Err(e) => return log::write(&format!("exact timing check: own model run: could not load {model_dir}: {e}")),
+    };
+    let loaded = started.elapsed();
+    let said = Instant::now();
+    match own.generate("Hello, world.", 0, 1.0, piper::SILENCE_SCALE) {
+        Some(made) => {
+            let frames: Vec<u32> = made.sentences.iter().map(|s| s.frames.iter().sum()).collect();
+            let raw: Vec<usize> = made.sentences.iter().map(|s| s.raw_len).collect();
+            log::write(&format!("exact timing check: own model run ok ({}-bit): loaded in {loaded:?}, \"Hello, world.\" in {:?}: \
+                {} samples at {} Hz, {} sentence(s), frames {frames:?} (x{} = {raw:?} before ScaleSilence), ({})",
+                usize::BITS, said.elapsed(), made.samples.len(), own.sample_rate, made.sentences.len(), piper::FRAME, memory()));
+        }
+        None => log::write("exact timing check: own model run: nothing made for \"Hello, world.\""),
+    }
 }
 
 /// The voice a token names: its model and speaker.

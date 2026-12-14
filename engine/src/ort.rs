@@ -21,6 +21,8 @@ const GET_ERROR_MESSAGE: usize = 2;
 const CREATE_ENV: usize = 3;
 const CREATE_SESSION_FROM_ARRAY: usize = 8;
 const RUN: usize = 9;
+const SESSION_GET_INPUT_COUNT: usize = 30;
+const SESSION_GET_INPUT_NAME: usize = 36;
 const CREATE_SESSION_OPTIONS: usize = 10;
 const SET_GRAPH_OPT_LEVEL: usize = 23;
 const SET_INTRA_THREADS: usize = 24;
@@ -30,6 +32,8 @@ const GET_TENSOR_MUTABLE_DATA: usize = 51;
 const GET_SHAPE_ELEMENT_COUNT: usize = 64;
 const GET_TENSOR_TYPE_AND_SHAPE: usize = 65;
 const CREATE_CPU_MEMORY_INFO: usize = 69;
+const ALLOCATOR_FREE: usize = 76;
+const GET_ALLOCATOR_WITH_DEFAULT_OPTIONS: usize = 78;
 const RELEASE_ENV: usize = 92;
 const RELEASE_STATUS: usize = 93;
 const RELEASE_MEMORY_INFO: usize = 94;
@@ -60,6 +64,11 @@ impl Api {
             (!api.is_null()).then_some(Api(api))
         }
     }
+    /// (0.23.3) The table, got once per process.
+    pub fn shared() -> Option<&'static Api> {
+        static API: std::sync::OnceLock<Option<Api>> = std::sync::OnceLock::new();
+        API.get_or_init(Api::get).as_ref()
+    }
     pub fn version() -> String {
         unsafe { CStr::from_ptr(((*OrtGetApiBase()).get_version_string)()).to_string_lossy().into_owned() }
     }
@@ -72,6 +81,10 @@ impl Api {
 }
 
 pub struct Session<'a> { api: &'a Api, env: *mut c_void, session: *mut c_void, mem: *mut c_void }
+// (0.23.3) onnxruntime's Run may be called on one session from several threads at once; the engine runs
+// one sentence at a time per model anyway (Model::busy).
+unsafe impl Send for Session<'_> {}
+unsafe impl Sync for Session<'_> {}
 
 impl<'a> Session<'a> {
     /// `model` is the .onnx file's bytes (extra outputs may be appended to them first).
@@ -94,6 +107,26 @@ impl<'a> Session<'a> {
             let mut mem = std::ptr::null_mut();
             api.check(f!(api, CREATE_CPU_MEMORY_INFO, fn(i32, i32, *mut *mut c_void) -> Status)(0, 0, &mut mem))?; // arena, default
             Ok(Session { api, env, session, mem })
+        }
+    }
+
+    /// (0.23.3) The model's input names, in order (sherpa-onnx gives the speaker only to a model whose 4th is "sid").
+    pub fn input_names(&self) -> Result<Vec<String>, String> {
+        unsafe {
+            let mut count = 0usize;
+            self.api.check(f!(self.api, SESSION_GET_INPUT_COUNT, fn(*mut c_void, *mut usize) -> Status)(self.session, &mut count))?;
+            let mut alloc = std::ptr::null_mut();
+            // The default allocator belongs to onnxruntime: never released.
+            self.api.check(f!(self.api, GET_ALLOCATOR_WITH_DEFAULT_OPTIONS, fn(*mut *mut c_void) -> Status)(&mut alloc))?;
+            let mut names = Vec::with_capacity(count);
+            for i in 0..count {
+                let mut name: *mut c_char = std::ptr::null_mut();
+                self.api.check(f!(self.api, SESSION_GET_INPUT_NAME, fn(*mut c_void, usize, *mut c_void, *mut *mut c_char) -> Status)(
+                    self.session, i, alloc, &mut name))?;
+                names.push(CStr::from_ptr(name).to_string_lossy().into_owned());
+                let _ = self.api.check(f!(self.api, ALLOCATOR_FREE, fn(*mut c_void, *mut c_void) -> Status)(alloc, name as _));
+            }
+            Ok(names)
         }
     }
 

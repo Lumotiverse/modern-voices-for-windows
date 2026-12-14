@@ -20,7 +20,7 @@ and re-runs keep failing. Fix: Actions, build, Run workflow on main (0.19.8 hit 
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (14 Dec 2026): branch `exact-timing` 0.23.2 built, all tests pass (stage 4a done: onnxruntime and espeak reached in 64- and 32-bit; next 4b; see its section), 0.23.1 built (comma splitting back; see its section), 0.23.0 built (one go per sentence, exact comma pauses, dashes, lone words stressed; see its section; ask how it sounds), 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (14 Dec 2026): branch `exact-timing` 0.23.3 pushed (stage 4b: the engine's own model run, behind the switch; see its section; check its CI run, next 4c), 0.23.2 built, all tests pass (stage 4a done: onnxruntime and espeak reached in 64- and 32-bit), 0.23.1 built (comma splitting back; see its section), 0.23.0 built (one go per sentence, exact comma pauses, dashes, lone words stressed; see its section; ask how it sounds), 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -40,6 +40,33 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.23.3 (14 Dec 2026, branch `exact-timing`): exact timings, stage 4b, the engine's own model run (Opus 5.5)
+
+1. `src/piper.rs`: `Piper::load(model_dir, noise_scale, noise_w, threads)` makes its own onnxruntime session (model.onnx +
+   `/Ceil_output_0`; the bytes freed once the session exists), reads tokens.txt and the espeak voice from voice.json,
+   `sample_rate` and `n_speakers` (or Piper's `num_speakers`), and whether the 4th input is `sid` (`Session::input_names`,
+   new in ort.rs: OrtApi slots 30, 36, 76, 78, read from onnxruntime_c_api.h 1.28.2; `Api::shared()` keeps one table per
+   process). `generate(text, sid, speed, silence_scale)` does what sherpa's generate_with_config does: espeak sentences ->
+   ids -> one run each with length_scale `(1.0f64 / speed) as f32` (1 at speed 1), sid only if the model takes one (out
+   of range -> 0), each sentence through `scale_silence` (a port of GeneratedAudio::ScaleSilence; `SILENCE_SCALE` 0.2),
+   joined with nothing between. It returns `Made { samples, sentences }`; each `Sentence` has its phonemes, ids, frames
+   per id (pre-cut), start in `samples`, raw/cut lengths and the `Cut`s, with `position(raw)` / `id_starts()` mapping
+   frame times through the cuts (for stage 6).
+2. Tested on Linux (piper.rs + espeak.rs + ort.rs with the sherpa-onnx 1.13.8 crate, 1 thread, noise 1e-6): bit-exact with
+   sherpa's generate_with_config on Jenny and Aru (speakers 3, 0 and 99 -> 0), speeds 1, 1.37 and 0.8, 4 texts (quotes,
+   ellipsis, paragraph, ScaleSilence cuts hit). frames x256 = raw length and id_starts' end = sentence end, always.
+   Unit tests `piper::tests::silence_scaled_as_sherpa`, `positions_through_cuts`.
+3. The switch: the file `exact-timing` beside engine.log (%LOCALAPPDATA%\ModernVoices, like `verbose`), looked for once
+   per process (`exact_timing_on`), off by default. In 4b only the once-per-process check uses it: after the first voice
+   loads, it also loads that voice with Piper, says "Hello, world." and logs "exact timing check: own model run ok (64-bit):
+   loaded in ..., N samples at 22050 Hz, ..." then frees it. Speech is still sherpa's. Test-Kit.ps1 creates the switch file
+   and checks for "own model run ok (64-bit)" and "(32-bit)" and no "own model run: " / "own model run failed" line.
+   (The engine can't be compiled here: no Windows target. CI is the first compile of lib.rs's part.) Branch builds are
+   run by hand (Actions, build, Run workflow, branch exact-timing).
+4. NEXT 4c (Opus): when the switch is on, say_sentence uses `Piper::generate` instead of `generate_with_config` (same
+   speed/sid; the Model holds a Piper instead of the OfflineTts), the engine calls espeak_Initialize itself (data_dir;
+   espeak.rs's lock), creates no sherpa OfflineTts. Then the Test-Kit switch makes every test use the own run: intended.
 
 ## 0.23.2 (14 Dec 2026, branch `exact-timing`): exact timings, stages 1-3 done, stage 4a (Opus 5.5)
 
