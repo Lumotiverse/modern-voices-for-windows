@@ -34,7 +34,7 @@ old Microsoft David, Zira and Hazel.
 ## Who wrote the code
 
 All of the coding (including uploading to GitHub) was done by Claude.ai.
-Code provided by Fable 5.2, assisted by Opus 5.5.
+Initial coding done by Fable 5.2. Modifications and updates by Opus 5.5.
 
 To be plain about it: every line of code in this repository beyond the engine it is based on was
 written by Claude, Anthropic's AI model, which is why Claude appears as the main contributor. The
