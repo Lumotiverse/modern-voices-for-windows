@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.25.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.25.1.0")]
 
 namespace ModernVoicesConfig
 {
@@ -2316,6 +2316,10 @@ namespace ModernVoicesConfig
         bool? shownDark;
         public int PageIndex;
         Process previewProcess;
+        bool previewPaused;                                 // (0.25.1) the preview's speaker told to pause
+        public Button PreviewPlay, PreviewStop, PreviewReset;   // (0.25.1) beside the preview box, stacked
+        public Panel PreviewButtons;
+        public TableLayoutPanel PreviewRow;                 // (0.25.1) the box and its buttons
         string talking;                                     // what a Preview is saying now: the voice's name ("hear:" + it for Hear it)
         public static string SpeakHow = "--speak";          // (the build's test has it speak to nowhere)
         readonly object applyLock = new object();
@@ -3096,8 +3100,8 @@ namespace ModernVoicesConfig
                     int labelBottom = labelTop + PreviewLabel.Height;
                     int boxTop = PointToClient(PreviewBox.PointToScreen(Point.Empty)).Y;
                     int off = (boxTop - labelBottom) - (labelTop - buttonBottom);
-                    int top = PreviewBox.Margin.Top - off;
-                    if (off != 0 && top >= 0) { PreviewBox.Margin = new Padding(PreviewBox.Margin.Left, top, PreviewBox.Margin.Right, PreviewBox.Margin.Bottom); }
+                    int top = PreviewRow.Margin.Top - off;
+                    if (off != 0 && top >= 0) { PreviewRow.Margin = new Padding(PreviewRow.Margin.Left, top, PreviewRow.Margin.Right, PreviewRow.Margin.Bottom); }
                 }
                 if (TabFlow != null && voicePage != null && TabButtons.Count > 0)
                 {
@@ -3619,7 +3623,27 @@ namespace ModernVoicesConfig
             Row(page, outLine);
             // Then "Preview says:" and the box.
             Row(page, previewLine);
-            Row(page, PreviewBox);
+            // (0.25.1, his ask) The box a little narrower, its right edge where the output volume's track ends; in
+            // the room that leaves, square Play/Pause, Stop and Reset buttons, one above the other, their tops and
+            // bottoms on the box's, their right edges on the frames' line.
+            PreviewRow = Line("fill", "auto");
+            PreviewBox.Margin = new Padding(0, 0, Px(24), 0);
+            PreviewButtons = new Panel();
+            PreviewButtons.Margin = new Padding(0); PreviewButtons.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            PreviewPlay = SquareButton("\uE768", "Play", "Play the preview with the selected voice (press again to pause)");
+            PreviewStop = SquareButton("\uE71A", "Stop", "Stop the preview");
+            PreviewReset = SquareButton("", "Reset", "Put back the original preview text");
+            PreviewReset.Paint += delegate(object sender, PaintEventArgs e) { DrawResetArrow(e.Graphics, PreviewReset); };
+            PreviewStop.Enabled = false;
+            PreviewButtons.Controls.Add(PreviewPlay); PreviewButtons.Controls.Add(PreviewStop); PreviewButtons.Controls.Add(PreviewReset);
+            PreviewPlay.Click += delegate { PlayOrPausePreview(); };
+            PreviewStop.Click += delegate { StopPreview(); };
+            PreviewReset.Click += delegate { ResetPreviewText(); };
+            PreviewRow.Controls.Add(PreviewBox, 0, 0); PreviewRow.Controls.Add(PreviewButtons, 1, 0);
+            EventHandler placeButtons = delegate { PlacePreviewButtons(); };
+            PreviewBox.SizeChanged += placeButtons; PreviewBox.LocationChanged += placeButtons; PreviewBox.VisibleChanged += placeButtons;
+            OutputBar.SizeChanged += placeButtons; OutputBar.LocationChanged += placeButtons;
+            Row(page, PreviewRow);
             OutputBar.ValueChanged += delegate
             {
                 OutputValue.Text = OutputBar.Value + "%";      // (0%: the speaker shows it is muted)
@@ -3703,7 +3727,7 @@ namespace ModernVoicesConfig
             OutLine.Margin = new Padding(0, OutLine.Margin.Top, PauseFrame.Margin.Right, 0);
             // "Preview says:" starts where the box does (its words, NameInset inside the label, on the box's edge).
             previewLabel.Margin = new Padding(Math.Max(0, PauseFrame.Margin.Left - NameInset - previewLine.Margin.Left), 0, previewLabel.Margin.Right, 0);
-            PreviewBox.Margin = new Padding(PauseFrame.Margin.Left, room - previewGap, PauseFrame.Margin.Right, Px(16));      // (room under it, before the frames: 0.18.17)
+            PreviewRow.Margin = new Padding(PauseFrame.Margin.Left, room - previewGap, PauseFrame.Margin.Right, Px(16));      // (room under it, before the frames: 0.18.17)
             Row(PauseFrame, OwnBox);
             Row(PauseFrame, gapGrid);
             Row(page, PauseFrame);
@@ -6093,6 +6117,7 @@ namespace ModernVoicesConfig
             Process p = previewProcess;
             previewProcess = null;
             talking = null;
+            previewPaused = false;
             if (p != null)
             {
                 try { if (!p.HasExited) { p.Kill(); } } catch (Exception) { }
@@ -6124,6 +6149,98 @@ namespace ModernVoicesConfig
             string chosen = PreviewVoiceBox.SelectedItem as string;
             GlobalPreview.Text = on && chosen != null && talking == chosen ? "Stop" : "Preview";
             HearButton.Text = on && talking != null && talking.StartsWith("hear:", StringComparison.Ordinal) ? "Stop" : "Hear it";
+            if (PreviewPlay != null)
+            {
+                bool playing = on && !previewPaused;
+                if (PreviewPlay.Tag == null) { PreviewPlay.Text = playing ? "\uE769" : "\uE768"; } else { PreviewPlay.Text = playing ? "Pause" : "Play"; }
+                tips.SetToolTip(PreviewPlay, playing ? "Pause the preview" : on ? "Carry on with the preview" : "Play the preview with the selected voice (press again to pause)");
+                PreviewStop.Enabled = on;
+            }
+        }
+
+        // (0.25.1) A square button with a Segoe MDL2 symbol (its words where Windows has no such font).
+        Button SquareButton(string symbol, string words, string tip)
+        {
+            Button b = new Button();
+            b.UseMnemonic = false; b.Padding = new Padding(0); b.Margin = new Padding(0);
+            bool symbols = symbolFont != null && symbolFont.Name == "Segoe MDL2 Assets";
+            if (symbols) { b.Font = symbolFont; b.Text = symbol; } else { b.Text = symbol.Length > 0 ? words : ""; }
+            b.Tag = symbols ? null : words;
+            tips.SetToolTip(b, tip);
+            return b;
+        }
+        // (0.25.1) Reset's symbol: a broken circle, its arrow at the top pointing left (drawn: the font has none quite so).
+        void DrawResetArrow(Graphics g, Button b)
+        {
+            Color ink = b.Enabled ? (palette != null ? palette.Text : b.ForeColor) : (palette != null ? palette.Muted : SystemColors.GrayText);
+            float size = Math.Min(b.ClientSize.Width, b.ClientSize.Height) * 0.46f;
+            float x = (b.ClientSize.Width - size) / 2f, y = (b.ClientSize.Height - size) / 2f + size * 0.04f;
+            System.Drawing.Drawing2D.SmoothingMode was = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (Pen line = new Pen(ink, Math.Max(1.4f, size / 9f)))
+            {
+                line.StartCap = System.Drawing.Drawing2D.LineCap.Round; line.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                // From just right of the top, clockwise round to the upper left: the gap at the top left.
+                g.DrawArc(line, x, y, size, size, 285f, 300f);
+            }
+            // The arrowhead at the top, where the arc starts, pointing left (the way the circle turns).
+            double at = 285 * Math.PI / 180;
+            float cx = x + size / 2f + (float)Math.Cos(at) * size / 2f, cy = y + size / 2f + (float)Math.Sin(at) * size / 2f;
+            float head = size * 0.34f;
+            using (SolidBrush fill = new SolidBrush(ink))
+            {
+                g.FillPolygon(fill, new PointF[] { new PointF(cx - head * 0.75f, cy), new PointF(cx + head * 0.25f, cy - head * 0.6f), new PointF(cx + head * 0.25f, cy + head * 0.6f) });
+            }
+            g.SmoothingMode = was;
+        }
+        // (0.25.1) The three buttons sized and stacked to the box's height (a small gap between them); the box's right
+        // edge moved to where the output volume's track ends (the buttons stay on the frames' line).
+        bool placingButtons;
+        public void PlacePreviewButtons()
+        {
+            if (placingButtons || PreviewButtons == null || PreviewBox == null || OutputBar == null) { return; }
+            placingButtons = true;
+            try
+            {
+                int high = PreviewBox.Height, gap = Px(4);
+                int side = Math.Max(Px(16), (high - 2 * gap) / 3);
+                if (PreviewButtons.Width != side || PreviewButtons.Height != high) { PreviewButtons.Size = new Size(side, high); }
+                PreviewPlay.SetBounds(0, 0, side, side);
+                PreviewStop.SetBounds(0, (high - side) / 2, side, side);
+                PreviewReset.SetBounds(0, high - side, side, side);
+                if (!OutputBar.IsHandleCreated || !PreviewBox.IsHandleCreated || !OutputBar.Visible) { return; }
+                int target = OutputBar.PointToScreen(new Point(OutputBar.Width, 0)).X - TrackInset;
+                int boxRight = PreviewBox.Parent.PointToScreen(new Point(PreviewBox.Right, 0)).X;
+                int right = Math.Max(Px(4), PreviewBox.Margin.Right + (boxRight - target));
+                if (right != PreviewBox.Margin.Right) { PreviewBox.Margin = new Padding(PreviewBox.Margin.Left, PreviewBox.Margin.Top, right, PreviewBox.Margin.Bottom); }
+            }
+            finally { placingButtons = false; }
+        }
+        // (0.25.1) Play / Pause: nothing playing, the selected voice says the preview; playing, it pauses; paused, it goes on.
+        public void PlayOrPausePreview()
+        {
+            if (PreviewTalking)
+            {
+                if (TellSpeaker(previewPaused ? "resume" : "pause")) { previewPaused = !previewPaused; }
+                UpdatePreviewButtons();
+                return;
+            }
+            CurrentVoice voice = GetCurrentVoice();
+            if (voice == null) { StatusLabel.Text = "Select a voice above first."; return; }
+            TogglePreview(voice.Voice, voice.Voice, null);
+        }
+        public bool PreviewPaused { get { return previewPaused && PreviewTalking; } }
+        // A line to the preview's speaker (it reads them while it speaks).
+        bool TellSpeaker(string what)
+        {
+            try { previewProcess.StandardInput.WriteLine(what); previewProcess.StandardInput.Flush(); return true; }
+            catch (Exception) { return false; }
+        }
+        // (0.25.1) Reset: the preview text the voice's language starts with.
+        public void ResetPreviewText()
+        {
+            string language = CurrentInstalled != null ? PreviewTexts.LanguageOfKey(CurrentInstalled.Key) : "en";
+            PreviewBox.Text = PreviewTexts.For(language);
         }
 
         // Speaks with a voice (by the name programs see). Settings not yet saved are saved first.
@@ -6153,6 +6270,7 @@ namespace ModernVoicesConfig
             if (previewProcess != ended) { return; }
             previewProcess = null;
             talking = null;
+            previewPaused = false;
             try { ended.Dispose(); } catch (Exception) { }
             UpdatePreviewButtons();
         }
@@ -6162,6 +6280,7 @@ namespace ModernVoicesConfig
         {
             ProcessStartInfo start = new ProcessStartInfo(Application.ExecutablePath, how + " " + B64.To(voiceName) + " " + B64.To(text));
             start.UseShellExecute = false; start.CreateNoWindow = true;
+            start.RedirectStandardInput = true;      // (0.25.1) "pause" and "resume", a line each
             return Process.Start(start);
         }
 
@@ -7406,7 +7525,33 @@ namespace ModernVoicesConfig
             {
                 synth.SelectVoice(voice);
                 if (toNowhere) { synth.SetOutputToWaveStream(sound); } else { synth.SetOutputToDefaultAudioDevice(); }
-                synth.Speak(text);
+                // (0.25.1) Said in the background, while the window's lines are read: "pause" and "resume".
+                System.Threading.ManualResetEvent done = new System.Threading.ManualResetEvent(false);
+                System.Threading.AutoResetEvent asked = new System.Threading.AutoResetEvent(false);
+                Queue<string> asks = new Queue<string>();
+                synth.SpeakCompleted += delegate { done.Set(); };
+                System.Threading.Thread listen = new System.Threading.Thread(delegate()
+                {
+                    try
+                    {
+                        string line;
+                        while ((line = Console.In.ReadLine()) != null) { lock (asks) { asks.Enqueue(line.Trim()); } asked.Set(); }
+                    }
+                    catch (Exception) { }
+                });
+                listen.IsBackground = true;
+                listen.Start();
+                synth.SpeakAsync(text);
+                System.Threading.WaitHandle[] either = { done, asked };
+                while (System.Threading.WaitHandle.WaitAny(either) == 1)
+                {
+                    while (true)
+                    {
+                        string ask;
+                        lock (asks) { if (asks.Count == 0) { break; } ask = asks.Dequeue(); }
+                        if (ask == "pause") { synth.Pause(); } else if (ask == "resume") { synth.Resume(); }
+                    }
+                }
                 synth.SetOutputToNull();
                 return sound.Length;
             }
@@ -8010,8 +8155,18 @@ namespace ModernVoicesConfig
                     " px); the first tab starts where the list does (" + tabLeft + ", " + listLeft + ")");
                 // (Since 0.18.8 the preview box is under "Preview says:", its sides on the frames' lines, four lines tall.)
                 int boxRight = boxLeft + ui.PreviewBox.Width;
-                Check(Math.Abs(boxLeft - frameLeft) <= 1 && Math.Abs(boxRight - frameRight) <= 1 && ui.PreviewBox.ClientSize.Height >= ui.PreviewBox.Font.Height * 4,
-                    "the preview box's sides are on the frames' lines (" + boxLeft + "-" + boxRight + ", frames " + frameLeft + "-" + frameRight + "), four lines showing");
+                // (0.25.1) The box's right edge where the output volume's track ends; its three buttons beside it, square,
+                // stacked from its top to its bottom, their right edges on the frames' line.
+                int trackEnd = ui.OutputBar.PointToScreen(new Point(ui.OutputBar.Width, 0)).X - ui.TrackInset;
+                Rectangle pb = ui.PreviewBox.Parent.RectangleToScreen(ui.PreviewBox.Bounds);
+                Rectangle bPlay = ui.PreviewButtons.RectangleToScreen(ui.PreviewPlay.Bounds), bStop = ui.PreviewButtons.RectangleToScreen(ui.PreviewStop.Bounds),
+                    bReset = ui.PreviewButtons.RectangleToScreen(ui.PreviewReset.Bounds);
+                bool squares = bPlay.Width == bPlay.Height && bStop.Size == bPlay.Size && bReset.Size == bPlay.Size;
+                bool stacked = Math.Abs(bPlay.Top - pb.Top) <= 1 && Math.Abs(bReset.Bottom - pb.Bottom) <= 1 && bStop.Top > bPlay.Bottom && bReset.Top > bStop.Bottom;
+                Check(Math.Abs(pb.Left - frameLeft) <= 1 && Math.Abs(pb.Right - trackEnd) <= 1 && Math.Abs(bPlay.Right - frameRight) <= 1 && squares && stacked &&
+                    ui.PreviewBox.ClientSize.Height >= ui.PreviewBox.Font.Height * 4,
+                    "the preview box runs from the frames' left line to the volume track's end (" + pb.Left + "-" + pb.Right + ", " + frameLeft + "-" + trackEnd + "); Play, Stop and Reset " +
+                    bPlay.Width + " px squares, " + bPlay.Top + "-" + bReset.Bottom + " beside it (" + pb.Top + "-" + pb.Bottom + "), ending on the frames' line (" + bPlay.Right + ", " + frameRight + ")");
                 Check(Math.Abs((frameLeft - pageLeft) - (pageRight - frameRight)) <= 1 && pauseLeft == frameLeft && ui.PauseFrame.Width == ui.SoundFrame.Width &&
                     Math.Abs(ui.SavedNote.PointToScreen(Point.Empty).X - nameLeft) <= 1 && volumeValue.Height < 2 * volumeValue.Font.Height &&
                     ui.Sliders["Speed"].Value.Height < 2 * volumeValue.Font.Height,
@@ -8964,6 +9119,28 @@ namespace ModernVoicesConfig
                     Check(onOther && !ui.PreviewTalking && ui.GlobalPreview.Text == "Preview", "the Speed and pauses tab's Preview does the same with the voice chosen there");
                     ui.InstalledList.Items[0].Selected = true;
                     ui.UpdateInstalled();
+                }
+                // (0.25.1) The buttons beside the preview box: Play starts the selected voice, again pauses, again goes on;
+                // Stop stops; Reset puts the original preview text back.
+                {
+                    string pvLong = ui.PreviewBox.Text;
+                    ui.InstalledList.Items[0].Selected = true;
+                    ui.UpdateInstalled();
+                    ui.PreviewPlay.PerformClick();
+                    bool pvPlays = ui.PreviewTalking && ui.RowSpeaking(0) && !ui.PreviewPaused && ui.PreviewStop.Enabled;
+                    ui.PreviewPlay.PerformClick();
+                    Settle(200);
+                    bool pvPaused = ui.PreviewTalking && ui.PreviewPaused;
+                    ui.PreviewPlay.PerformClick();
+                    bool pvGoesOn = ui.PreviewTalking && !ui.PreviewPaused;
+                    ui.PreviewStop.PerformClick();
+                    bool pvStopped = !ui.PreviewTalking && !ui.PreviewStop.Enabled;
+                    ui.PreviewBox.Text = "Something else.";
+                    ui.PreviewReset.PerformClick();
+                    bool pvReset = PreviewTexts.IsOneOfThem(ui.PreviewBox.Text);
+                    Check(pvPlays && pvPaused && pvGoesOn && pvStopped && pvReset, "the preview's buttons: Play starts the selected voice (" + pvPlays + "), pauses (" + pvPaused +
+                        "), goes on (" + pvGoesOn + "); Stop stops (" + pvStopped + "); Reset puts the original text back (" + pvReset + ")");
+                    ui.PreviewBox.Text = pvLong;
                 }
                 // Left to finish, the speaker shows again by itself.
                 ui.PreviewBox.Text = "Short.";

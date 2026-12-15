@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.25.0
+Modern Voices (for Windows) 0.25.1
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -121,7 +121,9 @@ Changes are saved as you move a slider and take effect straight away, also in pr
 using the voice (from the next thing they say): no restarting, no repair. Click the play button (the
 triangle at the left of a voice's row, under the speaker heading), double-click the row, or press Enter
 on a selected row, to hear it say the text in the "Preview says" box
-as it now is (Enter in the box starts a new line, which gets the paragraph gap). What you type there
+as it now is (Enter in the box starts a new line, which gets the paragraph gap). The three buttons
+beside the box: Play (the selected voice; press again to pause, and again to carry on), Stop, and
+Reset (the curved arrow), which puts the original preview text back. What you type there
 is forgotten when Config closes. To change the text it starts with for good, edit "Preview text.txt"
 in C:\ProgramData\Modern Voices for Windows with Notepad (empty it to have the original text back);
 voices of other languages keep their own text. While it speaks, its
