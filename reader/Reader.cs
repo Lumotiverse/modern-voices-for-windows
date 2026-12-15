@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.25.7.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.0.0")]
 
 namespace ModernVoicesReader
 {
@@ -213,9 +213,23 @@ namespace ModernVoicesReader
 
         // With tidy on: links, code and the symbols of formatted text (markdown) are left out, so
         // that they are not read aloud ("asterisk asterisk", addresses letter by letter).
-        public static Prepared Prepare(string text, bool tidy)
+        public static Prepared Prepare(string text, bool tidy) { return Prepare(text, tidy, null); }
+
+        // (0.26.0, voice tags stage 2) `hidden`: { start, length } of each voice tag and script line's "name: " (see
+        // Script), left out like tidying's edits, so the place read still maps back to the box. One between two words
+        // is left as a space, so that the words are not run together.
+        public static Prepared Prepare(string text, bool tidy, IList<int[]> hidden)
         {
             List<Edit> edits = new List<Edit>();
+            if (hidden != null)
+            {
+                foreach (int[] h in hidden)
+                {
+                    if (h[1] <= 0 || h[0] < 0 || h[0] + h[1] > text.Length) { continue; }
+                    bool joins = h[0] > 0 && h[0] + h[1] < text.Length && !char.IsWhiteSpace(text[h[0] - 1]) && !char.IsWhiteSpace(text[h[0] + h[1]]);
+                    edits.Add(new Edit { Start = h[0], Length = h[1], With = joins ? " " : "" });
+                }
+            }
             if (tidy)
             {
                 Find(edits, text, @"^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*\r?$", " Code left out. ", 0);   // blocks of code
@@ -1689,6 +1703,12 @@ namespace ModernVoicesReader
         bool loading;                    // the box is being filled by the program
         bool stopping;                   // a stop asked for: the end that follows is not the text's end
         string lastClipboard = "";
+        // (0.26.0, voice tags) The names voice tags and script lines can use, from the voice list (see Script), and the
+        // voices they stand for (Voice is a place in this list). And the text "Instantly read on copy" put in the box:
+        // while the box holds just that, tags are not looked for (a copy must not switch voices).
+        List<ScriptName> scriptNames = new List<ScriptName>();
+        List<VoiceChoice> scriptVoices = new List<VoiceChoice>();
+        string copiedText;
         DateTime lastClipboardAt = DateTime.MinValue;
         double charsPerSecond;           // measured while reading
         DateTime playingSince;
@@ -2761,6 +2781,9 @@ namespace ModernVoicesReader
             voiceBox.Items.Clear();
             foreach (VoiceChoice c in ours) { voiceBox.Items.Add(c); }
             foreach (VoiceChoice c in others) { voiceBox.Items.Add(c); }
+            scriptNames = new List<ScriptName>(); scriptVoices = new List<VoiceChoice>();
+            foreach (VoiceChoice c in ours) { scriptNames.AddRange(Script.NamesOf(c.Name, scriptVoices.Count, true, nicknames)); scriptVoices.Add(c); }
+            foreach (VoiceChoice c in others) { scriptNames.AddRange(Script.NamesOf(c.Name, scriptVoices.Count, false, null)); scriptVoices.Add(c); }
             // (The list as wide as its longest name, with its dot.)
             int widest = voiceBox.Width;
             foreach (VoiceChoice c in voiceBox.Items) { widest = Math.Max(widest, TextRenderer.MeasureText(c.Shown, voiceBox.Font).Width + dots.Zone + Px(28)); }
@@ -3009,11 +3032,19 @@ namespace ModernVoicesReader
         // reading stopped at, or kept for a file, starts at its sentence.)
         bool placeClicked;
 
+        // (0.26.0, voice tags stage 2) The voice tags and script lines in a text of the box: none in what "Instantly read
+        // on copy" put there (until it is changed). Script lines by name and by nickname: both on (their ticks: stage 5).
+        ScriptText ScriptOf(string text)
+        {
+            if (copiedText != null && text == copiedText) { return new ScriptText(); }
+            return Script.Parse(text, scriptNames, true, true);
+        }
+
         void StartAt(int from, bool atWord = false)
         {
             string text = box.Text;
             placeClicked = false;
-            prepared = Cleaner.Prepare(text, tidyBox.Checked);
+            prepared = Cleaner.Prepare(text, tidyBox.Checked, ScriptOf(text).Hidden);
             int start = prepared.FromOriginal(atWord ? Cleaner.WordStart(text, from) : Cleaner.SentenceStart(text, from));
             if (start >= prepared.Text.Length || prepared.Text.Substring(start).Trim().Length == 0)
             {
@@ -3233,6 +3264,7 @@ namespace ModernVoicesReader
             Remember();
             loading = true;
             store.State.OpenedFile = file;
+            copiedText = null;
             box.Text = Regex.Replace(text, "\r?\n", "\r\n");   // (the box shows a line break only as CR LF)
             loading = false;
             finished = false;
@@ -3413,7 +3445,7 @@ namespace ModernVoicesReader
                 return;
             }
             savingWav = mp3 ? Path.Combine(Path.GetTempPath(), "ModernVoicesReader-" + Guid.NewGuid().ToString("N") + ".wav") : null;
-            Prepared whole = Cleaner.Prepare(box.Text, tidyBox.Checked);
+            Prepared whole = Cleaner.Prepare(box.Text, tidyBox.Checked, ScriptOf(box.Text).Hidden);
             int length = Math.Max(1, whole.Text.Length);
             try
             {
@@ -3595,6 +3627,7 @@ namespace ModernVoicesReader
                 lastClipboard = text; lastClipboardAt = DateTime.UtcNow;
             }
             LoadText(text, 0, "");
+            if (copiedJustNow) { copiedText = box.Text; }
             Play();
         }
 
@@ -3758,6 +3791,18 @@ namespace ModernVoicesReader
         public int Position { get { return position; } }
         public string BoxText { get { return box.Text; } }
         public void TestLoad(string text, int at) { LoadText(text, at, ""); }
+        // (0.26.0) As "Instantly read on copy" loads it (without reading); the tag name of the voice chosen; the text read.
+        public void TestCopied(string text) { LoadText(text, 0, ""); copiedText = box.Text; }
+        public string TestTagName
+        {
+            get
+            {
+                VoiceChoice now = CurrentVoice;
+                foreach (ScriptName n in scriptNames) { if (!n.Nickname && scriptVoices[n.Voice] == now) { return n.Name; } }
+                return "";
+            }
+        }
+        public string TestPrepared(int from) { return Cleaner.Prepare(box.Text, tidyBox.Checked, ScriptOf(box.Text).Hidden).Text.Substring(from); }
         public void TestType(string text) { box.SelectionStart = box.TextLength; box.SelectedText = text; }
         public bool CanUndo { get { return undoButton.Enabled; } }
         public bool CanRedo { get { return redoButton.Enabled; } }
@@ -4435,6 +4480,16 @@ namespace ModernVoicesReader
                 Check(laidOut == "Intro:\r\n\r\n\u2022 First\r\n\u2022 Second bold\r\n    \u2022 Nested\r\n\r\n1. One\r\n2. Two\r\n\r\nEnd.", "a formatted copy keeps its paragraphs, bullets and numbers");
                 Check(Cleaner.Prepare("\u2022 First\r\n\u2022 Second", true).Text == "First\r\nSecond", "bullets are not read out (with tidying on)");
                 Check(Files.SafeName("What: is/this? ") == "What is this", "a file name is made from a title");
+                // (0.26.0, voice tags stage 2) Tags and the "name: " of script lines are not read; places still map back.
+                List<ScriptName> albaOnly = Script.NamesOf("Alba (British)", 0, true, null);
+                string tags = "Hi.{alba}Hello {pitch 2} there.\r\nalba: Bye **now**.";
+                Prepared untagged = Cleaner.Prepare(tags, false, Script.Parse(tags, albaOnly, true, true).Hidden);
+                Prepared untaggedTidy = Cleaner.Prepare(tags, true, Script.Parse(tags, albaOnly, true, true).Hidden);
+                int byeAt = untagged.Text.IndexOf("Bye", StringComparison.Ordinal);
+                log.AppendLine("untagged: " + untagged.Text.Replace("\r\n", " / ") + "; tidied too: " + untaggedTidy.Text.Replace("\r\n", " / "));
+                Check(untagged.Text == "Hi. Hello  there.\r\nBye **now**." && untaggedTidy.Text == "Hi. Hello  there.\r\nBye now." &&
+                      byeAt >= 0 && tags.Substring(untagged.Original(byeAt), 3) == "Bye" && Cleaner.Prepare(tags, false, null).Text == tags,
+                    "voice tags and script lines' names are not read (a space kept between words); places map back to the text");
 
                 // The window, with nothing kept from before.
                 string data = Path.Combine(folder, "data");
@@ -4582,6 +4637,24 @@ namespace ModernVoicesReader
                     Check(form.Reading, "Pause keeps the reading");
                     form.Stop();
                     Check(!form.Reading && form.Position == paused && paused > 0, "Stop keeps the place (" + paused + ")");
+
+                    // (0.26.0, voice tags stage 2) A text with a tag and a script line naming this voice: they are not read,
+                    // the words are reported at their own places. Put in by "Instantly read on copy": tags read as text.
+                    string tagName = form.TestTagName;
+                    string tagged = "{" + tagName.ToLowerInvariant() + " pitch 1}Tagged words come first.\r\n" + tagName + ": Then a second line.";
+                    form.TestLoad(tagged, 0);
+                    string toRead = form.TestPrepared(0);
+                    form.Misplaced = 0;
+                    form.Play();
+                    WaitWhile(delegate { return form.Reading; }, 90);
+                    log.AppendLine("tagged text (voice '" + tagName + "') read as: " + toRead.Replace("\r\n", " / "));
+                    Check(tagName.Length > 0 && toRead == "Tagged words come first.\r\nThen a second line." && form.FirstWord == "Tagged" &&
+                          form.LastWord.StartsWith("line", StringComparison.Ordinal) && form.Misplaced == 0,
+                        "a tag and a script line are not read; words at their own places (first '" + form.FirstWord + "', last '" + form.LastWord + "', " + form.Misplaced + " misplaced)");
+                    form.TestCopied(tagged);
+                    Check(form.TestPrepared(0) == tagged, "text from \"Instantly read on copy\": tags are read as they are, not looked for");
+                    form.TestType(" More.");
+                    Check(form.TestPrepared(0) == "Tagged words come first.\r\nThen a second line. More.", "once that text is changed, its tags are looked for again");
 
                     // A file opened into the box; the text saved as sound.
                     form.OpenFile(word);
