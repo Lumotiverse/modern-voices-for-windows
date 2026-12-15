@@ -280,6 +280,7 @@ later additions (rhythm, expression, pauses) would use. (HE AGREED, 17:48: the b
 5. Config (0.26.3): the two ticks in Settings (Reader: "Script lines with voice names", "... with nicknames"; both
    on), Reader state keys + ReloadSettings; kit README and the Reader's help text describe tags and script lines.
 6. Polish (optional): tags shown grey in the box; the status line names the voice speaking.
+Decided (his call, 23:06): a tag's voice lasts only within its text; a new or cleared text with no tag reads with the dropdown's voice (as built). Known small gap (not fixed, offered): choosing the voice ALREADY shown in the dropdown does nothing (SelectedIndexChanged only), so it can't override a tag on Play.
 Decided (his yes, 17:48): the Reader's voice dropdown does NOT follow a tag's voice; it stays as chosen, so choosing
 in it is the clear "back to this voice". ALL DECISIONS MADE: start with stage 0 when he says go.
 
