@@ -8055,7 +8055,9 @@ namespace ModernVoicesConfig
                 int listRight = ui.WordList.PointToScreen(new Point(ui.WordList.Width, 0)).X;
                 int listLeft2 = ui.WordList.PointToScreen(Point.Empty).X, helpLeft = ui.WordHelp.PointToScreen(Point.Empty).X;
                 int toolsGap = ui.WordHelp.PointToScreen(Point.Empty).Y - ui.WordButtons.PointToScreen(new Point(0, ui.WordButtons.Height)).Y;
-                int toLeft = ui.WordTo.PointToScreen(Point.Empty).X, toRight = ui.WordTo.PointToScreen(new Point(ui.WordTo.Width, 0)).X;
+                // (Outer edges: a text box's PointToScreen is inside its 2 px border.)
+                Rectangle toBox = ui.WordTo.Parent.RectangleToScreen(ui.WordTo.Bounds);
+                int toLeft = toBox.Left, toRight = toBox.Right;
                 Control firstButton = ui.WordButtons.GetControlFromPosition(0, 0), lastButton = ui.WordButtons.GetControlFromPosition(3, 0);
                 int buttonsLeft = firstButton.PointToScreen(Point.Empty).X, buttonsRight = lastButton.PointToScreen(new Point(lastButton.Width, 0)).X;
                 int narrowest = int.MaxValue, widest = 0;
