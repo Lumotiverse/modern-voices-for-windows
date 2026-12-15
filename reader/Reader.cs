@@ -5058,9 +5058,9 @@ namespace ModernVoicesReader
                         Application.DoEvents();
                         form.Play();
                         WaitWhile(delegate { return form.Reading; }, 120);
-                        string again = form.TestHeard();
-                        Check(form.PickedAgain == pickedBefore + 1 && again == form.TestVoiceName(0),
-                            "the voice already chosen, chosen again in the list: it reads in place of the tag's voice (" + again + ")");
+                        string pickedHeard = form.TestHeard();
+                        Check(form.PickedAgain == pickedBefore + 1 && pickedHeard == form.TestVoiceName(0),
+                            "the voice already chosen, chosen again in the list: it reads in place of the tag's voice (" + pickedHeard + ")");
                         // (0.26.5) Script lines switched off in Settings: "name: " is read as text; tags still work.
                         form.TestScriptLines(false, false);
                         form.TestLoad(a + ": Hello.", 0);
