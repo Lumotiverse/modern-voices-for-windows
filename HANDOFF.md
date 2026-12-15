@@ -27,6 +27,7 @@ Left empty it reads "build (BRANCH, run by hand)". Pushes still show their commi
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
 ## State for a new chat (15 Dec 2026, ~17:45): 0.25.2 RELEASED (run 49595713428, all tests pass) (double-click resets exact; 0.25.1's preview buttons in it too)
+PLANNED, NOT BUILT: Reader voice tags and script lines (his spec, 15 Dec 17:23): see "PLANNED: Reader voice tags" below. Build only when he says go.
 
 ## Older state (15 Dec 2026, small hours): FIRST read "NEXT for a new chat" below (merge with new default pauses comma 200 / sentence 600, and comma artifacts at other Expression/Rhythm values). Branch `exact-words` 0.23.10 BUILT, all tests pass, HE CONFIRMED Ryan HQ works and Aru sounds good (Ryan HQ and other older Piper exports load with the switch on; see its section) on 0.23.9, all tests pass (one-go sentences with a comma "t" after the pause go in parts; his "sir't" on 0.23.8) on 0.23.8 (the comma's "t" cut out, his samples E; see its section) on top of 0.23.7 (stage 6c, exact word events, run 248, all tests pass); kit = run 252's artifact (https://github.com/Lumotiverse/modern-voices-for-windows/actions/runs/49446361362). NOT merged; main is 0.23.6 RELEASED (exact-gaps merged by his OK, fast-forward; release run 245). Next: his listening on Windows (Aru's commas with the switch file on) and watching the Reader's highlighting (6d), then merge exact-words. Before that: 0.23.6 (stage 6b) built (run 244); HIS LISTENING: both Aru and Jenny work; Jenny sounds better than before, Aru the same (expected: most of its sentences fall back to parts). Run titles fixed (build.yml `run-name`, see the top). Before that: branch `exact-timing` 0.23.5 RELEASED from main (exact-timing merged, fast-forward; switch off by default), he confirmed the cut-off first word fixed (100 ms lead-in; see its section). FLAKY TEST: "an ellipsis pauses three times the comma pause" failed again on main's first try (150 ms, 300 wanted; 2nd time, after 0.23.2's), passed on re-running the failed job; always exactly 150: worth finding why, 0.23.4 built, all tests pass (stage 4c done; his listening: own run sounds the same as sherpa; next: merge), 0.23.3 built, all tests pass (stage 4b), 0.23.2 built, all tests pass (stage 4a done: onnxruntime and espeak reached in 64- and 32-bit), 0.23.1 built (comma splitting back; see its section), 0.23.0 built (one go per sentence, exact comma pauses, dashes, lone words stressed; see its section; ask how it sounds), 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
@@ -48,6 +49,50 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## PLANNED: Reader voice tags and script lines (his spec, 15 Dec 2026 17:23; NOT BUILT, wait for his go)
+
+Purpose: write a conversation in the Reader and have the voices (and their settings) change automatically.
+Model: Fable to plan (touches the Reader's speaking loop, word highlighting, play-from-position and MP3 saving at
+once: the parts that break quietly); Opus 5.5 can then build it in stages from the plan. Tell him before starting.
+
+### What he asked for
+1. Script lines, each with its own tick on Config's Settings page (Reader section), BOTH ON BY DEFAULT:
+   - `alba: text` : a line starting with a voice's name and a colon is spoken by that voice.
+   - `nickname: text` : the same with a nickname (he renames voices' nicknames to match names already in a script).
+2. Tags in curly braces, ALWAYS ON (no tick), settings inside the same tag, in any order:
+   `{alba}`  `{nickname}`  `{alba pitch 1}`  `{alba pitch -2 speed 120}`  `{alba speed 120 pitch 3}`
+3. Settings and their ranges:
+   - speed 25-200 (%)          - pitch -6 to 6 (semitones)      - volume 1-100 (%: the voice's master volume,
+   - sentence 0-2000 (ms)      - comma 0-1000 (ms)              the slider at the top of the Voice Modifier)
+   - paragraph 0-3000 (ms)     - rhythm 0-150 (%)               - expression 0-100 (%)
+
+### Guard rails (agreed in discussion)
+- Only a tag/line naming a voice or nickname the person has, or a known setting word, counts. Anything else
+  (`{whatever}`, `a<b`, "Note: ...") is read as text, unchanged. (Curly braces chosen because ordinary prose almost
+  never uses them; <> [] / clash with web pages, code, maths, editorial notes, paths.)
+- Tags only in the Reader's text box, NOT in "Instantly read on copy" (copied text must not switch voices).
+- Tags and the "alba:" prefixes are not spoken and not highlighted (perhaps shown grey).
+
+### How (suggested in discussion)
+- The Reader splits the text at each tag/script line and speaks each piece with its own voice and settings, keeping
+  each piece's offsets into the box: highlighting, play from the cursor and MP3 saving keep working. Each voice change
+  starts a fresh model run (each speaker starts their line from their own natural pitch: wanted for dialogue, see the
+  Cori findings). Not SAPI XML for the whole text (offsets get hard), though the plumbing exists.
+- Existing plumbing: a program's SAPI pitch reaches the engine as 1 unit = 1 semitone (`run.pitch`, clamped +-6, plus
+  the voice's own Pitch, +-12 in all); SAPI rate/volume/silence too (`parts()` in lib.rs). Per-piece voice settings
+  that SAPI has no channel for (rhythm, expression, the pauses, master volume) need a way in: e.g. the Reader passing
+  overrides the engine reads for that piece (to design: a bookmark-style marker, a temp per-process override, ...).
+
+### Open questions to settle with him before building
+- Do the values replace the voice's own settings (speed 120 = Dictation speed 120%, comma 200 = a 200 ms comma) or
+  add to them? His ranges read as absolute values (replace), pitch as semitones from the voice's normal.
+- How long do settings last: until the next tag for any voice? Suggested: a voice change resets settings (+1 pitch for
+  Alba may not suit Jenny); a bare `{alba}` puts her back to normal.
+- Out-of-range values: clamp to the range (suggested) or ignore the setting?
+- Multi-speaker voices (Aru): by nickname, or `{aru 5}`?
+- A script line lasts to the end of its line only, then back to the voice chosen in the Reader?
+- Speed's meaning with the Reader's own speed control (multiply, or replace for that piece).
 
 ## 0.25.2 (15 Dec 2026, main): a double click on a slider's handle resets it exactly (Opus 5.5)
 
