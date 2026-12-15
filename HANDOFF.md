@@ -53,8 +53,9 @@ empty does it).
 ## PLANNED: Reader voice tags and script lines (his spec, 15 Dec 2026 17:23; NOT BUILT, wait for his go)
 
 Purpose: write a conversation in the Reader and have the voices (and their settings) change automatically.
-Model: Fable to plan (touches the Reader's speaking loop, word highlighting, play-from-position and MP3 saving at
-once: the parts that break quietly); Opus 5.5 can then build it in stages from the plan. Tell him before starting.
+Model: first thought Fable to plan; with only speed/pitch/volume (no engine change), Opus 5.5 in careful stages (it
+touches the Reader's speaking loop, highlighting, play-from-position and MP3 saving: the parts that break quietly).
+All his decisions are below: ready to build when he says go. Tell him the model before starting.
 
 ### What he asked for
 1. Script lines, each with its own tick on Config's Settings page (Reader section), BOTH ON BY DEFAULT:
@@ -92,20 +93,18 @@ once: the parts that break quietly); Opus 5.5 can then build it in stages from t
   Names can have spaces and digits, so parse by the longest voice name/nickname the tag starts with, then settings.
 - A voice set by a tag or script line STAYS (not just to the end of its line) until: another tag/script line
   changes it, the voice is chosen in the Reader's dropdown, or the Reader restarts.
-- FOR NOW only speed and pitch (rhythm, expression, sentence/comma/paragraph pauses and the master volume skipped:
-  possible additions later; they need a new way into the engine per piece of text, see "How" above).
-- Volume: skipped with the rest as he defined it (master volume). Option to put to him: SAPI's own volume channel
-  already reaches the engine (`run.volume`) and could serve as a "volume" setting now (scales the voice down from
-  its master level; can't go above it).
-
-### Still to confirm with him (suggested, he hasn't said)
-- A voice change resets speed/pitch to that voice's normal (+1 for Alba may not suit Jenny); a bare `{alba}` puts
-  her back to normal.
-- Out-of-range values clamped to the range (pitch 9 -> 6).
-- Reading from the cursor (or a later Read) part-way through: the last tag/script line before that point applies
-  (else a conversation started mid-way is read in the wrong voice). His "stays until the dropdown/restart" rule then
-  means the voice in force where reading stops carries on for text after it.
-- The Reader's own speed control: multiply a tag's speed, or replaced by it for that stretch.
+- FIRST VERSION: speed, pitch and volume only. Rhythm, expression and the sentence/comma/paragraph pauses are
+  possible additions later (they need a new way into the engine per piece of text, see "How" above).
+- Volume 1-100 (his yes, 17:39): through SAPI's own volume channel, which already reaches the engine (`run.volume`):
+  it scales the voice down from its master level (the Voice Modifier's top slider), never above it. Not the master
+  slider itself.
+- A voice change resets speed, pitch and volume to that voice's normal; a bare `{alba}` puts her back to normal.
+- Out-of-range values are clamped to the range (pitch 9 -> 6, speed 300 -> 200).
+- Reading from the cursor (or a later Read) part-way through: the last tag/script line before that point applies.
+- The Reader's speed slider MULTIPLIES a tag's speed (his reason: to speed the whole script up, raise the Reader's
+  slider). E.g. tag speed 120 with the Reader at 150% = 180%.
+- So with the engine untouched (speed, pitch and volume all have SAPI channels), the job is all in the Reader:
+  Opus 5.5 can likely build it in careful stages (told him; Fable no longer clearly needed).
 
 ## 0.25.2 (15 Dec 2026, main): a double click on a slider's handle resets it exactly (Opus 5.5)
 
