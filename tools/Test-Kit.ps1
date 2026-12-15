@@ -693,6 +693,10 @@ $inParts = @($allLog -split "`n" | Where-Object { $_ -match 'said in parts: no c
 $unmatched = @($allLog -split "`n" | Where-Object { $_ -match 'said in parts: \d+ breaks, the voice marked' })
 Check ($oneGo.Count -gt 0) ("exact gaps (stage 6b): sentences said in one go: {0}; in parts, no clean pause: {1}; breaks and marks differing: {2}" -f $oneGo.Count, $inParts.Count, $unmatched.Count)
 $oneGo + $inParts + $unmatched | Select-Object -First 12 | ForEach-Object { Write-Host "  $_" }
+# (0.23.8) A part said ending in a comma has the voice's "t" or hiss after its last word cut out (the comma ending check ran).
+$commaEndings = @($allLog -split "`n" | Where-Object { $_ -match 'comma ending \((Voiced|Hissing|Plosive)\)' })
+Check ($commaEndings.Count -gt 0) ("comma endings (0.23.8): parts ending in a comma looked at for a ""t"" after the word: {0} (cut: {1})" -f $commaEndings.Count, @($commaEndings | Where-Object { $_ -match 'ms cut' }).Count)
+$commaEndings | Select-Object -First 6 | ForEach-Object { Write-Host "  $_" }
 
 # (Read before Uninstall, which removes it since 0.18.23; shown at the end.)
 $engineLog = @(Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object {

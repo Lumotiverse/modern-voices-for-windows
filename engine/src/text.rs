@@ -765,6 +765,98 @@ pub fn through_pieces(p: usize, raw: &[(usize, usize)], out: &[(usize, usize)]) 
     out.last().map_or(0, |&(start, len)| start + len)
 }
 
+// --- (0.23.8) The comma's "t": some voices (Aru most) end a word before a comma with a "t", "d" or hiss ("sirt",
+// "patience't"); a full stop doesn't, but falls like a sentence's end. So the comma version is kept (its intonation)
+// and what comes after the word, inside the comma mark's own frames, is cut out (his choice, samples E, 15 Dec). ---
+
+/// (0.23.8) How the word before a , ; or : ends, for `comma_cut`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Ending {
+    /// A vowel, r, l, m, n...: its own fade-out is kept; cut where a hiss or a rise (the "t") starts.
+    Voiced,
+    /// s, sh, f, th, z...: its own hiss is kept, cut at the first silence after it (the closure before a "t").
+    Hissing,
+    /// p, t, k, b, d, g: left alone (its own release could be cut).
+    Plosive,
+}
+
+/// (0.23.8) How the word before `phonemes[mark]` (a , ; or :) ends: its last phoneme, stress marks, spaces, length
+/// marks and combining marks passed over. None when there is no word before it.
+pub fn ending_before(phonemes: &[char], mark: usize) -> Option<Ending> {
+    let last = phonemes[..mark.min(phonemes.len())].iter().rev()
+        .find(|&&c| !(c.is_whitespace() || matches!(c, '\u{2c8}' | '\u{2cc}' | '\u{2d0}' | '\u{2d1}' | '\u{300}'..='\u{36f}')))?;
+    Some(if "ptkbdg\u{294}".contains(*last) {
+        Ending::Plosive
+    } else if "f\u{3b8}s\u{283}hx\u{e7}v\u{f0}z\u{292}".contains(*last) {
+        Ending::Hissing
+    } else if matches!(last, ',' | ';' | ':' | '.' | '!' | '?') {
+        return None;
+    } else {
+        Ending::Voiced
+    })
+}
+
+/// (0.23.8) A 5 ms frame's loudness (root mean square) and how often it crosses zero (0 to 1: a hiss is high).
+fn frame_sound(f: &[f32]) -> (f32, f32) {
+    let rms = (f.iter().map(|s| s * s).sum::<f32>() / f.len().max(1) as f32).sqrt();
+    let sign = |x: f32| if x > 0.0 { 1 } else if x < 0.0 { -1 } else { 0 };
+    let crossings = f.windows(2).filter(|w| sign(w[0]) != sign(w[1])).count();
+    (rms, crossings as f32 / (f.len().max(2) - 1) as f32)
+}
+
+/// (0.23.8) Look no further than this past the comma mark's start.
+pub const COMMA_CUT_REACH_MS: u32 = 150;
+/// (0.23.8) The fade-out ending at the cut.
+pub const COMMA_CUT_FADE_MS: u32 = 10;
+
+/// (0.23.8) Where to cut a part said ending in a , ; or : (its mark's sound starting at `mark` in `audio`), so the
+/// voice's "t" or hiss after the word goes and the word itself stays. From the mark on, in 5 ms frames (loudness
+/// against the part's loudest): after a voiced ending, its fade-out and any silence are kept and the cut is where
+/// something starts again (audible, and a hiss or twice the quietest so far); after a hissing one, at its first
+/// silent frame (a fiftieth of the loudest). At most COMMA_CUT_REACH_MS on. None: nothing to cut (a plosive ending,
+/// the audio ends first, or after a hiss nothing audible follows).
+pub fn comma_cut(audio: &[f32], mark: usize, ending: Ending, sample_rate: u32) -> Option<usize> {
+    if ending == Ending::Plosive || mark >= audio.len() { return None; }
+    let n = (sample_rate * 5 / 1000).max(1) as usize;
+    let loud = audio.iter().fold(0f32, |m, s| m.max(s.abs()));
+    if loud <= 0.0 { return None; }
+    let reach = mark + (sample_rate * COMMA_CUT_REACH_MS / 1000) as usize;
+    let mut at = mark;
+    let mut low = f32::MAX;
+    while at + n <= audio.len() && at < reach {
+        let (rms, zcr) = frame_sound(&audio[at..at + n]);
+        let stop = match ending {
+            Ending::Hissing => rms <= loud / 50.0,
+            _ => {
+                low = low.min(rms);
+                rms > loud / 150.0 && (zcr > 0.3 || rms > 2.0 * low)
+            }
+        };
+        if stop { break; }
+        at += n;
+    }
+    match ending {
+        // (A faint hiss below a fiftieth is still cut, as in his samples E.)
+        Ending::Voiced => (at < audio.len()).then_some(at),
+        _ => audio[at.min(audio.len())..].iter().any(|s| s.abs() > loud / 50.0).then_some(at),
+    }
+}
+
+/// (0.23.8) `audio` faded out over `fade` samples up to `at`, and silent from there.
+pub fn cut_after(audio: &mut [f32], at: usize, fade: usize) {
+    let at = at.min(audio.len());
+    let from = at.saturating_sub(fade);
+    let len = (at - from).max(1) as f32;
+    for (i, s) in audio[from..at].iter_mut().enumerate() { *s *= 1.0 - (i as f32 + 1.0) / len; }
+    for s in &mut audio[at..] { *s = 0.0; }
+}
+
+/// (0.23.8) Whether a part's text ends in a , ; or : (closing quotes or brackets after it aside): the voice is given it
+/// with that mark, so the comma's "t" can follow its last word.
+pub fn ends_in_comma(text: &str) -> bool {
+    text.trim_end().trim_end_matches(['"', '\'', '\u{201d}', '\u{2019}', ')', ']', '}', '\u{bb}']).ends_with([',', ';', ':'])
+}
+
 /// Silence written after the last thing a Speak call says, in milliseconds: the voice's audio ends on
 /// the final phoneme's last sample, and audio devices and format converters often swallow the last few
 /// ms of a stream, taking a quiet final "s" or "t" with them. Piper's own program adds 200 ms after
@@ -1924,6 +2016,53 @@ mod tests {
         let (pieces, breaks) = one_go_pieces(&said, &parts);
         assert_eq!(pieces.len(), parts.len());
         assert_eq!(one_go_text(&said, &parts), (pieces.join(" "), breaks));
+    }
+
+    #[test]
+    fn comma_burst_cut() {
+        let ch = |s: &str| s.chars().collect::<Vec<char>>();
+        // "sir," -> sˈɜː, ; "patience," -> pˈeɪʃəns, ; "stack," -> stˈak,
+        assert_eq!(ending_before(&ch("s\u{2c8}\u{25c}\u{2d0}, "), 4), Some(Ending::Voiced));
+        assert_eq!(ending_before(&ch("p\u{2c8}e\u{26a}\u{283}\u{259}ns, "), 8), Some(Ending::Hissing));
+        assert_eq!(ending_before(&ch("st\u{2c8}ak, "), 5), Some(Ending::Plosive));
+        assert_eq!(ending_before(&ch(", "), 0), None);
+        assert!(ends_in_comma("Look sir,") && ends_in_comma("\"Fine,\" ") && ends_in_comma("a; ") && !ends_in_comma("sir.") && !ends_in_comma("wait-"));
+        // A vowel fading out from the mark, silence, then a hissy burst (the "t"): the fade-out kept, cut at the burst.
+        let vowel = |len: f32, amp: f32| (0..ms(len)).map(|i| amp * (i as f32 * 0.06).sin()).collect::<Vec<f32>>();
+        let burst = |len: f32| (0..ms(len)).map(|i| if i % 2 == 0 { 0.2 } else { -0.2 }).collect::<Vec<f32>>();
+        let mut a = vowel(300.0, 0.8);
+        let mark = a.len();
+        a.extend(vowel(20.0, 0.012)); // the fade-out, below a fiftieth but audible
+        a.extend(hush(40.0));
+        let t = a.len();
+        a.extend(burst(30.0));
+        a.extend(hush(50.0));
+        let cut = comma_cut(&a, mark, Ending::Voiced, HZ).unwrap();
+        assert!(cut.abs_diff(t) <= ms(5.0), "{cut} vs {t}");
+        // Hissing: its own hiss kept up to the silence, then the burst dropped.
+        let mut h = vowel(300.0, 0.8);
+        let mark = h.len();
+        h.extend(burst(40.0));
+        let quiet = h.len();
+        h.extend(hush(30.0));
+        h.extend(burst(20.0));
+        let cut = comma_cut(&h, mark, Ending::Hissing, HZ).unwrap();
+        assert!(cut.abs_diff(quiet) <= ms(5.0), "{cut} vs {quiet}");
+        // Silence to the end: only silence cut. A hiss with nothing after it: kept. A plosive: left alone.
+        let mut plain = vowel(300.0, 0.8);
+        let mark = plain.len();
+        plain.extend(hush(100.0));
+        assert!(comma_cut(&plain, mark, Ending::Voiced, HZ).is_none_or(|c| plain[c..].iter().all(|&s| s == 0.0)));
+        let mut hiss = vowel(300.0, 0.8);
+        let mark = hiss.len();
+        hiss.extend(burst(40.0));
+        hiss.extend(hush(60.0));
+        assert_eq!(comma_cut(&hiss, mark, Ending::Hissing, HZ), None);
+        assert_eq!(comma_cut(&a, mark, Ending::Plosive, HZ), None);
+        // Faded out up to the cut, silent after.
+        let mut b = vec![1.0f32; 100];
+        cut_after(&mut b, 60, 10);
+        assert!(b[49] == 1.0 && b[55] < 1.0 && b[59] < 0.11 && b[60..].iter().all(|&s| s == 0.0));
     }
 
     #[test]

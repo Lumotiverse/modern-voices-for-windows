@@ -171,6 +171,17 @@ impl Piper {
         out
     }
 
+    /// (0.23.8) The last , ; or : that espeak put in `made` (its last sentence), when nothing but spaces follows it:
+    /// where its sound starts in `Made::samples`, and how the word before it ends (`text::ending_before`).
+    pub fn final_mark(&self, made: &Made) -> Option<(usize, crate::text::Ending)> {
+        let s = made.sentences.iter().rev().find(|s| s.phonemes.iter().any(|c| !c.is_whitespace()))?;
+        let mark = s.phonemes.iter().rposition(|c| !c.is_whitespace())?;
+        if !matches!(s.phonemes[mark], ',' | ';' | ':') { return None; }
+        let id = self.id_of(&s.phonemes)[mark]?;
+        let ending = crate::text::ending_before(&s.phonemes, mark)?;
+        Some((*s.id_starts().get(id)?, ending))
+    }
+
     /// (0.23.7) A word said on its own: its phonemes (espeak's, as for a sentence; all its sentences joined).
     pub fn phonemize_word(&self, word: &str) -> Vec<char> {
         espeak::phonemize(word, &self.voice).concat()

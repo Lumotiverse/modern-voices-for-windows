@@ -193,6 +193,25 @@ impl Model {
         }
     }
 
+    /// (0.23.8) With the engine's own run only: a part said ending in a , ; or : has the voice's "t" or hiss after its
+    /// last word cut out (`comma_cut`, from the model's time for the mark), its intonation kept. A note for the log.
+    fn cut_comma_burst(&self, made: &mut piper::Made) -> Option<String> {
+        let Voicing::Own(own) = &self.tts else { return None };
+        let (mark, ending) = own.final_mark(made)?;
+        let rate = self.sample_rate;
+        let note = match comma_cut(&made.samples, mark, ending, rate) {
+            Some(at) => {
+                let fade = (rate * COMMA_CUT_FADE_MS / 1000) as usize;
+                let dropped = made.samples.len().saturating_sub(at);
+                cut_after(&mut made.samples, at, fade);
+                format!("comma ending ({ending:?}): {} ms cut, {} ms after the mark kept", dropped as u64 * 1000 / rate as u64,
+                    at.saturating_sub(mark) as u64 * 1000 / rate as u64)
+            }
+            None => format!("comma ending ({ending:?}): nothing cut"),
+        };
+        Some(note)
+    }
+
     /// (0.23.7, stage 6c) With the engine's own run only: where each of `words` (the words given to the voice for
     /// `made`, in order) is said in `made.samples`, as (start, end), from the model's own times for its phonemes:
     /// each word said on its own by espeak and its phonemes lined up with the text's (`align_words`); one that
@@ -997,6 +1016,14 @@ impl Engine_Impl {
             let audio = match made {
                 Some(mut made) => {
                     let spans = if exact { voice.model.word_spans(&made, &said_words(&text)) } else { None };
+                    // (0.23.8) The comma's "t" ("sirt", "patience't") cut out, with the own run.
+                    if exact && ends_in_comma(&text) {
+                        if let Some(note) = voice.model.cut_comma_burst(&mut made) {
+                            if log::enabled() {
+                                log::write(&format!("{} (speaker {}): {text:?}: {note}", voice.name, voice.speaker));
+                            }
+                        }
+                    }
                     let raw = &mut made.samples;
                     apply_loudness(raw, settings.peak, settings.boost);
                     // Said in parts: the silence where a part meets the next comes off (the gap replaces it).
