@@ -84,7 +84,8 @@ This program is a thin layer over years of work by people who actually know how 
   a star as well: it is where the hard part was done.
 - **Piper** (Michael Hansen and contributors) for the voices and the way of making them.
 - **eSpeak NG** (Jonathan Duddington, Reece H. Dunn and contributors) for pronunciation.
-- **sherpa-onnx** (the k2-fsa project) and **ONNX Runtime** (Microsoft) for running the voices.
+- **ONNX Runtime** (Microsoft) for running the voices, and **sherpa-onnx** (the k2-fsa project), which
+  supplies it and eSpeak NG ready built for Windows (and runs the voices when exact timing is switched off).
 - **Claude** (Anthropic) translated the parts written in other languages: each voice's preview text,
   the installer's note and the note on where to start.
 - **[PdfPig](https://github.com/UglyToad/PdfPig)** (UglyToad and contributors) for reading the
@@ -196,8 +197,10 @@ Think of it as an adapter between Windows and a modern AI voice.
 3. **Letters become sounds.** [eSpeak NG](https://github.com/espeak-ng/espeak-ng) turns spelling into
    phonemes, the individual sounds of speech, so that "though" and "tough" come out differently.
 4. **Sounds become audio.** The phonemes go into the voice: a neural network, in a file of about
-   60 MB, that produces the sound wave. [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and
-   [ONNX Runtime](https://github.com/microsoft/onnxruntime) run it.
+   60 MB, that produces the sound wave. The engine runs it itself, following Piper's own steps, with
+   [ONNX Runtime](https://github.com/microsoft/onnxruntime), which comes ready built inside
+   [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Running it itself tells the engine exactly when
+   each sound starts, so pauses go in exactly the right place and word highlighting is exact.
 5. **The audio goes back to Windows**, with your speed, pauses and volume applied, along with which
    word is being spoken, so that programs can follow along.
 

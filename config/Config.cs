@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.24.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.24.2.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1528,6 +1528,8 @@ namespace ModernVoicesConfig
 
     // The "Powered by" window is shown the first time Modern Voices Config opens: whether it has been
     // (kept with the theme; uninstalling removes it, so a new install shows the window again).
+    // (0.24.2, his ask) And again once after each update: "Welcomed" holds the version it was last shown for
+    // (it was "1"; any value but this version shows it).
     public static class Welcome
     {
         const string OurKey = @"Software\Modern Voices for Windows";
@@ -1537,7 +1539,7 @@ namespace ModernVoicesConfig
             {
                 try
                 {
-                    using (RegistryKey key = Registry.CurrentUser.OpenSubKey(OurKey)) { return key != null && Convert.ToString(key.GetValue("Welcomed")) == "1"; }
+                    using (RegistryKey key = Registry.CurrentUser.OpenSubKey(OurKey)) { return key != null && Convert.ToString(key.GetValue("Welcomed")) == App.VersionText; }
                 }
                 catch (Exception) { return true; }
             }
@@ -1545,7 +1547,7 @@ namespace ModernVoicesConfig
             {
                 try
                 {
-                    using (RegistryKey key = Registry.CurrentUser.CreateSubKey(OurKey)) { key.SetValue("Welcomed", value ? "1" : "0"); }
+                    using (RegistryKey key = Registry.CurrentUser.CreateSubKey(OurKey)) { key.SetValue("Welcomed", value ? App.VersionText : "0"); }
                 }
                 catch (Exception) { }
             }
@@ -1560,9 +1562,9 @@ namespace ModernVoicesConfig
         public Credit(string name, string by, string does, string link) { Name = name; By = by; Does = does; Link = link; }
         public static readonly Credit[] All = {
             new Credit("Spoken Players Engine", "f-rolf", "The Windows speech engine this program's engine is based on.", "https://github.com/f-rolf/spoken-players-voicepack"),
-            new Credit("Piper (Neural Voices)", "Michael Hansen and contributors", "The voices, and the way of making them.", "https://github.com/rhasspy/piper"),
+            new Credit("Piper (Neural Voices)", "Michael Hansen and contributors", "The voices, and the way of making them, which the engine follows to run them.", "https://github.com/rhasspy/piper"),
             new Credit("eSpeak NG", "Jonathan Duddington, Reece H. Dunn and contributors", "Works out how words are pronounced.", "https://github.com/espeak-ng/espeak-ng"),
-            new Credit("sherpa-onnx", "Xiaomi Corporation and the k2-fsa contributors", "Runs the voices.", "https://github.com/k2-fsa/sherpa-onnx"),
+            new Credit("sherpa-onnx", "Xiaomi Corporation and the k2-fsa contributors", "Supplies ONNX Runtime and eSpeak NG ready built for Windows, and runs the voices when exact timing is switched off.", "https://github.com/k2-fsa/sherpa-onnx"),
             new Credit("ONNX Runtime", "Microsoft Corporation", "Runs the voices' models.", "https://github.com/microsoft/onnxruntime"),
             new Credit("PdfPig", "UglyToad and contributors", "Reads the text of PDFs in the Reader.", "https://github.com/UglyToad/PdfPig"),
             new Credit("LAME", "The LAME Project", "Makes the Reader's MP3 files.", "https://lame.sourceforge.io") };
