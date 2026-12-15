@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.2.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.3.0")]
 
 namespace ModernVoicesConfig
 {
@@ -4921,8 +4921,8 @@ namespace ModernVoicesConfig
             TrayNoticeBox = SettingBox(reader, "Show a message when the Reader closes to the tray", null);
             AutoReadBox = SettingBox(reader, "Instantly read on copy", "Reads whatever you copy, in any program, as soon as you copy it.");
             TidyBox = SettingBox(reader, "Don't read links", "Leaves out links, code and the symbols of formatted text.");
-            // (0.26.2, his ask) The Reader's loading ahead can be switched off.
-            PreloadBox = SettingBox(reader, "Load voices ahead",
+            // (0.26.2, his ask) The Reader's loading ahead can be switched off. (0.26.3, his wording.)
+            PreloadBox = SettingBox(reader, "Preload voices into reader buffer",
                 "When a text changes voices, gets the next voices ready in the background so each starts without a wait. " +
                 "Turn it off if speech stutters on a slow PC.");
             ScreenWarningBox = SettingBox(reader, "Show the warning before Read screen", null);

@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.2.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.3.0")]
 
 namespace ModernVoicesReader
 {
@@ -3106,13 +3106,13 @@ namespace ModernVoicesReader
                 }
                 list.Add(new Segment { From = from, To = to, Voice = voice, Set = set });
             }
-            // (0.26.2, his ask) Where one voice hands over to another: the paragraph gap. The same voice with other
+            // (0.26.2, his ask) Where one voice hands over to another: (0.26.3, his ask) the sentence pause. The same voice with other
             // settings: the pause the text has there (a paragraph's after a line break, a sentence's after its end, else none).
             string original = box.Text;
             for (int k = 1; k < list.Count; k++)
             {
                 Segment before = list[k - 1], now = list[k];
-                if (before.Voice != now.Voice) { now.Gap = 2; continue; }
+                if (before.Voice != now.Voice) { now.Gap = 1; continue; }
                 int a = prepared.Original(before.To - 1), b = prepared.Original(now.From);
                 if (b > a && original.IndexOf('\n', a, Math.Min(original.Length, b) - a) >= 0) { now.Gap = 2; continue; }
                 string said = prepared.Text.Substring(before.From, before.To - before.From).TrimEnd(' ', '\t', '\r', '\n', '"', '\'', ')', '\u201D', '\u2019');
@@ -4901,9 +4901,9 @@ namespace ModernVoicesReader
                         WaitWhile(delegate { return form.Reading; }, 120);
                         string heard = form.TestHeard();
                         log.AppendLine("two voices, heard: " + heard + "; words found by looking: " + form.Refound);
-                        Check(heard == form.TestVoiceName(0) + " | " + form.TestVoiceName(1) + " mv:speed=150;pitch=-2;pause=paragraph | " + form.TestVoiceName(0) + " mv:pause=paragraph" &&
+                        Check(heard == form.TestVoiceName(0) + " | " + form.TestVoiceName(1) +  mv:speed=150;pitch=-2;pause=sentence | " + form.TestVoiceName(0) + " mv:pause=sentence" &&
                               form.FirstWord == "The" && form.LastWord.StartsWith("first", StringComparison.Ordinal) && form.Misplaced == 0 && !form.Reading,
-                            "a script line and tags: three pieces, each in its voice and settings, the paragraph gap at each change of voice (" + heard + "), first '" + form.FirstWord + "', last '" + form.LastWord + "', " + form.Misplaced + " misplaced");
+                            "a script line and tags: three pieces, each in its voice and settings, the sentence pause at each change of voice (" + heard + "), first '" + form.FirstWord + "', last '" + form.LastWord + "', " + form.Misplaced + " misplaced");
                         // (0.26.2) The second voice loaded ahead while the first spoke (the first not: it was speaking).
                         WaitWhile(delegate { return form.PreloadedCount == 0; }, 60);
                         string ahead = form.TestPreloaded();
@@ -4948,7 +4948,7 @@ namespace ModernVoicesReader
                         WaitWhile(delegate { return form.Reading; }, 120);
                         string afterPick = form.TestHeard();
                         // (Picked the first voice, which the next tag also names: one piece.)
-                        Check(pick == 0 ? afterPick == form.TestVoiceName(0) : afterPick == form.TestVoiceName(pick) + " | " + form.TestVoiceName(0) + " mv:pause=paragraph",
+                        Check(pick == 0 ? afterPick == form.TestVoiceName(0) : afterPick == form.TestVoiceName(pick) + " | " + form.TestVoiceName(0) + " mv:pause=sentence",
                             "a voice chosen in the list reads (no tag's settings) until the next tag (" + afterPick + ")");
                         form.TestPickVoice(0);
                     }
