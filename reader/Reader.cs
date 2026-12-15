@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.24.5.0")]
+[assembly: System.Reflection.AssemblyVersion("0.24.6.0")]
 
 namespace ModernVoicesReader
 {
@@ -1075,8 +1075,7 @@ namespace ModernVoicesReader
         public string OpenedFile = "";       // the file the box's text came from, while it is unchanged
         public bool ScreenWarningOff;        // "Do not display this warning again" was ticked (Read screen's warning)
         public bool KeepText;                // "Save text for next time?" was answered Yes as the Reader closed
-        public bool SaveOnClose = true;      // (before 0.18.12: "Save text on close" was ticked; read once into SaveText)
-        public string SaveText = "";         // "Save text on close": "Ask", "Always" or "Never" ("": not chosen yet)
+        public string SaveText = "Ask";      // "Save text on close": "Ask", "Always" or "Never"
         public string AudioKind = "mp3";     // what Save as audio last made: "mp3" or "wav"
         public float TextSize = 10.5f;       // the box's text size, in points (0.19.3; one of MainForm.TextSizes)
         public int[] Bounds = new int[0];
@@ -2650,8 +2649,7 @@ namespace ModernVoicesReader
             ApplyVolume();
             autoBox.Checked = s.AutoRead;
             tidyBox.Checked = s.Tidy;
-            // (A settings file from before 0.18.12 has only SaveOnClose: ticked was Ask, unticked Never.)
-            if (Array.IndexOf(SaveTextModes, s.SaveText) < 0) { s.SaveText = s.SaveOnClose ? "Ask" : "Never"; }
+            if (Array.IndexOf(SaveTextModes, s.SaveText) < 0) { s.SaveText = "Ask"; }
             saveChoice.SelectedIndex = Array.IndexOf(SaveTextModes, s.SaveText);
             int sizeAt = Array.IndexOf(TextSizes, s.TextSize);
             sizeChoice.SelectedIndex = sizeAt >= 0 ? sizeAt : Array.IndexOf(TextSizes, DefaultTextSize);
@@ -3388,8 +3386,8 @@ namespace ModernVoicesReader
             State now = new Store(store.Folder).State;
             State s = store.State;
             s.CloseToTray = now.CloseToTray; s.TrayNoticeOff = now.TrayNoticeOff; s.ScreenWarningOff = now.ScreenWarningOff;
-            s.AutoRead = now.AutoRead; s.Tidy = now.Tidy; s.SaveOnClose = now.SaveOnClose;
-            s.SaveText = Array.IndexOf(SaveTextModes, now.SaveText) >= 0 ? now.SaveText : (now.SaveOnClose ? "Ask" : "Never");
+            s.AutoRead = now.AutoRead; s.Tidy = now.Tidy;
+            s.SaveText = Array.IndexOf(SaveTextModes, now.SaveText) >= 0 ? now.SaveText : "Ask";
             bool was = loading;
             loading = true;
             try
@@ -4408,9 +4406,6 @@ namespace ModernVoicesReader
                     Check(never.BoxText == "" && never.SaveTextMode == "Never", "Never: closing keeps nothing");
                     never.SaveTextMode = "Ask";
                     Check(new Store(data).State.SaveText == "Ask", "set back to Ask in the Reader: kept too");
-                    // A settings file from before 0.18.12 ("Save text on close" unticked) reads as Never.
-                    State old = new State(); old.SaveOnClose = false;
-                    Check(Array.IndexOf(MainForm.SaveTextModes, old.SaveText) < 0, "an old settings file has no SaveText (read as Never when SaveOnClose was unticked, else Ask)");
                     never.Close();
                     never.Dispose();
                     again = new MainForm(new Store(data), true);

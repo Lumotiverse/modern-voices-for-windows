@@ -204,8 +204,7 @@ pub fn speaker_block(info: &str, speaker: i32) -> &str {
 /// A speaker's own pause offsets (+ or - ms on the pauses for every voice, since 0.19.13), from its
 /// block (`speaker_block`): Some(Some(offsets)) with `s_own_pauses` 1 (any the block leaves out is
 /// `voice`'s, the voice's own offsets), Some(None) with `s_own_pauses` 0 (the pauses for every voice,
-/// whatever the voice itself has), None when the block does not say (as the voice has it). The
-/// absolute `s_sentence_ms` and the like from before 0.19.13 are not read: such a speaker has 0 offsets.
+/// whatever the voice itself has), None when the block does not say (as the voice has it).
 pub fn speaker_pauses(block: &str, voice: Pauses) -> Option<Option<Pauses>> {
     let own = number(block, "s_own_pauses", -1.0);
     if own < 0.0 {
@@ -321,8 +320,7 @@ impl Pauses {
     }
 
     /// (0.19.13) A voice's own offsets, + or - ms on the pauses for every voice: the keys
-    /// sentence_add_ms, comma_add_ms, paragraph_add_ms of its settings (0 for any not set). The absolute
-    /// sentence_ms and the like a voice's file had before 0.19.13 are not read (his choice: reset to 0).
+    /// sentence_add_ms, comma_add_ms, paragraph_add_ms of its settings (0 for any not set).
     pub fn offsets(info: &str) -> Pauses {
         Pauses {
             sentence_ms: offset(info, "sentence_add_ms", 0.0),
@@ -356,9 +354,7 @@ pub fn global_speed(info: &str) -> f32 {
 /// (0.22.0, his ask) Two parts, set apart: `Vary::Expression` scales Piper's `noise_scale` (the sound:
 /// intonation, how a word is coloured) and `Vary::Rhythm` its `noise_w` (how long each sound lasts). Each
 /// is its own key (`expression_percent`, `rhythm_percent`; a voice's `own_expression_percent`...; a
-/// speaker's `s_own_expression_percent`...), and where it is not set, the one Voice variation from before
-/// 0.22.0 at the same level (`variation_percent`, `own_variation_percent`, `s_own_variation_percent`)
-/// stands for both: settings from before keep sounding the same.
+/// speaker's `s_own_expression_percent`...).
 pub const DEFAULT_EXPRESSION_PERCENT: f32 = 60.0;
 /// (0.24.0, his ask) Rhythm 65% by default (was 100%, as made): his best setting for Aru's commas.
 pub const DEFAULT_RHYTHM_PERCENT: f32 = 65.0;
@@ -375,11 +371,9 @@ impl Vary {
     }
 }
 
-/// The percentage `info` sets for `part` under `prefix` ("", "own_", "s_own_"): its own key, else the old
-/// variation key; below 0 when neither is set.
+/// The percentage `info` sets for `part` under `prefix` ("", "own_", "s_own_"); below 0 when not set.
 fn part_percent(info: &str, prefix: &str, part: Vary) -> f32 {
-    let own = number(info, &format!("{prefix}{}_percent", part.word()), -1.0);
-    if own >= 0.0 { own } else { number(info, &format!("{prefix}variation_percent"), -1.0) }
+    number(info, &format!("{prefix}{}_percent", part.word()), -1.0)
 }
 
 /// The setting for every voice (settings.json).
@@ -1624,10 +1618,6 @@ mod tests {
         let all = Pauses { sentence_ms: 500.0, comma_ms: 100.0, paragraph_ms: 1200.0 };
         // Added on, never below 0.
         assert_eq!(all.plus(o), Pauses { sentence_ms: 700.0, comma_ms: 60.0, paragraph_ms: 0.0 });
-        // A voice's file from before 0.19.13 (absolute gaps): read as no offsets at all.
-        let old = r#"{ "pauses": { "own_pauses": 1, "sentence_ms": 300, "comma_ms": 0, "paragraph_ms": 900 } }"#;
-        assert_eq!(Pauses::offsets(old), Pauses { sentence_ms: 0.0, comma_ms: 0.0, paragraph_ms: 0.0 });
-        assert_eq!(all.plus(Pauses::offsets(old)), all);
         // number() still refuses below 0; signed() takes it.
         assert_eq!(number(own, "comma_add_ms", 7.0), 7.0);
         assert_eq!(signed(own, "comma_add_ms", 7.0), -40.0);
@@ -1661,9 +1651,6 @@ mod tests {
         // Its pauses: its own (a gap it leaves out is the voice's), those for every voice, or as the voice has it.
         let voice = Pauses::offsets(info);
         assert_eq!(speaker_pauses(one, voice), Some(Some(Pauses { sentence_ms: -300.0, comma_ms: 0.0, paragraph_ms: 900.0 })));
-        // (Before 0.19.13 a speaker's gaps were absolute, s_sentence_ms: no longer read, so 0 on the voice's.)
-        let old = r#"{ "s_own_pauses": 1, "s_sentence_ms": 300, "s_comma_ms": 20, "s_paragraph_ms": 700 }"#;
-        assert_eq!(speaker_pauses(old, Pauses::offsets("")), Some(Some(Pauses { sentence_ms: 0.0, comma_ms: 0.0, paragraph_ms: 0.0 })));
         assert_eq!(speaker_pauses(speaker_block(info, 12), voice), Some(None));
         assert_eq!(speaker_pauses(speaker_block(info, 3), voice), None);
         assert_eq!(speaker_pauses("", voice), None);
@@ -1757,32 +1744,31 @@ mod tests {
         use Vary::{Expression as E, Rhythm as R};
         assert_eq!(variation("", E), 0.6);
         assert_eq!(variation("", R), 0.65);      // (0.24.0) 65% by default
-        // (Before 0.22.0) one value for both.
-        assert_eq!(variation(r#"{ "speed_percent": 100, "variation_percent": 100 }"#, E), 1.0);
-        assert_eq!(variation(r#"{ "variation_percent": 0 }"#, R), 0.0);
-        assert_eq!(variation(r#"{ "variation_percent": 400 }"#, E), 1.5);
-        // (0.22.0) Each its own, the old one where one is not set.
-        let split = r#"{ "variation_percent": 80, "expression_percent": 30 }"#;
+        assert_eq!(variation(r#"{ "speed_percent": 100, "expression_percent": 100 }"#, E), 1.0);
+        assert_eq!(variation(r#"{ "rhythm_percent": 0 }"#, R), 0.0);
+        assert_eq!(variation(r#"{ "expression_percent": 400 }"#, E), 1.5);
+        // (0.22.0) Each its own: one set, the other at its default.
+        let split = r#"{ "expression_percent": 30 }"#;
         assert_eq!(variation(split, E), 0.3);
-        assert_eq!(variation(split, R), 0.8);
+        assert_eq!(variation(split, R), 0.65);
         assert_eq!(variation(r#"{ "expression_percent": 0, "rhythm_percent": 120 }"#, E), 0.0);
         assert_eq!(variation(r#"{ "expression_percent": 0, "rhythm_percent": 120 }"#, R), 1.2);
         // A voice's own: only with its override on, and set.
-        assert_eq!(own_variation(r#"{ "own_variation_percent": 120, "pauses": { "own_pauses": 1 } }"#, E), Some(1.2));
-        assert_eq!(own_variation(r#"{ "own_variation_percent": 120, "pauses": { "own_pauses": 0 } }"#, R), None);
+        assert_eq!(own_variation(r#"{ "own_expression_percent": 120, "pauses": { "own_pauses": 1 } }"#, E), Some(1.2));
+        assert_eq!(own_variation(r#"{ "own_rhythm_percent": 120, "pauses": { "own_pauses": 0 } }"#, R), None);
         assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 } }"#, E), None);
-        assert_eq!(own_variation(r#"{ "own_variation_percent": 0, "pauses": { "own_pauses": 1 } }"#, R), Some(0.0));
+        assert_eq!(own_variation(r#"{ "own_rhythm_percent": 0, "pauses": { "own_pauses": 1 } }"#, R), Some(0.0));
         let own_split = r#"{ "pauses": { "own_pauses": 1 }, "own_rhythm_percent": 10 }"#;
         assert_eq!(own_variation(own_split, R), Some(0.1));
         assert_eq!(own_variation(own_split, E), None);
         // (The key for every voice is not found in a voice's own, nor the other way round.)
-        assert_eq!(variation(r#"{ "own_variation_percent": 120, "own_expression_percent": 10 }"#, E), 0.6);
+        assert_eq!(variation(r#"{ "own_expression_percent": 10 }"#, E), 0.6);
         assert_eq!(variation(r#"{ "own_rhythm_percent": 10 }"#, R), 0.65);
         assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 }, "expression_percent": 10 }"#, E), None);
         // A speaker's own (0.19.15): its block, ticked and set; unticked or not set: none; no block: the voice's.
-        let several = r#"{ "pauses": { "own_pauses": 1 }, "own_variation_percent": 90,
-  "speaker_2": { "s_own_pauses": 1, "s_own_variation_percent": 20 },
-  "speaker_3": { "s_own_pauses": 0, "s_own_variation_percent": 20 },
+        let several = r#"{ "pauses": { "own_pauses": 1 }, "own_expression_percent": 90, "own_rhythm_percent": 90,
+  "speaker_2": { "s_own_pauses": 1, "s_own_expression_percent": 20, "s_own_rhythm_percent": 20 },
+  "speaker_3": { "s_own_pauses": 0, "s_own_expression_percent": 20, "s_own_rhythm_percent": 20 },
   "speaker_4": { "s_own_pauses": 1 },
   "speaker_5": { "s_peak": 1 },
   "speaker_6": { "s_own_pauses": 1, "s_own_expression_percent": 40, "s_own_rhythm_percent": 70 } }"#;
@@ -1796,7 +1782,7 @@ mod tests {
         assert_eq!(speaker_variation(several, 6, R), Some(0.7));
         assert_eq!(speaker_variation("", 0, E), None);
         // (The voice's own key is not a speaker's, nor the other way round.)
-        assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 }, "speaker_2": { "s_own_variation_percent": 20 } }"#, E), None);
+        assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 }, "speaker_2": { "s_own_expression_percent": 20 } }"#, E), None);
         assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 }, "speaker_2": { "s_own_rhythm_percent": 20 } }"#, R), None);
     }
 

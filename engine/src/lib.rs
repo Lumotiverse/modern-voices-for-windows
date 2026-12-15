@@ -449,7 +449,7 @@ const NOISE_SCALE: f32 = 0.6;
 const NOISE_W: f32 = 0.65;
 /// How much of that variation is used, whatever sets it (a voice.json has its model's own, Piper's 0.667
 /// and 0.8 for most), is the settings file's Expression (noise_scale) and Rhythm (noise_w) (`text::variation`;
-/// without: Expression 60% (0.667 becomes 0.4), Rhythm 100% (0.22.1); one `variation_percent` for both before 0.22.0). A model is loaded with it, so a change is heard from the next time a
+/// without: Expression 60% (0.667 becomes 0.4), Rhythm 65% (0.24.0)). A model is loaded with it, so a change is heard from the next time a
 /// program takes up a voice (a model loaded with another amount is another model here).
 fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, speaker: i32) -> Option<Arc<Model>> {
     // (A voice that overrides the settings for every voice can have its own: its own settings file's; a
@@ -538,14 +538,13 @@ fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, spea
 
 /// (0.23.3, exact-timing stage 4b) The switch for the engine's own model run (piper.rs), looked for once per process.
 /// (0.23.4, stage 4c) On: every voice in the process is loaded and said with the own run, not sherpa-onnx.
-/// (0.24.0, his choice) ON by default; the file `exact-timing-off` beside engine.log (as `verbose` is) turns it off
-/// (sherpa-onnx's run, comma parts split as 0.23.1). The old `exact-timing` file means nothing now.
-/// (0.24.5, his name) The file is `MV-Speech-OFF` (Config's Settings, "Use legacy voice generation"); the old name
-/// `exact-timing-off` still counts, for a file Config hasn't renamed yet.
+/// (0.24.0, his choice) ON by default; the file `MV-Speech-OFF` beside engine.log (as `verbose` is) turns it off
+/// (sherpa-onnx's run, comma parts split as 0.23.1).
+/// (0.24.5, his name) The file is `MV-Speech-OFF` (Config's Settings, "Use legacy voice generation").
 fn exact_timing_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let off = log::folder().is_some_and(|folder| folder.join("MV-Speech-OFF").exists() || folder.join("exact-timing-off").exists());
+        let off = log::folder().is_some_and(|folder| folder.join("MV-Speech-OFF").exists());
         if off {
             log::write("MV-Speech: switched off (the file MV-Speech-OFF beside this log: Settings, legacy voice generation): voices said by sherpa-onnx");
         }
@@ -1362,9 +1361,6 @@ mod tests {
         assert_eq!(Settings::from(set), Settings { peak: 0.9, boost: 2.0, length_scale: 1.2, own_pauses: None });
         let own = r#"{ "pauses": { "own_pauses": 1, "sentence_add_ms": 300, "comma_add_ms": -20, "paragraph_add_ms": 900 } }"#;
         assert_eq!(Settings::from(own).own_pauses, Some(Pauses { sentence_ms: 300.0, comma_ms: -20.0, paragraph_ms: 900.0 }));
-        // (A voice's absolute gaps from before 0.19.13 are not read: ticked, it has no offsets.)
-        let old = r#"{ "pauses": { "own_pauses": 1, "sentence_ms": 300, "comma_ms": 0, "paragraph_ms": 900 } }"#;
-        assert_eq!(Settings::from(old).own_pauses, Some(Pauses { sentence_ms: 0.0, comma_ms: 0.0, paragraph_ms: 0.0 }));
         assert_eq!(Settings::from(""), Settings { peak: 0.0, boost: 1.0, length_scale: 1.0, own_pauses: None });
         assert_eq!(Settings::from(r#"{ "loudness": { "peak": 1.7, "boost": 1 } }"#).peak, 1.0);
         // A speaker's own: what its block sets, the voice's for the rest; a speaker without one, the voice's.

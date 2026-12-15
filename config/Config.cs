@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.24.5.0")]
+[assembly: System.Reflection.AssemblyVersion("0.24.6.0")]
 
 namespace ModernVoicesConfig
 {
@@ -123,27 +123,12 @@ namespace ModernVoicesConfig
     // ---------------------------------------------------------------- the Settings page's switches (0.24.4)
 
     // The engine's switches: files beside its log (%LOCALAPPDATA%\ModernVoices, where log.rs puts it): "verbose"
-    // logs every spoken line; "MV-Speech-OFF" (0.24.5, his name; was "exact-timing-off") has voices made by
-    // sherpa-onnx (legacy voice generation), not MV-Speech. The engine looks for "verbose" at each line, for
-    // "MV-Speech-OFF" (or the old name) once per program. Config renames an old file when it opens (Migrate).
-    // Windows' file names ignore case.
+    // logs every spoken line; "MV-Speech-OFF" (0.24.5, his name) has voices made by sherpa-onnx (legacy voice
+    // generation), not MV-Speech. The engine looks for "verbose" at each line, for "MV-Speech-OFF" once per program.
     public static class EngineSwitches
     {
         public const string Verbose = "verbose";
         public const string Legacy = "MV-Speech-OFF";
-        public const string OldLegacy = "exact-timing-off";      // (before 0.24.5)
-
-        // (0.24.5) An old "exact-timing-off" renamed to "MV-Speech-OFF", so a switch already on stays on.
-        public static void Migrate()
-        {
-            try
-            {
-                string old = Path.Combine(Folder, OldLegacy), now = Path.Combine(Folder, Legacy);
-                if (!File.Exists(old)) { return; }
-                if (File.Exists(now)) { File.Delete(old); } else { File.Move(old, now); }
-            }
-            catch (Exception) { }
-        }
         public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModernVoices");
 
         public static bool IsOn(string name)
@@ -162,12 +147,7 @@ namespace ModernVoicesConfig
                     Directory.CreateDirectory(Folder);
                     if (!File.Exists(file)) { File.WriteAllText(file, "Made by Modern Voices Config's Settings page.\r\n"); }
                 }
-                else
-                {
-                    if (File.Exists(file)) { File.Delete(file); }
-                    string old = name == Legacy ? Path.Combine(Folder, OldLegacy) : null;      // (0.24.5) the old name off too
-                    if (old != null && File.Exists(old)) { File.Delete(old); }
-                }
+                else if (File.Exists(file)) { File.Delete(file); }
                 return null;
             }
             catch (Exception e) { return e.Message; }
@@ -206,7 +186,7 @@ namespace ModernVoicesConfig
             return Load().TryGetValue(name, out value) && value is bool ? (bool)value : otherwise;
         }
 
-        // "Ask", "Always" or "Never" (a file from before 0.18.12 has only SaveOnClose: true was Ask, false Never).
+        // "Ask", "Always" or "Never" (Ask unless set).
         public static string SaveMode
         {
             get
@@ -214,8 +194,7 @@ namespace ModernVoicesConfig
                 Dictionary<string, object> all = Load();
                 object value;
                 string mode = all.TryGetValue("SaveText", out value) ? value as string : null;
-                if (Array.IndexOf(SaveModes, mode) >= 0) { return mode; }
-                return all.TryGetValue("SaveOnClose", out value) && value is bool && !(bool)value ? "Never" : "Ask";
+                return Array.IndexOf(SaveModes, mode) >= 0 ? mode : "Ask";
             }
         }
 
@@ -260,12 +239,6 @@ namespace ModernVoicesConfig
         public const double MaxBoost = 2.5;       // Boost's most (4 until 0.18.9)
         public const double DefaultBoost = 1.5;
         public static string PreviewText { get { return PreviewTexts.For("en"); } }
-        public const string OldPreviewText = "Speaking a preview of the selected voice, to hear how natural it sounds.\r\n" +
-            "Change the dictation speed, and 'Comma pause' values, to adjust the sound to your liking.\r\n" +
-            "Change the 'Paragraph gap', to adjust the wait before a new paragraph.";
-        public const string PreviewText0187 = "Speaking a preview of the selected voice, to hear how natural it sounds.\r\n" +
-            "You can change the volume, dictation speed, and 'pause' values, to modify each voice sound to your liking.\r\n" +
-            "Change the 'Paragraph gap', to adjust the wait time before a new paragraph starts.";
 
         public static string Folder, VoiceRoot, SettingsFolder, SettingsFile, DictionaryFile, Installer;
 
@@ -939,7 +912,7 @@ namespace ModernVoicesConfig
     // the settings folder: settings.json (speed, pauses and output volume for every voice), dictionary.txt
     // (pronunciation) and voices\<voice folder's name>.json, a voice's own settings (loudness, speed, its
     // own pauses). A voice's voice.json, in its folder (the installer's), has them as the voice was
-    // installed, and from before 0.12.0 as they were set then: what its own file sets comes first. Each
+    // installed: what its own file sets comes first. Each
     // file is written to a new one that then replaces the old, so the engine never reads half a file. The
     // installer's VoiceConvert.ps1 and the engine read them the same way: keep the three in step.
     public static class Store
@@ -1058,8 +1031,7 @@ namespace ModernVoicesConfig
         }
         public static Pauses GetPauses(string path) { return PausesOf(ReadAll(path)); }
         // (0.19.13) A voice's own pause offsets: Own (own_pauses), Stored (it has a pauses block), and the
-        // three offsets (sentence_add_ms, comma_add_ms, paragraph_add_ms; 0 where it says nothing). The
-        // absolute sentence_ms and the like a voice's file had before 0.19.13 are not read (reset, his choice).
+        // three offsets (sentence_add_ms, comma_add_ms, paragraph_add_ms; 0 where it says nothing).
         public static Pauses GetVoicePauses(string dir)
         {
             string text = VoiceText(dir);
@@ -1215,9 +1187,7 @@ namespace ModernVoicesConfig
         // How much of Piper's own variation the voices use, in % (100 is Piper's own; 60 unless set). The
         // engine loads a voice with it. (0.22.0, his ask) In two parts: "expression" (Piper's noise_scale: the
         // sound, its intonation) and "rhythm" (noise_w: how long each sound lasts), keys expression_percent and
-        // rhythm_percent (a voice's own_..., a speaker's s_own_...). Where one is not set, the one Voice
-        // variation from before (variation_percent, own_variation_percent, s_own_variation_percent) stands for
-        // both, as the engine reads them (text::variation): settings from before sound the same.
+        // rhythm_percent (a voice's own_..., a speaker's s_own_...), as the engine reads them (text::variation).
         // (0.22.1, his ask) Rhythm listed first (it is timing, beside the pauses), its default 100% (as made);
         // Expression's 60%.
         public static readonly string[] Parts = { "rhythm", "expression" };
@@ -1225,7 +1195,7 @@ namespace ModernVoicesConfig
         public static int VariationDefault(string part) { return part == "rhythm" ? RhythmDefault : ExpressionDefault; }
         static double? ReadPart(string text, string prefix, string part)
         {
-            return Read(text, prefix + part + "_percent") ?? Read(text, prefix + "variation_percent");
+            return Read(text, prefix + part + "_percent");
         }
         static void CheckAmount(double percent)
         {
@@ -1254,7 +1224,6 @@ namespace ModernVoicesConfig
         public static void SetVoiceVariation(string dir, string part, double percent)
         {
             CheckAmount(percent);
-            SplitOwnVariation(dir);
             SetGlobalNumber(App.VoiceFile(dir), "own_" + part + "_percent", percent);
         }
         // (0.19.15) Takes a voice's own out: it follows the one for all voices again.
@@ -1262,23 +1231,7 @@ namespace ModernVoicesConfig
         {
             string path = App.VoiceFile(dir);
             if (!File.Exists(path)) { return; }
-            SplitOwnVariation(dir);
             RemoveKey(path, "own_" + part + "_percent");
-        }
-        // (0.22.0) A voice's own Voice variation from before, written as its two parts (each that is not set
-        // already) and taken out, so that changing one part leaves the other as it was.
-        static void SplitOwnVariation(string dir)
-        {
-            string path = App.VoiceFile(dir);
-            if (!File.Exists(path)) { return; }
-            string text = ReadAll(path);
-            double? old = Read(text, "own_variation_percent");
-            if (!old.HasValue) { return; }
-            foreach (string part in Parts)
-            {
-                if (!Read(text, "own_" + part + "_percent").HasValue) { SetGlobalNumber(path, "own_" + part + "_percent", Math.Max(0, Math.Min(VariationLimit, old.Value))); }
-            }
-            RemoveKey(path, "own_variation_percent");
         }
         static void RemoveKey(string path, string key)
         {
@@ -1504,10 +1457,6 @@ namespace ModernVoicesConfig
             if (plain.Length == 0) { return true; }
             if (Plain(English) == plain) { return true; }
             foreach (string known in ByLanguage.Values) { if (Plain(known) == plain) { return true; } }
-            // (And the English texts of earlier versions; and any of these as they were before 0.18.8, without
-            // the empty line before their last.)
-            if (plain == Plain(App.OldPreviewText) || plain == Plain(App.PreviewText0187)) { return true; }
-            foreach (string known in ByLanguage.Values) { if (Plain(known).Replace("\n\n", "\n") == plain) { return true; } }
             return false;
         }
         static string Plain(string text) { return (text ?? "").Replace("\r", "").Trim(); }
@@ -2058,7 +2007,7 @@ namespace ModernVoicesConfig
                 Column = -1; Down = false;
                 string[] parts = (value ?? "").Split('|');
                 if (parts.Length != 2) { return; }
-                Column = Array.IndexOf(Names, parts[0] == "Windows default" ? "Default" : parts[0]);      // (renamed in 0.19.6)
+                Column = Array.IndexOf(Names, parts[0]);
                 Down = parts[1] == "down";
             }
         }
@@ -2813,7 +2762,6 @@ namespace ModernVoicesConfig
             BuildSpeedAndPauses(Pages[1]);
             BuildPronunciation(Pages[2]);
             BuildAddOrRemove(Pages[3]);
-            EngineSwitches.Migrate();
             BuildSettings(Pages[SettingsPage]);
 
             saveTimer = new Timer();
@@ -3007,8 +2955,6 @@ namespace ModernVoicesConfig
         public void RestoreColumnOrder()
         {
             string[] names = ListLayout.Get("VoiceColumns").Split(new char[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
-            // (A column renamed since: "Windows default" is "Default" from 0.19.6, so an order kept before is kept.)
-            for (int i = 0; i < names.Length; i++) { if (names[i] == "Windows default") { names[i] = "Default"; } }
             List<ColumnHeader> wanted = new List<ColumnHeader>();
             foreach (string name in names)
             {
@@ -7272,7 +7218,7 @@ namespace ModernVoicesConfig
             {
                 ListLayout.Override["VoiceSort"] = "Size|down";
                 ListLayout.Override["AddSort"] = "Download|up";
-                ListLayout.Override["VoiceColumns"] = "Nickname|Voice|Speaker|Gender|Accent|Windows default|Size";      // (as 0.19.5 and before kept it: still read)
+                ListLayout.Override["VoiceColumns"] = "Nickname|Voice|Speaker|Gender|Accent|Default|Size";
                 using (ConfigForm sortedFirst = new ConfigForm(everything, ids, Voices.UsEnglishTags))
                 {
                     sortedFirst.Show();
@@ -7652,24 +7598,6 @@ namespace ModernVoicesConfig
                     ui.SettingsButton.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(ui.SettingsButton, new object[] { EventArgs.Empty });
                     Settle(50);
                     Check(opened && noTabLit && filled && ui.PageIndex == settingsFrom, "the cog opens Settings (no tab lit, its values read from the files) and goes back to the tab that was open");
-                }
-                // (0.24.5) The old switch file exact-timing-off becomes MV-Speech-OFF (still on); switched off, neither is left.
-                {
-                    string realFolder = EngineSwitches.Folder;
-                    string trial = Path.Combine(Path.GetTempPath(), "mv-switch-test");
-                    try
-                    {
-                        Directory.CreateDirectory(trial);
-                        EngineSwitches.Folder = trial;
-                        string oldFile = Path.Combine(trial, EngineSwitches.OldLegacy), newFile = Path.Combine(trial, EngineSwitches.Legacy);
-                        File.WriteAllText(oldFile, "");
-                        EngineSwitches.Migrate();
-                        bool moved = File.Exists(newFile) && !File.Exists(oldFile) && EngineSwitches.IsOn(EngineSwitches.Legacy);
-                        File.WriteAllText(oldFile, "");
-                        bool offDone = EngineSwitches.Set(EngineSwitches.Legacy, false) == null && !File.Exists(newFile) && !File.Exists(oldFile);
-                        Check(moved && offDone, "an old exact-timing-off becomes MV-Speech-OFF (legacy still on); switched off, neither file is left");
-                    }
-                    finally { EngineSwitches.Folder = realFolder; try { Directory.Delete(trial, true); } catch (Exception) { } }
                 }
                 int applyPage = ui.PageIndex;
                 bool[] applyShown = new bool[4];
@@ -8104,7 +8032,7 @@ namespace ModernVoicesConfig
                 Check(allThree && PreviewTexts.ByLanguage.Count == Catalogue.Offered.Length + 1, "a preview text in each language offered, in three lines (an empty one before the last) with commas");
                 Check(PreviewTexts.For("de").StartsWith("Hier", StringComparison.Ordinal) && PreviewTexts.For("xx") == App.PreviewText &&
                     PreviewTexts.LanguageOfKey("de_DE-thorsten-medium") == "de" && PreviewTexts.IsOneOfThem(PreviewTexts.For("fr")) &&
-                    PreviewTexts.IsOneOfThem(App.OldPreviewText) && !PreviewTexts.IsOneOfThem("my own words"), "a voice's language picks its preview text; typed text is kept");
+                    PreviewTexts.IsOneOfThem(App.PreviewText) && !PreviewTexts.IsOneOfThem("my own words"), "a voice's language picks its preview text; typed text is kept");
                 // (0.22.2) The English text is the file's (made when missing): changed there, Config says that instead.
                 {
                     string file = PreviewTexts.FilePath;
@@ -8140,11 +8068,6 @@ namespace ModernVoicesConfig
                 ui.VariationBars["rhythm"].Value = 30;
                 ui.StopTimers(); ui.SaveGlobalSettings();
                 Check(Store.GetVariation(App.SettingsFile, "rhythm") == 30 && Store.GetVariation(App.SettingsFile, "expression") == 120, "Rhythm saved on its own (rhythm_percent)");
-                // A settings file from before 0.22.0: its one variation_percent stands for both.
-                string oldOnly = Path.Combine(Path.GetTempPath(), "mv_old_variation.json");
-                File.WriteAllText(oldOnly, "{ \"speed_percent\": 100, \"variation_percent\": 85 }");
-                Check(Store.GetVariation(oldOnly, "expression") == 85 && Store.GetVariation(oldOnly, "rhythm") == 85, "an old Voice variation (85%) is read as both Expression and Rhythm");
-                File.Delete(oldOnly);
                 ui.VariationBars["expression"].Value = (int)expressionWas;
                 ui.VariationBars["rhythm"].Value = (int)rhythmWas;
                 ui.StopTimers();
@@ -8372,19 +8295,6 @@ namespace ModernVoicesConfig
                     "the override section has its own Rhythm above Expression: untouched, none saved (" + (variationFirst.HasValue ? "saved " + variationFirst : "none") + "; shows those for all voices: " + variationAsAll +
                     " [" + variationStateFirst + "]); 22 snaps to " + variationSnapped +
                     "; Expression 20 saved as " + Store.GetVoiceVariation(dir, "expression") + ", Rhythm none of its own");
-                // (0.22.0) A voice's own Voice variation from before reads as both, and setting one keeps the other.
-                Store.ClearVoiceVariation(dir, "expression");
-                string voiceFile = App.VoiceFile(dir);
-                string voiceText = File.ReadAllText(voiceFile);
-                int lastBrace = voiceText.LastIndexOf('}');
-                bool anyKey = lastBrace > 0 && voiceText.Substring(0, lastBrace).Contains(":");
-                File.WriteAllText(voiceFile, lastBrace < 0 ? "{ \"own_variation_percent\": 45 }" :
-                    voiceText.Substring(0, lastBrace).TrimEnd() + (anyKey ? ", " : " ") + "\"own_variation_percent\": 45 " + voiceText.Substring(lastBrace));
-                bool oldBoth = Store.GetVoiceVariation(dir, "expression") == 45 && Store.GetVoiceVariation(dir, "rhythm") == 45;
-                Store.SetVoiceVariation(dir, "rhythm", 90);
-                string splitText = File.ReadAllText(voiceFile);
-                Check(oldBoth && Store.GetVoiceVariation(dir, "expression") == 45 && Store.GetVoiceVariation(dir, "rhythm") == 90 && !splitText.Contains("own_variation_percent"),
-                    "an old own Voice variation (45%) reads as both; Rhythm set to 90 keeps Expression at 45, the old key gone");
                 // (Tidied away, and the window told: else it holds them as the voice's own and saves them again later.)
                 ui.StopTimers();
                 Store.ClearVoiceVariation(dir, "expression");
@@ -8983,7 +8893,7 @@ namespace ModernVoicesConfig
 
             // The column order: as it was left last time (Nickname dragged to the left, after the speakers),
             // the last one filling the row.
-            ListLayout.Set("VoiceColumns", "Nickname|Voice|Speaker|Gender|Accent|Windows default|Size");
+            ListLayout.Set("VoiceColumns", "Nickname|Voice|Speaker|Gender|Accent|Default|Size");
             ui.RestoreColumnOrder();
             ui.FillLastColumn(list);
             bool nickFirst = list.Columns[ConfigForm.IconColumn].DisplayIndex == 0 && list.Columns[ConfigForm.NickColumn].DisplayIndex == 1 &&

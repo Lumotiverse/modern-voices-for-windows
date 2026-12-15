@@ -86,7 +86,7 @@ $Voices = @($Voices | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Tri
 . (Join-Path $Here 'VoiceConvert.ps1')
 . (Join-Path $Here 'Languages.ps1')
 
-$Version = '0.24.5'
+$Version = '0.24.6'
 $AppName = 'Modern Voices for Windows'      # its folders' and Start menu folder's name (kept: updates find them by it)
 $ProductName = 'Modern Voices'             # the program's name, where it is shown
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
@@ -525,53 +525,16 @@ function Protect-AppFolder {
 }
 
 # The settings folder: made, every user of the PC allowed to change what is in it (Modern Voices Config runs
-# without administrator rights), and the settings of a version before 0.12.0 (kept in the program's folder)
-# brought over. A voice's own settings from then are still in its voice.json, which is read where its own
-# file says nothing.
+# without administrator rights), and settings.json written with the defaults on a new install.
 function Initialize-SettingsFolder {
     New-Item (Join-Path $SettingsFolder 'voices') -ItemType Directory -Force | Out-Null
     & "$env:SystemRoot\System32\icacls.exe" $SettingsFolder /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
     if ($LASTEXITCODE) { throw "Could not set who may change $SettingsFolder (icacls: $LASTEXITCODE)." }
-    foreach ($name in @('settings.json', 'dictionary.txt')) {
-        $old = Join-Path $App $name
-        if (-not (Test-Path $old)) { continue }
-        $new = Join-Path $SettingsFolder $name
-        if (-not (Test-Path $new)) { Copy-Item $old $new }      # (a copy: it takes the new folder's permissions)
-        Remove-Item $old -Force
-    }
     if (-not (Test-Path $SettingsFile)) {
         Set-GlobalSpeed $SettingsFile $SpeedDefault
         Set-GlobalPauses $SettingsFile $PauseDefaults.Sentence $PauseDefaults.Comma $PauseDefaults.Paragraph
         Set-OutputVolume $SettingsFile 50      # (a new install starts at half: since 0.18.9)
     }
-    # (0.19.13) Once per install, marked by "pause_offsets": 1 in settings.json: the comma pause for every
-    # voice moves from the old default 60 ms to the new 100 (his choice: he never picked 60 himself; any
-    # other value stays). Voices' own pauses from before (absolute) are reset to none: Reset-OldOwnPauses
-    # changes only files still in the old form, so it runs every time.
-    $settingsText = [System.IO.File]::ReadAllText($SettingsFile, $script:PevUtf8)
-    if ($settingsText -notmatch '"pause_offsets"\s*:') {
-        $was = Get-Pauses $SettingsFile
-        if ($was.Comma -eq 60) { Set-GlobalPauses $SettingsFile $was.Sentence $PauseDefaults.Comma $was.Paragraph }
-        Set-GlobalNumber $SettingsFile 'pause_offsets' 1
-    }
-    # (0.24.0, his ask) New defaults for every voice: sentence 600 ms (was 500), comma 200 (was 100), Rhythm 65% (was
-    # 100). Once per install, marked by "defaults_024": 1: a value still exactly at its old default moves to the new
-    # one; any other value stays. A voice's or speaker's own (override) settings are never touched. Rhythm: its
-    # own key, or where it has none the old one Voice variation (variation_percent, which stood for both) at 100;
-    # with neither set, nothing is written (the engine's default is 65 now).
-    $settingsText = [System.IO.File]::ReadAllText($SettingsFile, $script:PevUtf8)
-    if ($settingsText -notmatch '"defaults_024"\s*:') {
-        $was = Get-Pauses $SettingsFile
-        $sentence = if ($was.Sentence -eq 500) { $PauseDefaults.Sentence } else { $was.Sentence }
-        $comma = if ($was.Comma -eq 100) { $PauseDefaults.Comma } else { $was.Comma }
-        if ($sentence -ne $was.Sentence -or $comma -ne $was.Comma) { Set-GlobalPauses $SettingsFile $sentence $comma $was.Paragraph }
-        $rhythm = [regex]::Match($settingsText, '"rhythm_percent"\s*:\s*' + $script:PevNumber)
-        $oneForBoth = [regex]::Match($settingsText, '"variation_percent"\s*:\s*' + $script:PevNumber)
-        $rhythmWas = if ($rhythm.Success) { $rhythm.Groups[1].Value } elseif ($oneForBoth.Success) { $oneForBoth.Groups[1].Value } else { '' }
-        if ($rhythmWas -eq '100') { Set-GlobalNumber $SettingsFile 'rhythm_percent' 65 }
-        Set-GlobalNumber $SettingsFile 'defaults_024' 1
-    }
-    Reset-OldOwnPauses (Join-Path $SettingsFolder 'voices')
 }
 
 # --- names --------------------------------------------------------------------------------------------
@@ -680,9 +643,8 @@ function Remove-Leftovers([string]$From, [string]$Into, [string]$Kind) {
 # and place), as their files are about to be replaced.
 function Close-OurPrograms {
     # (0.21.0) The Reader may be running hidden by the clock (no window to close): the new kit's Reader
-    # tells it to end (--quit; its text kept as "Save text on close" says, Ask: kept). An older Reader
-    # given --quit would open instead, so it is the kit's copy that is run. Then any Reader left (one
-    # before 0.21.0) is closed as before.
+    # tells it to end (--quit; its text kept as "Save text on close" says, Ask: kept). Then any Reader
+    # still running (one that didn't answer) is closed.
     $kitReader = Join-Path $Root 'reader\ModernVoicesReader.exe'
     if ((Test-Path $kitReader) -and @(Get-Process 'ModernVoicesReader' -ErrorAction SilentlyContinue).Count -gt 0) {
         Write-Host '  closing the Reader'
@@ -704,13 +666,6 @@ function Close-OurPrograms {
             [void]$config.CloseMainWindow()      # (it saves what it was changing; a Preview's process has no window)
             if (-not $config.WaitForExit(5000)) { $config.Kill(); [void]$config.WaitForExit(5000) }
         } catch { }
-    }
-    # (Before 0.11.0, Modern Voices Config was a window of PowerShell's.)
-    foreach ($shell in @(Get-Process 'powershell' -ErrorAction SilentlyContinue)) {
-        if ($shell.Id -ne $PID -and $shell.MainWindowTitle -like 'Modern Voices Config*') {
-            Write-Host '  closing Modern Voices Config'
-            try { [void]$shell.CloseMainWindow(); [void]$shell.WaitForExit(3000) } catch { }
-        }
     }
 }
 
@@ -867,10 +822,6 @@ function Register-Program {
     [System.IO.File]::WriteAllText((Join-Path $App 'Modern Voices Config.cmd'), "@start `"`" `"%~dp0config\ModernVoicesConfig.exe`"`r`n", (New-Object System.Text.ASCIIEncoding))
     Write-Launcher (Join-Path $App 'Modern Voices Repair.cmd') 'Install.ps1' '-Repair'
     Write-Launcher (Join-Path $App 'Modern Voices Test.cmd') 'Test.ps1' ''
-    # (As they were named before 0.9.7.)
-    foreach ($old in (Join-Path $App 'Repair.cmd'), (Join-Path $App 'Test voices.cmd'), (Join-Path $StartMenu 'Repair.lnk'), (Join-Path $StartMenu 'Test voices.lnk')) {
-        Remove-Item $old -Force -ErrorAction SilentlyContinue
-    }
     Write-Launcher (Join-Path $App 'Uninstall.cmd') 'Uninstall.ps1' '' -LeaveFolder
     $sizeKb = [int]((Get-ChildItem $App -Recurse -File | Measure-Object Length -Sum).Sum / 1KB)
     New-Item $OurKey -Force | Out-Null

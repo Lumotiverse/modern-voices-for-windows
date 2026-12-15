@@ -15,7 +15,7 @@
 #     every voice (the program's settings.json: "pauses": { "sentence_ms", "comma_ms", "paragraph_ms" },
 #     the silence added to the voice's own pause after a sentence, at a comma (0 = commas untouched)
 #     and at a line break, in milliseconds at rate 0 and 100% speed: faster speech, shorter gaps); a
-#     total below 0 is 0. A voice's absolute sentence_ms and the like from before 0.19.13 are not read.
+#     total below 0 is 0.
 #   "speaker_12": { "s_peak": 1, "s_boost": 1.5, "s_length_scale": 1, "s_own_pauses": 0, "s_sentence_add_ms": 0, ... }
 #     (in the voice's own settings file only) what speaker 12 of a voice of several speakers has of its
 #     own; a speaker without one is as the voice has it
@@ -141,7 +141,7 @@ function Format-Number([double]$Number) { return $Number.ToString('0.###', [Glob
 # it may write to, so that changing them needs no administrator. In it: settings.json (speed, pauses and
 # output volume for every voice), dictionary.txt (pronunciation) and voices\<voice folder's name>.json,
 # a voice's own settings (loudness, speed, its own pauses). A voice's voice.json, in its folder, has them
-# as the voice was installed (and, from before 0.12.0, as they were set then): what its own file sets
+# as the voice was installed: what its own file sets
 # comes first. The engine reads them the same way (it finds the folder by the settings file the voice's
 # token names); so does Modern Voices Config (Store, in config\Config.cs): keep the three in step.
 $script:UserData = Join-Path $env:ProgramData 'Modern Voices for Windows'
@@ -361,7 +361,7 @@ function Format-OffsetsBlock([double]$Sentence, [double]$Comma, [double]$Paragra
     return "`"pauses`": {`n    `"own_pauses`": $([int]$Own),`n    `"sentence_add_ms`": $(Format-Number $Sentence),`n    `"comma_add_ms`": $(Format-Number $Comma),`n    `"paragraph_add_ms`": $(Format-Number $Paragraph)`n  }"
 }
 # A voice's own pause offsets (by its folder): Own, Stored (it has a pauses block), Sentence, Comma,
-# Paragraph (+ or - ms; 0 where it says nothing, and for a block from before 0.19.13).
+# Paragraph (+ or - ms; 0 where it says nothing).
 function Get-VoicePauses([string]$Dir) {
     $text = Get-VoiceText $Dir
     $c = [Globalization.CultureInfo]::InvariantCulture
@@ -372,27 +372,6 @@ function Get-VoicePauses([string]$Dir) {
     }
     return [pscustomobject]@{ Own = ((& $read 'own_pauses') -ge 1); Stored = ($text -match '"pauses"\s*:')
         Sentence = (& $read 'sentence_add_ms'); Comma = (& $read 'comma_add_ms'); Paragraph = (& $read 'paragraph_add_ms') }
-}
-
-# (0.19.13, his choice) Own pauses saved before 0.19.13 were absolute (sentence_ms ...; a speaker's
-# s_sentence_ms ...): they are reset, not converted. Each voice's own settings file in $Folder whose
-# pauses block has no offsets gets own_pauses 0 and offsets 0; each speaker block with the old keys gets
-# s_own_pauses 0 and offsets 0. Files already in the new form are left alone, so it does nothing twice.
-function Reset-OldOwnPauses([string]$Folder) {
-    if (-not $Folder -or -not (Test-Path $Folder)) { return }
-    foreach ($file in @(Get-ChildItem -LiteralPath $Folder -Filter '*.json' -File -ErrorAction SilentlyContinue)) {
-        $text = [System.IO.File]::ReadAllText($file.FullName, $script:PevUtf8)
-        $was = $text
-        $block = [regex]::Match($text, '"pauses"\s*:\s*\{[^}]*\}')
-        if ($block.Success -and $block.Value -notmatch '_add_ms"') {
-            $text = $text.Substring(0, $block.Index) + (Format-OffsetsBlock 0 0 0 $false) + $text.Substring($block.Index + $block.Length)
-        }
-        $text = [regex]::Replace($text, '"s_own_pauses"\s*:\s*-?[\d.]+\s*,\s*"s_sentence_ms"\s*:\s*-?[\d.]+\s*,\s*"s_comma_ms"\s*:\s*-?[\d.]+\s*,\s*"s_paragraph_ms"\s*:\s*-?[\d.]+',
-            '"s_own_pauses": 0, "s_sentence_add_ms": 0, "s_comma_add_ms": 0, "s_paragraph_add_ms": 0')
-        # (Any old key left on its own, in a block written by hand: the engine ignores it; it is taken out.)
-        $text = [regex]::Replace($text, ',\s*"s_(sentence|comma|paragraph)_ms"\s*:\s*-?[\d.]+', '')
-        if ($text -ne $was) { Set-SettingsText $file.FullName $text }
-    }
 }
 
 # --- a speaker's own settings (a voice of several speakers; since 0.18.13) ------------------------------

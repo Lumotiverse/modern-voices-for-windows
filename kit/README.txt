@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.24.5
+Modern Voices (for Windows) 0.24.6
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -211,7 +211,7 @@ A voice can have its own (each speaker of a voice of several speakers likewise):
 tick "Override pauses and variation for the selected voice" and make its three pauses longer or shorter
 than the ones for all voices: each slider is + or - milliseconds on those ("no change" in the middle;
 a pause never goes below none), in steps of 10 ms. The sliders are greyed until it is ticked. Changes apply straight away,
-like volume. (Own pauses set before 0.19.13 were reset by the update.) Its Rhythm and Expression are
+like volume. Its Rhythm and Expression are
 used in place of those for all voices (20% means 20%); each speaker of a voice of several can have its own.
 Preview hears it straight away; a program that already has the voice open, after it is restarted. A
 speaker with an Expression or Rhythm of its own takes a little more memory while in use (another copy of its
@@ -228,7 +228,7 @@ and pauses tab's "speed_percent" and "pauses", and "output_percent") and, for ea
 changed, voices\<voice>.json ("loudness": peak and boost; "inference": length_scale, higher = slower;
 "pauses": its own; "speaker_<number>": what one speaker of a voice of several has of its own, the same
 names with s_ in front), if you'd rather edit them. A voice you haven't changed is as its voice.json in the
-install folder has it. (Before 0.12.0 all of these were in the install folder: updating moves them.)
+install folder has it.
 
 
 Pronunciation
