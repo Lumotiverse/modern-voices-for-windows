@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.25.3
+Modern Voices (for Windows) 0.25.4
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -125,7 +125,7 @@ as it now is (Enter in the box starts a new line, which gets the paragraph gap).
 beside the box: Play (the selected voice; press again to pause, and again to carry on), Stop, and
 Reset (the curved arrow), which puts the original preview text back. What you type there
 is forgotten when Config closes. To change the text it starts with for good, edit "Preview text.txt"
-in C:\ProgramData\Modern Voices for Windows with Notepad (empty it to have the original text back);
+in C:\ProgramData\Modern Voices with Notepad (empty it to have the original text back);
 voices of other languages keep their own text. While it speaks, its
 play button is a stop square: click it to stop. Clicking another voice's play button stops the one
 speaking and starts that one. Reset puts back 100%, 1.5x, 100%. Each installed speaker of a voice has its own row, each
@@ -227,7 +227,7 @@ The window opens no larger than the screen; a tab that doesn't fit in it scrolls
 scrolls the tab even over a slider (sliders move by dragging, clicking or the arrow keys). Preview
 (and Hear it) stops what it is saying when pressed again, as a voice's speaker does. Dictation speed goes from 25% to 200%.
 
-The settings live in the settings folder, C:\ProgramData\Modern Voices for Windows (every user of the
+The settings live in the settings folder, C:\ProgramData\Modern Voices (every user of the
 PC may change them, which is why Modern Voices Config needs no administrator): settings.json (the Speed
 and pauses tab's "speed_percent" and "pauses", and "output_percent") and, for each voice you have
 changed, voices\<voice>.json ("loudness": peak and boost; "inference": length_scale, higher = slower;

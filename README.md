@@ -175,7 +175,7 @@ Some things to know:
 Your rules are kept in plain text files, one per language, in:
 
 ```
-C:\ProgramData\Modern Voices for Windows\
+C:\ProgramData\Modern Voices\
 ```
 
 `dictionary.txt` holds the English rules, and `dictionary-de.txt` (German), `dictionary-fr.txt`

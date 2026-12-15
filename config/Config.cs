@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.25.3.0")]
+[assembly: System.Reflection.AssemblyVersion("0.25.4.0")]
 
 namespace ModernVoicesConfig
 {
@@ -228,12 +228,11 @@ namespace ModernVoicesConfig
 
     public static class App
     {
-        public const string Name = "Modern Voices";      // (the program's name; its folders and keys keep "Modern Voices for Windows")
-        // The folders' name (the settings folder's too: the engine, the installer and VoiceConvert.ps1 find it
-        // by it). NEVER Name: 0.18.15 and 0.18.16 made the settings folder from Name, so Config read and
-        // wrote C:\ProgramData\Modern Voices, a folder nothing else reads (fixed in 0.18.17).
-        public const string FolderName = "Modern Voices for Windows";
-        public const string StrayFolderName = "Modern Voices";
+        public const string Name = "Modern Voices";      // (the program's name; its registry keys keep "Modern Voices for Windows")
+        // (0.25.4, his ask) The settings folder's name: C:\ProgramData\Modern Voices (was "Modern Voices for Windows";
+        // the installer moves it once). The installer and VoiceConvert.ps1 name it the same; the engine is told
+        // where by each voice's token (SettingsFile).
+        public const string FolderName = "Modern Voices";
         public const string BaseUrl = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0";   // v1.0.0: the voices as tested
         public const double DefaultPeak = 1;      // Amplify at MAX ("off (default)" names the voice's own level, as Piper made it)
         public const double MaxBoost = 2.5;       // Boost's most (4 until 0.18.9)
@@ -274,35 +273,6 @@ namespace ModernVoicesConfig
             SettingsFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), FolderName);
             SettingsFile = Path.Combine(SettingsFolder, "settings.json");
             DictionaryFile = Path.Combine(SettingsFolder, "dictionary.txt");
-        }
-        // The settings folder 0.18.15 and 0.18.16 used by mistake: pronunciation rules added there are added
-        // to the real lists (once: its rules files are then deleted). Its other files (sliders, speed and
-        // pauses) are left where they are: the voices never used them, so the real folder's stay as heard.
-        public static string StrayFolder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), StrayFolderName); } }
-        public static int RescueStrayRules(string stray)
-        {
-            int added = 0;
-            try
-            {
-                if (!Directory.Exists(stray)) { return 0; }
-                foreach (string file in Directory.GetFiles(stray, "dictionary*.txt"))
-                {
-                    string real = Path.Combine(SettingsFolder, Path.GetFileName(file));
-                    List<Rule> have = Store.GetDictionary(real);
-                    bool off = Store.DictionaryOff(real);
-                    int before = have.Count;
-                    foreach (Rule rule in Store.GetDictionary(file))
-                    {
-                        bool known = false;
-                        foreach (Rule h in have) { if (h.From == rule.From && h.Whole == rule.Whole && h.Case == rule.Case) { known = true; break; } }
-                        if (!known) { have.Add(rule); }
-                    }
-                    if (have.Count > before) { Store.SetDictionary(real, have, off); added += have.Count - before; }
-                    File.Delete(file);
-                }
-            }
-            catch (Exception) { }
-            return added;
         }
         // The file of a language's pronunciation rules (as the engine names them): dictionary.txt for
         // English, dictionary-de.txt for German.
@@ -7445,12 +7415,10 @@ namespace ModernVoicesConfig
             Cursor.Current = Cursors.WaitCursor;
             List<Entry> catalogue = Catalogue.Load(out problem);
             Languages.TakeInstallChoice();
-            int rescued = App.RescueStrayRules(App.StrayFolder);
             List<string> installedIds = Voices.InstalledIds();
             bool usTags = Voices.UsEnglishTags;
             ConfigForm form = new ConfigForm(catalogue, installedIds, usTags);
             if (problem != null) { form.StatusLabel.Text = problem; }
-            else if (rescued > 0) { form.StatusLabel.Text = rescued + " pronunciation rule" + (rescued == 1 ? "" : "s") + " added in the last version moved to the list the voices use."; }
             form.Shown += delegate
             {
                 Application.UseWaitCursor = false;
@@ -9000,29 +8968,8 @@ namespace ModernVoicesConfig
                 foreach (ListViewItem row in ui.WordList.Items) { if (!row.Checked) { offShown++; } }
                 Check(ui.WordList.Items.Count == rulesBefore && offShown == offBefore,
                     "the Pronunciation list shows the dictionary's " + rulesBefore + " rules (" + offShown + " switched off), and opening the tab changes none");
-                // (0.18.17) The settings folder is the one the engine reads (0.18.15 made it from the program's new
-                // name), and rules added in the mistaken one are moved to the real list, once.
-                string realRules = App.DictionaryFile;
-                string rulesWere = File.Exists(realRules) ? File.ReadAllText(realRules, new UTF8Encoding(false)) : null;
-                string stray = Path.Combine(Path.GetTempPath(), "mv-stray-settings");
-                try
-                {
-                    Directory.CreateDirectory(stray);
-                    List<Rule> strayRules = new List<Rule>(Store.GetDictionary(realRules));
-                    strayRules.Add(new Rule { On = true, Whole = true, Case = false, From = "Strayword", To = "stray word" });
-                    Store.SetDictionary(Path.Combine(stray, "dictionary.txt"), strayRules);
-                    int moved = App.RescueStrayRules(stray);
-                    int movedAgain = App.RescueStrayRules(stray);
-                    List<Rule> nowReal = Store.GetDictionary(realRules);
-                    Check(App.SettingsFolder.EndsWith("\\Modern Voices for Windows", StringComparison.OrdinalIgnoreCase) && moved == 1 && movedAgain == 0 &&
-                        nowReal.Count == rulesBefore + 1 && !File.Exists(Path.Combine(stray, "dictionary.txt")),
-                        "the settings folder is " + App.SettingsFolder + "; a rule added in 0.18.15's mistaken folder is moved to the real list (" + moved + "), once (" + movedAgain + ")");
-                }
-                finally
-                {
-                    if (rulesWere != null) { File.WriteAllText(realRules, rulesWere, new UTF8Encoding(false)); } else { try { File.Delete(realRules); } catch (Exception) { } }
-                    try { Directory.Delete(stray, true); } catch (Exception) { }
-                }
+                // (0.25.4, his ask) The settings folder is C:\ProgramData\Modern Voices.
+                Check(App.SettingsFolder.EndsWith("\\Modern Voices", StringComparison.OrdinalIgnoreCase), "the settings folder is " + App.SettingsFolder);
                 ui.WordFrom.Text = " Niamh "; ui.WordTo.Text = "Neev";
                 ui.SaveWord();
                 List<Rule> added = Rules("Niamh");

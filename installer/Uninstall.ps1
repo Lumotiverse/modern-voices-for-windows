@@ -69,7 +69,7 @@ try {
         if (Test-Path $key) { Remove-Item $key -Recurse -Force }
     }
     # The settings: speed, pauses, output volume, pronunciation rules, each voice's own.
-    $settingsFolder = Join-Path $env:ProgramData $AppName
+    $settingsFolder = Join-Path $env:ProgramData 'Modern Voices'      # (0.25.4: the settings folder's own name)
     if (Test-Path $settingsFolder) { Remove-Item $settingsFolder -Recurse -Force -ErrorAction SilentlyContinue }
     # The Reader's texts and place, and the theme chosen (this Windows user's).
     $readerData = Join-Path $env:APPDATA 'Modern Voices Reader'

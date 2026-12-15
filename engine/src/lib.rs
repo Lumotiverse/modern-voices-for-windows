@@ -1401,8 +1401,8 @@ mod tests {
         // (0.25.0) Pitch: up to 6 semitones either way; a speaker's own is not the voice's.
         assert_eq!(Settings::from(r#"{ "pitch": { "pitch_semitones": -9 } }"#).pitch, -6.0);
         assert_eq!(Settings::from(r#"{ "speaker_2": { "s_pitch_semitones": 3 } }"#).pitch, 0.0);
-        assert_eq!(own_file(r"C:\ProgramData\Modern Voices for Windows\settings.json", r"C:\Program Files\Modern Voices for Windows\voices\en_GB-alba-medium"),
-            std::path::PathBuf::from(r"C:\ProgramData\Modern Voices for Windows\voices\en_GB-alba-medium.json"));
+        assert_eq!(own_file(r"C:\ProgramData\Modern Voices\settings.json", r"C:\Program Files\Modern Voices for Windows\voices\en_GB-alba-medium"),
+            std::path::PathBuf::from(r"C:\ProgramData\Modern Voices\voices\en_GB-alba-medium.json"));
         assert_eq!(Global::from(r#"{ "output_percent": 25 }"#).output, 0.25);
     }
 

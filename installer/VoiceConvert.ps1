@@ -146,7 +146,7 @@ function Format-Number([double]$Number) { return $Number.ToString('0.###', [Glob
 # as the voice was installed: what its own file sets
 # comes first. The engine reads them the same way (it finds the folder by the settings file the voice's
 # token names); so does Modern Voices Config (Store, in config\Config.cs): keep the three in step.
-$script:UserData = Join-Path $env:ProgramData 'Modern Voices for Windows'
+$script:UserData = Join-Path $env:ProgramData 'Modern Voices'      # (0.25.4: was 'Modern Voices for Windows')
 function Get-VoiceFile([string]$Dir) {
     return (Join-Path $script:UserData ('voices\' + (Split-Path $Dir -Leaf) + '.json'))
 }

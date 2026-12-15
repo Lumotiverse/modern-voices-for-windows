@@ -86,7 +86,7 @@ $Voices = @($Voices | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Tri
 . (Join-Path $Here 'VoiceConvert.ps1')
 . (Join-Path $Here 'Languages.ps1')
 
-$Version = '0.25.3'
+$Version = '0.25.4'
 $AppName = 'Modern Voices for Windows'      # its folders' and Start menu folder's name (kept: updates find them by it)
 $ProductName = 'Modern Voices'             # the program's name, where it is shown
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
@@ -104,7 +104,7 @@ function Set-AppPaths([string]$Path) {
 }
 # The settings people change (speed, pauses, output volume, pronunciation, each voice's own) are kept apart
 # from the program, where changing them needs no administrator: see $UserData in VoiceConvert.ps1.
-$SettingsFolder = Join-Path $env:ProgramData $AppName
+$SettingsFolder = Join-Path $env:ProgramData 'Modern Voices'      # (0.25.4, his ask: was ...\Modern Voices for Windows)
 $SettingsFile = Join-Path $SettingsFolder 'settings.json'
 $DictionaryFile = Join-Path $SettingsFolder 'dictionary.txt'
 

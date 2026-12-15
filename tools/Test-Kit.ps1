@@ -102,7 +102,7 @@ $PS32 = "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe"
 $albaDir = Join-Path $App 'voices\en_GB-alba-medium'
 $albaName = 'Alba (British)'
 # The settings folder: what people change is kept here, where changing it needs no administrator.
-$Data = Join-Path $env:ProgramData 'Modern Voices for Windows'
+$Data = Join-Path $env:ProgramData 'Modern Voices'      # (0.25.4: was 'Modern Voices for Windows')
 $settingsFile = Join-Path $Data 'settings.json'
 $rulesFile = Join-Path $Data 'dictionary.txt'
 
