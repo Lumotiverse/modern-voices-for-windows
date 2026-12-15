@@ -259,13 +259,16 @@ Step 'Pauses: measured gaps'
 $maleName = 'Northern English Male (British)'
 function Measure-Speech([string]$Voice, [string]$Text, [int]$Rate = 0) {
     $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Text))
+    # (0.24.3) When it started: Windows reuses process ids, so the log lines of this measurement are those of its id
+    # written from then on (an earlier process with the same id added its words once: 15 for 6).
+    $started = (Get-Date).AddSeconds(-1)
     $line = & $PS64 -NoProfile -ExecutionPolicy Bypass -File (Join-Path $App 'installer\Test.ps1') -Measure $Voice -TextBase64 $b64 -Rate $Rate 2>&1 |
         Where-Object { ([string]$_).StartsWith('{') } | Select-Object -First 1
     Write-Host "    measured ($Voice, rate $Rate): $line" -ForegroundColor DarkGray
     $r = $line | ConvertFrom-Json
     $longest = if (@($r.gaps).Count) { (@($r.gaps) | Measure-Object -Maximum).Maximum } else { 0 }
     return [pscustomobject]@{ Seconds = [double]$r.seconds; Longest = [double]$longest; Tail = [double]$r.tail; Gaps = @($r.gaps)
-        GapEnds = @($r.gap_ends); WordMs = @($r.word_ms); Pid = [int]$r.pid }
+        GapEnds = @($r.gap_ends); WordMs = @($r.word_ms); Pid = [int]$r.pid; Started = $started }
 }
 function Check-Added([string]$What, $Without, $With, [double]$Expected, [double]$Slack) {
     # Without the gap, the silence where it goes can be too short to be counted as one (then there is one
@@ -352,7 +355,10 @@ Check-Added 'comma gap 600 ms (in one go where the voice pauses cleanly, else in
 # within about one frame (+/- 15 ms). And "watch", after the 600 ms comma gap, where the sound starts again.
 function Get-LoggedWords($Measured) {
     $lines = @(Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName } |
-        ForEach-Object { if ($_ -match ('\[' + $Measured.Pid + ':') -and $_ -match 'word events \(ms in the stream\): (.*)$') { $Matches[1] } })
+        ForEach-Object {
+            if ($_ -match ('^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.\d+ \[' + $Measured.Pid + ':') -and
+                [datetime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) -ge $Measured.Started.AddSeconds(-1) -and
+                $_ -match 'word events \(ms in the stream\): (.*)$') { $Matches[1] } })
     return @($lines | ForEach-Object { $_ -split ' \| ' } | ForEach-Object {
         $at = $_.LastIndexOf('@'); [pscustomobject]@{ Word = $_.Substring(0, $at); Ms = [double]$_.Substring($at + 1) } })
 }

@@ -56,6 +56,9 @@ empty does it).
 2. His ask (07:05): the Reader opened on Windows' default voice, not the one he chose last. `StartVoiceIndex` now: the
    voice used last (State.Voice, token or name) if still listed; else Windows' default; else the first. Self-test: no
    voice used before -> default; last used -> it; last used gone -> default.
+3. Test-Kit flake found on main's run 49485941130: word events counted by process id picked up an earlier process with
+   the same (reused) id ("15 words logged for 6"). Measure-Speech now records when it started; Get-LoggedWords takes only
+   that id's lines from then on (1 s slack; the engine log is local time, as Get-Date).
 
 ## 0.24.2 (15 Dec 2026): "Powered by" once after each update; credits say what runs the voices now (Opus 5.5)
 
