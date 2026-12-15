@@ -4901,7 +4901,7 @@ namespace ModernVoicesReader
                         WaitWhile(delegate { return form.Reading; }, 120);
                         string heard = form.TestHeard();
                         log.AppendLine("two voices, heard: " + heard + "; words found by looking: " + form.Refound);
-                        Check(heard == form.TestVoiceName(0) + " | " + form.TestVoiceName(1) +  mv:speed=150;pitch=-2;pause=sentence | " + form.TestVoiceName(0) + " mv:pause=sentence" &&
+                        Check(heard == form.TestVoiceName(0) + " | " + form.TestVoiceName(1) + " mv:speed=150;pitch=-2;pause=sentence | " + form.TestVoiceName(0) + " mv:pause=sentence" &&
                               form.FirstWord == "The" && form.LastWord.StartsWith("first", StringComparison.Ordinal) && form.Misplaced == 0 && !form.Reading,
                             "a script line and tags: three pieces, each in its voice and settings, the sentence pause at each change of voice (" + heard + "), first '" + form.FirstWord + "', last '" + form.LastWord + "', " + form.Misplaced + " misplaced");
                         // (0.26.2) The second voice loaded ahead while the first spoke (the first not: it was speaking).
