@@ -62,7 +62,8 @@ Aru 0 0/29, Aru 7 0/26, Aru 3 4/24, one "sight, the"): so those now get the chec
    returns Err("the next word starts with a hiss at a break") for a flagged break; the burst check runs for all others.
    `is_hissing` still serves comma_cut's endings. Unit test in `one_go_cuts_in_quiet_runs`.
 2. Test-Kit: Alba "Look at the fox, she said." (word events checked) and a log check that it went in parts for that reason.
-NOT addressed: "broom'd" (a voiced ending): item 2 of NEXT below, still to measure (grid of Expression/Rhythm).
+HIS LISTENING (05:53): fox right at Rhythm 65% and 100%; no "broom'd" heard again. He said push to main.
+NOT addressed: "broom'd" (a voiced ending): item 2 of NEXT below, still to measure (grid of Expression/Rhythm). (not heard again in his test: low priority.)
 Aru has speakers 0-11: his "Aru 12" is probably sid 11 (1-based numbering?): check if it matters.
 
 ## 0.24.0 (15 Dec 2026, branch `exact-words`, then merged): own run ON by default; new default pauses and Rhythm (Opus 5.5)
