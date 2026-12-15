@@ -47,7 +47,25 @@ What changed across them, newest first, is in the sections below; the main thing
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
 
-## NEXT for a new chat (his asks, 15 Dec 2026 03:05; nothing built yet)
+## 0.24.0 (15 Dec 2026, branch `exact-words`, then merged): own run ON by default; new default pauses and Rhythm (Opus 5.5)
+
+His answers (03:22): version 0.24.0; the own run ON by default ("even not perfect, way better than 22.2"); Speed & Pauses
+defaults sentence 600 ms (was 500), comma 200 (was 100), paragraph 1200, Rhythm 65% (was 100) for every voice; voices'
+and speakers' overrides never touched (he has none active).
+1. Engine: `exact_timing_on` now true unless the file `exact-timing-off` is beside engine.log (log line "exact timing:
+   switched off ..."); the old `exact-timing` file means nothing. text.rs DEFAULT_PAUSES 600/200/1200,
+   DEFAULT_RHYTHM_PERCENT 65 (unit test `variation_setting` expects 0.65).
+2. Config Store SentenceDefault 600, CommaDefault 200, RhythmDefault 65, the defaults note. VoiceConvert $PauseDefaults.
+3. Install.ps1 `Initialize-SettingsFolder`: once, marked `"defaults_024": 1` in settings.json, a global value still
+   exactly at its old default moves: sentence 500 -> 600, comma 100 -> 200 (after 0.19.13's 60 -> 100, so 60 -> 200),
+   rhythm_percent 100 -> 65 (or, with no rhythm_percent, an old variation_percent of 100 -> rhythm_percent 65; with
+   neither, nothing written: the engine's default is 65). A new install gets the mark too.
+4. Test-Kit: no switch file made (removes any exact-timing-off); fresh settings.json 600/200, no rhythm_percent, both
+   marks; restores rhythm to 65 after its tests; new check that exact-timing-off makes sherpa speak ("switched off" in
+   the log); the update check now: 500/60/1300 + rhythm 100, no marks -> 600/200/1300, rhythm 65, both marks.
+5. kit README: defaults, comma text (one go where clean), Rhythm 65%, the exact-timing-off file under troubleshooting.
+
+## NEXT for a new chat (his asks, 15 Dec 2026 03:05; item 1 built as 0.24.0, item 2 not started)
 
 His listening of 0.23.10: Ryan HQ works now; Aru sounds good with the own run. Then:
 1. MERGE exact-words into main (fast-forward; main is 0.23.6) and release, with NEW DEFAULT PAUSES: comma 200 ms
