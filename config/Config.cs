@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.25.2.0")]
+[assembly: System.Reflection.AssemblyVersion("0.25.3.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1343,7 +1343,7 @@ namespace ModernVoicesConfig
         public static readonly Dictionary<string, string> ByLanguage = new Dictionary<string, string>
         {
             { "en", "Speaking a preview of the selected voice, to hear how natural it sounds.\r\n" +
-                "You can change the volume, dictation speed, and 'pause' values, to modify each voice sound to your liking.\r\n\r\n" +
+                "You can change the volume, dictation speed, and 'pause' values, to modify each voice to your liking.\r\n\r\n" +      // (0.25.3, his wording: was "each voice sound")
                 "Change the 'Paragraph gap', to adjust the wait time before reading the next line." },
             { "bg", "Това е преглед на избрания глас, за да чуете колко естествено звучи.\r\n" +
                 "Можете да промените силата на звука, скоростта на диктовка, и стойностите за 'пауза', за да настроите звученето на всеки глас по ваш вкус.\r\n\r\n" +
@@ -5996,8 +5996,9 @@ namespace ModernVoicesConfig
                 if (CurrentInstalled != null) { Sliders["Speed"].Bar.Value = Clamp(Math.Round(100 / Store.MakerLengthScale(CurrentInstalled.Dir)), 25, 200); }
             });
             foreach (string k in GapKeys) { string key = k; OnHandleDoubleClick(Sliders[key].Bar, delegate { Sliders[key].Bar.Value = 0; }); }
-            // (0.25.2, his values) The override Rhythm and Expression to their defaults (65% and 60%).
-            foreach (string p in Store.Parts) { string part = p; OnHandleDoubleClick(Sliders[OwnKey(part)].Bar, delegate { Sliders[OwnKey(part)].Bar.Value = Store.VariationDefault(part); }); }
+            // (0.25.3, his call) The override Rhythm and Expression back to following those for all voices (as since 0.20.4;
+            // 0.25.2's fixed 65% and 60% undone: the odd values he saw were the double click's extra step, fixed in 0.25.2).
+            foreach (string p in Store.Parts) { string part = p; OnHandleDoubleClick(Sliders[OwnKey(part)].Bar, delegate { ResetOwnVariation(part); }); }
             OnHandleDoubleClick(SpeedBar, delegate { SpeedBar.Value = Store.SpeedDefault; });
             foreach (KeyValuePair<string, TrackBar> pair in VariationBars) { TrackBar bar = pair.Value; int byDefault = Store.VariationDefault(pair.Key); OnHandleDoubleClick(bar, delegate { bar.Value = byDefault; }); }
             OnHandleDoubleClick(GlobalBars["Sentence gap"].Bar, delegate { GlobalBars["Sentence gap"].Bar.Value = Store.SentenceDefault; });
@@ -7834,7 +7835,7 @@ namespace ModernVoicesConfig
                         realBar.ClickAt(mid); realBar.ClickAt(mid);
                         int wanted = sliderKey == "Speed" ? (int)Math.Max(25, Math.Min(200, Math.Round(100 / Store.MakerLengthScale(ui.CurrentInstalled.Dir)))) : sliderKey == "Pitch" ? 0 :
                             sliderKey == "Boost" ? (int)(App.DefaultBoost * 10) : sliderKey == "Volume" ? (int)(App.DefaultPeak * 100) : sliderKey == "Comma gap" ? 0 :
-                            sliderKey == ConfigForm.OwnKeyOf("rhythm") ? Store.RhythmDefault : Store.ExpressionDefault;
+                            (int)(Math.Round(ui.VariationBars[sliderKey == ConfigForm.OwnKeyOf("rhythm") ? "rhythm" : "expression"].Value / 5.0) * 5);      // (those for all voices)
                         realClicks += sliderKey + " " + realBar.Value + "/" + wanted + "; ";
                         if (realBar.Value != wanted) { realOk = false; }
                         realBar.Enabled = wasEnabled;
