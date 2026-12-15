@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.25.4.0")]
+[assembly: System.Reflection.AssemblyVersion("0.25.5.0")]
 
 namespace ModernVoicesReader
 {
@@ -41,7 +41,7 @@ namespace ModernVoicesReader
     public static class Theme
     {
         // Shared with Modern Voices Config: light or dark, as last chosen with the moon in Modern Voices Config (dark until then).
-        const string OurKey = @"Software\Modern Voices for Windows";
+        const string OurKey = @"Software\Modern Voices";
 
         public static string Choice
         {
@@ -2506,7 +2506,7 @@ namespace ModernVoicesReader
             HashSet<string> nicknames = new HashSet<string>();
             try
             {
-                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Modern Voices for Windows\Nicknames"))
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Modern Voices\Nicknames"))
                 {
                     if (key != null) { foreach (string name in key.GetValueNames()) { nicknames.Add(Convert.ToString(key.GetValue(name))); } }
                 }

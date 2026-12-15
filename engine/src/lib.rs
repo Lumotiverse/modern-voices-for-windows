@@ -399,7 +399,7 @@ const MODEL_MB: u64 = 110;
 
 /// How many models stay loaded at once: as many as fit in a tenth of the PC's RAM (8 GB: 7, 16 GB:
 /// 14, 32 GB: 29), at least 2, and at most half that in a 32-bit program. Past that, the one asked
-/// for longest ago is unloaded. `MaxModels` (DWORD) under HKLM\SOFTWARE\Modern Voices for Windows sets
+/// for longest ago is unloaded. `MaxModels` (DWORD) under HKLM\SOFTWARE\Modern Voices sets
 /// it instead, as does the environment variable MODERN_VOICES_MAX_MODELS (for trying it out).
 fn max_models() -> usize {
     static MAX: OnceLock<usize> = OnceLock::new();
@@ -407,7 +407,7 @@ fn max_models() -> usize {
         let mut chosen = 0u32;
         let mut size = size_of::<u32>() as u32;
         let set = unsafe {
-            RegGetValueW(HKEY_LOCAL_MACHINE, w!("SOFTWARE\\Modern Voices for Windows"), w!("MaxModels"), RRF_RT_REG_DWORD,
+            RegGetValueW(HKEY_LOCAL_MACHINE, w!("SOFTWARE\\Modern Voices"), w!("MaxModels"), RRF_RT_REG_DWORD,
                 None, Some(&mut chosen as *mut u32 as *mut c_void), Some(&mut size))
         };
         let (count, why) = if set.is_ok() && chosen > 0 {
@@ -1401,7 +1401,7 @@ mod tests {
         // (0.25.0) Pitch: up to 6 semitones either way; a speaker's own is not the voice's.
         assert_eq!(Settings::from(r#"{ "pitch": { "pitch_semitones": -9 } }"#).pitch, -6.0);
         assert_eq!(Settings::from(r#"{ "speaker_2": { "s_pitch_semitones": 3 } }"#).pitch, 0.0);
-        assert_eq!(own_file(r"C:\ProgramData\Modern Voices\settings.json", r"C:\Program Files\Modern Voices for Windows\voices\en_GB-alba-medium"),
+        assert_eq!(own_file(r"C:\ProgramData\Modern Voices\settings.json", r"C:\Program Files\Modern Voices\voices\en_GB-alba-medium"),
             std::path::PathBuf::from(r"C:\ProgramData\Modern Voices\voices\en_GB-alba-medium.json"));
         assert_eq!(Global::from(r#"{ "output_percent": 25 }"#).output, 0.25);
     }

@@ -25,7 +25,7 @@ param(
     [switch]$Unattended,
     [switch]$NoPause,
     [switch]$UsEnglishTags,
-    [string]$InstallDir,      # where to install (a folder named Modern Voices for Windows is made in it); else asked
+    [string]$InstallDir,      # where to install (a folder named Modern Voices is made in it); else asked
     [switch]$ExactVoices,     # exactly -Voices, also when that is none (else: none given means the ones installed)
     [switch]$Progress,        # prints "##progress N" (percent) lines while a file downloads
     [string]$InstallLanguage, # a fresh install's language choice, as its first window would leave it for Modern Voices
@@ -86,8 +86,8 @@ $Voices = @($Voices | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Tri
 . (Join-Path $Here 'VoiceConvert.ps1')
 . (Join-Path $Here 'Languages.ps1')
 
-$Version = '0.25.4'
-$AppName = 'Modern Voices for Windows'      # its folders' and Start menu folder's name (kept: updates find them by it)
+$Version = '0.25.5'
+$AppName = 'Modern Voices'                  # its folders', Start menu folder's and registry keys' name (0.25.5, his ask: was 'Modern Voices for Windows')
 $ProductName = 'Modern Voices'             # the program's name, where it is shown
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
 $DefaultApp = Join-Path $env:ProgramFiles $ProductName
@@ -109,7 +109,7 @@ $SettingsFile = Join-Path $SettingsFolder 'settings.json'
 $DictionaryFile = Join-Path $SettingsFolder 'dictionary.txt'
 
 # The folder the installer puts the program in, for the folder chosen: a folder named
-# Modern Voices for Windows inside it (unless that is the one chosen), so that uninstalling only ever
+# Modern Voices inside it (unless that is the one chosen), so that uninstalling only ever
 # deletes the program's own folder.
 function Resolve-AppFolder([string]$Chosen) {
     $full = [System.IO.Path]::GetFullPath($Chosen.Trim().Trim('"'))
@@ -125,7 +125,7 @@ function Get-InstalledFolder {
     return ''
 }
 
-$Settings = 'HKLM:\SOFTWARE\Modern Voices for Windows'
+$Settings = 'HKLM:\SOFTWARE\Modern Voices'
 $OurKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ModernVoicesForWindows'
 $Tokens64 = 'HKLM:\SOFTWARE\Microsoft\Speech\Voices\Tokens'
 $Tokens32 = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Speech\Voices\Tokens'
@@ -1153,7 +1153,7 @@ try {
     } else {
         Write-Host "Done. Installed in $App" -ForegroundColor Green
         Write-Host 'The voices are in every program that uses Windows'' installed voices (restart programs that were open).'
-        Write-Host 'Start menu > Modern Voices for Windows: Modern Voices Config, Reader, Repair and Test, and Uninstall.'
+        Write-Host 'Start menu > Modern Voices: Modern Voices Config, Reader, Repair and Test, and Uninstall.'
         $signature = (Get-AuthenticodeSignature $Dll64).Status
         if ($signature -ne 'Valid') {
             Write-Host "Note: the engine's signature is '$signature': programs that only load signed speech engines will not use it." -ForegroundColor Yellow

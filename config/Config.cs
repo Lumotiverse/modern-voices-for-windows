@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.25.4.0")]
+[assembly: System.Reflection.AssemblyVersion("0.25.5.0")]
 
 namespace ModernVoicesConfig
 {
@@ -228,7 +228,7 @@ namespace ModernVoicesConfig
 
     public static class App
     {
-        public const string Name = "Modern Voices";      // (the program's name; its registry keys keep "Modern Voices for Windows")
+        public const string Name = "Modern Voices";      // (the program's name; since 0.25.5 its registry keys' and Start menu folder's too)
         // (0.25.4, his ask) The settings folder's name: C:\ProgramData\Modern Voices (was "Modern Voices for Windows";
         // the installer moves it once). The installer and VoiceConvert.ps1 name it the same; the engine is told
         // where by each voice's token (SettingsFile).
@@ -599,7 +599,7 @@ namespace ModernVoicesConfig
     {
         const string Tokens64 = @"SOFTWARE\Microsoft\Speech\Voices\Tokens";
         const string Tokens32 = @"SOFTWARE\WOW6432Node\Microsoft\Speech\Voices\Tokens";
-        public const string OurSettings = @"SOFTWARE\Modern Voices for Windows";
+        public const string OurSettings = @"SOFTWARE\Modern Voices";
         const string UserSpeech = @"Software\Microsoft\Speech\Voices";
 
         // A voice id is a catalogue key, or key#speaker for one speaker of a multi-speaker voice.
@@ -1464,7 +1464,7 @@ namespace ModernVoicesConfig
     // language choice (the installer's first window) sets them once.
     public static class Languages
     {
-        const string OurKey = @"Software\Modern Voices for Windows";
+        const string OurKey = @"Software\Modern Voices";
         public static string Override;      // (the build's test: its own choices, the person's left alone)
         static bool englishInTest = true;
         static string showInTest = "";
@@ -1575,7 +1575,7 @@ namespace ModernVoicesConfig
     // keeps its own here and leaves the person's alone.
     public static class ListLayout
     {
-        const string OurKey = @"Software\Modern Voices for Windows";
+        const string OurKey = @"Software\Modern Voices";
         public static Dictionary<string, string> Override;
 
         public static string Get(string name)
@@ -1604,7 +1604,7 @@ namespace ModernVoicesConfig
     // (it was "1"; any value but this version shows it).
     public static class Welcome
     {
-        const string OurKey = @"Software\Modern Voices for Windows";
+        const string OurKey = @"Software\Modern Voices";
         public static bool Seen
         {
             get
@@ -1663,7 +1663,7 @@ namespace ModernVoicesConfig
 
     public static class Theme
     {
-        const string OurKey = @"Software\Modern Voices for Windows";
+        const string OurKey = @"Software\Modern Voices";
         public static string Override;      // (the build's test: "light" or "dark", whatever is chosen)
 
         public static string Choice
@@ -9556,7 +9556,7 @@ namespace ModernVoicesConfig
         // The choice kept for the installer (null: none).
         static string KeptGender(string id)
         {
-            using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Modern Voices for Windows\Genders"))
+            using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Modern Voices\Genders"))
             {
                 return key == null ? null : key.GetValue(id) as string;
             }
@@ -9567,7 +9567,7 @@ namespace ModernVoicesConfig
             try
             {
                 Voices.SetGender(id, was);
-                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Modern Voices for Windows\Genders", true)) { if (key != null) { key.DeleteValue(id, false); } }
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Modern Voices\Genders", true)) { if (key != null) { key.DeleteValue(id, false); } }
             }
             catch (Exception e) { Note("(the test's gender was not put back: " + e.Message + ")"); }
         }

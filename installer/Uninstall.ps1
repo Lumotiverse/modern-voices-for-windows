@@ -16,7 +16,7 @@ if (-not $isAdmin) {
     exit
 }
 
-$AppName = 'Modern Voices for Windows'
+$AppName = 'Modern Voices'      # (0.25.5: the Start menu folder's and registry keys' name)
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
 # Where it is installed: Installed apps' entry says; else the folder this script is in, if it is the
 # program's. Only a folder named Modern Voices with the engine in it is ever deleted.
@@ -65,7 +65,7 @@ try {
         }
         Write-Host 'engine certificate no longer trusted'
     }
-    foreach ($key in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ModernVoicesForWindows', 'HKLM:\SOFTWARE\Modern Voices for Windows') {
+    foreach ($key in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ModernVoicesForWindows', 'HKLM:\SOFTWARE\Modern Voices') {
         if (Test-Path $key) { Remove-Item $key -Recurse -Force }
     }
     # The settings: speed, pauses, output volume, pronunciation rules, each voice's own.
@@ -74,7 +74,7 @@ try {
     # The Reader's texts and place, and the theme chosen (this Windows user's).
     $readerData = Join-Path $env:APPDATA 'Modern Voices Reader'
     if (Test-Path $readerData) { Remove-Item $readerData -Recurse -Force -ErrorAction SilentlyContinue }
-    if (Test-Path 'HKCU:\Software\Modern Voices for Windows') { Remove-Item 'HKCU:\Software\Modern Voices for Windows' -Recurse -Force }
+    if (Test-Path 'HKCU:\Software\Modern Voices') { Remove-Item 'HKCU:\Software\Modern Voices' -Recurse -Force }
     # The logs and left-over temporary files (this Windows user's, 0.18.23): the engine's log wherever it
     # could be written (see engine\src\log.rs), Config's start-up times (written by 0.18.23 to 0.19.1), downloads in progress, the voice list
     # and samples Config fetched, the Reader's temporary audio and screen grabs.

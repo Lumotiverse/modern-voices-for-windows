@@ -1831,7 +1831,7 @@ mod tests {
 
     #[test]
     fn languages_of_voices() {
-        assert_eq!(language_of(r"C:\Program Files\Modern Voices for Windows\voices\en_GB-alba-medium"), "en");
+        assert_eq!(language_of(r"C:\Program Files\Modern Voices\voices\en_GB-alba-medium"), "en");
         assert_eq!(language_of(r"C:\voices\de_DE-thorsten-medium\"), "de");
         assert_eq!(language_of("es_MX-claude-high"), "es");
         assert_eq!(language_of("PT_br-faber-medium"), "pt");

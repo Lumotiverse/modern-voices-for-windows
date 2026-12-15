@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.25.4
+Modern Voices (for Windows) 0.25.5
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -26,8 +26,8 @@ which has no way in for voices from anyone but Microsoft.
 Install
 -------
 1. Double-click Install.cmd and say yes to the administrator prompt.
-2. Choose where to install (C:\Program Files\Modern Voices for Windows unless you change it; a folder
-   named Modern Voices for Windows is made in the folder you choose), and the language of the voices
+2. Choose where to install (C:\Program Files\Modern Voices unless you change it; a folder
+   named Modern Voices is made in the folder you choose), and the language of the voices
    you want to choose from: English, English (British), English (American), or one of the other
    languages there are voices for. Then press Install. With British or American, "Show" (step 3)
    starts on that; with another language, only that language's voices are listed, not the English
@@ -72,7 +72,7 @@ Modern Voices Config is closed first; other programs that are speaking need clos
 Installed outside Program Files, the folder is set up as Program Files is: only administrators can
 change its files (every program that speaks loads the engine from it).
 
-Afterwards, from the Start menu (Modern Voices for Windows):
+Afterwards, from the Start menu (Modern Voices):
   Modern Voices Config
                   the window: Voice Modifier (installed voices, how they sound, Windows'
                   default voice), Speed & Pauses, Pronunciation, and Add/Remove Voices.
@@ -270,7 +270,7 @@ settings folder (a rule a line, tab-separated), if you'd rather edit or copy the
 
 The Reader
 ----------
-Modern Voices: Reader (Start menu > Modern Voices for Windows > Modern Voices Reader) reads text aloud:
+Modern Voices: Reader (Start menu > Modern Voices > Modern Voices Reader) reads text aloud:
 
   * Paste text into the box (or press Paste and read) and press the play button. While it reads,
     that button is pause. Stop keeps the place, and play goes on from the start of the sentence it

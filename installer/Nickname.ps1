@@ -21,7 +21,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Tokens64 = 'HKLM:\SOFTWARE\Microsoft\Speech\Voices\Tokens'
 $Tokens32 = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Speech\Voices\Tokens'
-$Nicknames = 'HKLM:\SOFTWARE\Modern Voices for Windows\Nicknames'
+$Nicknames = 'HKLM:\SOFTWARE\Modern Voices\Nicknames'
 
 function Set-Nick([string]$Token, [string]$Nick64) {
     try {

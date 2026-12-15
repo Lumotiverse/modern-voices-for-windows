@@ -147,7 +147,7 @@ Check ((Get-OurTokens $Tokens64).Count -eq 3) "3 voices for 64-bit programs ($((
 if ($has32) { Check ((Get-OurTokens $Tokens32).Count -eq 3) '3 voices for 32-bit programs' }
 $signature = Get-AuthenticodeSignature (Join-Path $App 'engine\x64\modern_voices.dll')
 Check ($signature.Status -eq 'Valid') "64-bit engine signature trusted ($($signature.Status))"
-$menu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Modern Voices for Windows'
+$menu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Modern Voices'
 Check ((Test-Path "$menu\Modern Voices Config.lnk") -and (Test-Path "$menu\Modern Voices Repair.lnk") -and (Test-Path "$menu\Modern Voices Test.lnk")) 'Start menu: Modern Voices Config, Modern Voices Repair, Modern Voices Test'
 $configExe = Join-Path $App 'config\ModernVoicesConfig.exe'
 Check ((Test-Path $configExe) -and (Get-AuthenticodeSignature $configExe).Status -eq 'Valid') 'Modern Voices Config is installed, and signed by the build (trusted as the engine is)'
@@ -480,7 +480,7 @@ Step 'The Reader'
 $readerExe = Join-Path $App 'reader\ModernVoicesReader.exe'
 Check (Test-Path $readerExe) 'the Reader is installed'
 Check (Test-Path (Join-Path $App 'installer\manager.ico')) "the Voice manager's icon is installed"
-Check (Test-Path (Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\Modern Voices for Windows\Modern Voices Reader.lnk")) 'Start menu: Modern Voices Reader'
+Check (Test-Path (Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\Modern Voices\Modern Voices Reader.lnk")) 'Start menu: Modern Voices Reader'
 if (Test-Path $readerExe) {
     Check ((Get-AuthenticodeSignature $readerExe).Status -eq 'Valid') 'the Reader is signed by the build (trusted as the engine is)'
     $readerRun = Start-Process $readerExe -ArgumentList '--selftest', "`"$screens`"" -PassThru
@@ -559,7 +559,7 @@ Check ($LASTEXITCODE -eq 0) 'the nickname script finished without errors'
 $nameNow = (Get-ItemProperty (Join-Path $Tokens64 $albaToken)).'(default)'
 $name32 = if ($has32) { (Get-ItemProperty (Join-Path $Tokens32 "$albaToken\Attributes")).Name } else { $nameNow }
 $nameWanted = $nameWas -replace '\([^()]*\)\s*$', '(Story teller)'
-$kept = (Get-ItemProperty 'HKLM:\SOFTWARE\Modern Voices for Windows\Nicknames').'en_GB-alba-medium'
+$kept = (Get-ItemProperty 'HKLM:\SOFTWARE\Modern Voices\Nicknames').'en_GB-alba-medium'
 Check ($nameNow -eq $nameWanted -and $nameNow -ne $nameWas -and $name32 -eq $nameNow -and $kept -eq 'Story teller') "the voice is renamed for 64- and 32-bit programs, and Config knows the nickname ($nameWas -> $nameNow)"
 & $PS64 -NoProfile -ExecutionPolicy Bypass -File $nickScript -Token 'TTS_MS_EN-US_DAVID_11.0' -Nick64 $nick64
 Check ($LASTEXITCODE -eq 2) "a voice that is not a Modern Voice is refused"
@@ -596,7 +596,7 @@ foreach ($root in $Tokens64, $Tokens32) {
     Set-ItemProperty (Join-Path $root $albaToken) -Name '(default)' -Value $nameWas
     Set-ItemProperty (Join-Path $root "$albaToken\Attributes") -Name 'Name' -Value $nameWas
 }
-Remove-ItemProperty 'HKLM:\SOFTWARE\Modern Voices for Windows\Nicknames' -Name 'en_GB-alba-medium' -ErrorAction SilentlyContinue
+Remove-ItemProperty 'HKLM:\SOFTWARE\Modern Voices\Nicknames' -Name 'en_GB-alba-medium' -ErrorAction SilentlyContinue
 $menuTest = (New-Object -ComObject WScript.Shell).CreateShortcut("$menu\Modern Voices Test.lnk").IconLocation
 $menuGone = (New-Object -ComObject WScript.Shell).CreateShortcut("$menu\Uninstall.lnk").IconLocation
 Check ($menuTest -like '*repair.ico,0' -and $menuGone -like '*repair.ico,0') "Start menu: Modern Voices Test and Uninstall have the wrench"
