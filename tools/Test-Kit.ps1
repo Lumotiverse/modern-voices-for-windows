@@ -269,7 +269,7 @@ function Measure-Speech([string]$Voice, [string]$Text, [int]$Rate = 0) {
     $r = $line | ConvertFrom-Json
     $longest = if (@($r.gaps).Count) { (@($r.gaps) | Measure-Object -Maximum).Maximum } else { 0 }
     return [pscustomobject]@{ Seconds = [double]$r.seconds; Longest = [double]$longest; Tail = [double]$r.tail; Gaps = @($r.gaps); Crossings = [double]$r.crossings
-        GapEnds = @($r.gap_ends); WordMs = @($r.word_ms); Pid = [int]$r.pid; Started = $started }
+        GapEnds = @($r.gap_ends); WordMs = @($r.word_ms); Pid = [int]$r.pid; Started = $started; Peak = [double]$r.peak; Marks = @($r.marks) }
 }
 function Check-Added([string]$What, $Without, $With, [double]$Expected, [double]$Slack) {
     # Without the gap, the silence where it goes can be too short to be counted as one (then there is one
@@ -348,6 +348,30 @@ $upBy = $higher.Crossings / [math]::Max(1, $level.Crossings); $downBy = $lower.C
 $upLong = $higher.Seconds / $level.Seconds; $downLong = $lower.Seconds / $level.Seconds
 Check ($upBy -gt 1.15 -and $downBy -lt 0.87 -and [math]::Abs($upLong - 1) -lt 0.12 -and [math]::Abs($downLong - 1) -lt 0.12) `
     ("pitch +6 / -6: Alba's sound crosses zero {0:N2}x / {1:N2}x as often, as long as before ({2:N2}x / {3:N2}x)" -f $upBy, $downBy, $upLong, $downLong)
+# (0.25.6, voice tags stage 0) A bookmark named mv:... sets speed, pitch and volume for the text after it (the Reader's
+# tags will send it). Alba is at her own 100% here, with no pitch of her own: speed 200 replaces that 100% (about half
+# as long, with the pauses at 0 here), pitch 6 is higher at the same length, volume 50 halves the peak;
+# "mv:" alone is Alba as normal. The mv: bookmark is never reported to the program; a program's own bookmark still is.
+$tagFast = Measure-Speech $albaName ('[[mv:speed=200]]' + $two)
+$tagHigh = Measure-Speech $albaName ('[[mv:pitch=6]]' + $two)
+$tagQuiet = Measure-Speech $albaName ('[[mv:volume=50]]' + $two)
+$tagNormal = Measure-Speech $albaName ('[[mv:]]' + $two)
+$tagMid = Measure-Speech $albaName ('Pulling in three. [[mv:speed=200;pitch=-3]][[7]]Watch the patrol on the left.')
+$fastBy = $tagFast.Seconds / $level.Seconds
+$highBy = $tagHigh.Crossings / [math]::Max(1, $level.Crossings); $highLong = $tagHigh.Seconds / $level.Seconds
+$quietBy = $tagQuiet.Peak / [math]::Max(0.001, $level.Peak)
+Check ($fastBy -lt 0.7 -and $fastBy -gt 0.4) ("voice tag mv:speed=200: {0:N2} s against {1:N2} s ({2:N2}x)" -f $tagFast.Seconds, $level.Seconds, $fastBy)
+Check ($highBy -gt 1.15 -and [math]::Abs($highLong - 1) -lt 0.12) ("voice tag mv:pitch=6: crosses zero {0:N2}x as often, {1:N2}x as long" -f $highBy, $highLong)
+Check ($quietBy -gt 0.4 -and $quietBy -lt 0.62) ("voice tag mv:volume=50: peak {0} against {1} ({2:N2}x)" -f $tagQuiet.Peak, $level.Peak, $quietBy)
+Check ([math]::Abs($tagNormal.Seconds - $level.Seconds) -lt 0.05 -and [math]::Abs($tagNormal.Peak - $level.Peak) -lt 0.02) `
+    ("voice tag mv: alone: Alba as normal ({0:N2} s, peak {1}; without it {2:N2} s, peak {3})" -f $tagNormal.Seconds, $tagNormal.Peak, $level.Seconds, $level.Peak)
+$allMarks = @($tagFast.Marks) + @($tagHigh.Marks) + @($tagQuiet.Marks) + @($tagNormal.Marks)
+$midMs = @($tagMid.WordMs | ForEach-Object { [double]$_ })
+$midInOrder = @(for ($k = 1; $k -lt $midMs.Count; $k++) { if ($midMs[$k] -le $midMs[$k - 1]) { $k } }).Count -eq 0
+Check ($allMarks.Count -eq 0 -and @($tagMid.Marks).Count -eq 1 -and $tagMid.Marks[0] -eq '7') `
+    ("voice tags not reported as bookmarks ({0} reported); a program's own bookmark beside one still is ('{1}')" -f $allMarks.Count, (@($tagMid.Marks) -join "', '"))
+Check ($midMs.Count -eq 9 -and $midInOrder -and $tagMid.Seconds -lt $level.Seconds) `
+    ("voice tag between sentences: 9 word events in order ({0}: {1}), the second sentence faster ({2:N2} s against {3:N2} s)" -f $midMs.Count, ($midMs -join ', '), $tagMid.Seconds, $level.Seconds)
 $basePara = Measure-Speech $albaName $para
 $baseComma = Measure-Speech $albaName $comma
 $baseOne = Measure-Speech $albaName $one

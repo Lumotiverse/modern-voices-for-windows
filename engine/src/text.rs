@@ -125,6 +125,44 @@ pub fn weight(word: &[u16]) -> f32 {
     letters + 1.0 + pause
 }
 
+/// (0.25.6, voice tags stage 0) What a bookmark named `mv:...` sets for the text after it in the same call
+/// (the Reader's tags send it; any program can): `speed` 25-200 (% of normal, in place of the voice's
+/// Dictation speed), `pitch` -6 to 6 (semitones on top of the voice's own pitch), `volume` 1-100 (% of the
+/// voice's master volume). None: as the voice is set. Each `mv:` bookmark sets all three afresh, so `mv:`
+/// alone puts the voice back to normal.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VoiceTag {
+    pub speed: Option<f32>,
+    pub pitch: Option<f32>,
+    pub volume: Option<f32>,
+}
+
+/// A bookmark name read as a voice tag: `mv:speed=120;pitch=-2;volume=80` (any order, case and spaces
+/// ignored, out-of-range values clamped, unknown words and unreadable values skipped). None: not ours (a
+/// program's own bookmark, reported to it as before).
+pub fn voice_tag(name: &[u16]) -> Option<VoiceTag> {
+    let text = String::from_utf16_lossy(name);
+    let text = text.trim();
+    if !text.get(..3).is_some_and(|start| start.eq_ignore_ascii_case("mv:")) {
+        return None;
+    }
+    let mut tag = VoiceTag::default();
+    for item in text[3..].split(';') {
+        let Some((key, value)) = item.split_once('=') else { continue };
+        let Ok(value) = value.trim().parse::<f32>() else { continue };
+        if !value.is_finite() {
+            continue;
+        }
+        match key.trim().to_ascii_lowercase().as_str() {
+            "speed" => tag.speed = Some(value.clamp(25.0, 200.0)),
+            "pitch" => tag.pitch = Some(value.clamp(-6.0, 6.0)),
+            "volume" => tag.volume = Some(value.clamp(1.0, 100.0)),
+            _ => {}
+        }
+    }
+    Some(tag)
+}
+
 /// A bookmark's number, as SAPI gives it to programs beside its name: the number its name starts with
 /// (what C's _wtol makes of it), else 0.
 pub fn bookmark_number(name: &[u16]) -> i64 {
@@ -1549,6 +1587,26 @@ mod tests {
         let starts = word_starts(&audio, &[1.0, 1.0, 2.0]);
         assert_eq!(starts, vec![200, 350, 500]);
         assert_eq!(word_starts(&[], &[1.0]), vec![0]);
+    }
+
+    #[test]
+    fn voice_tags() {
+        let tag = |s: &str| voice_tag(&utf16(s));
+        assert_eq!(tag("mv:speed=120;pitch=2;volume=80"), Some(VoiceTag { speed: Some(120.0), pitch: Some(2.0), volume: Some(80.0) }));
+        assert_eq!(tag(" MV: Pitch = -2 ; speed=150 "), Some(VoiceTag { speed: Some(150.0), pitch: Some(-2.0), volume: None }));
+        assert_eq!(tag("mv:"), Some(VoiceTag::default()));
+        // Clamped to the ranges.
+        assert_eq!(tag("mv:speed=300;pitch=9;volume=0"), Some(VoiceTag { speed: Some(200.0), pitch: Some(6.0), volume: Some(1.0) }));
+        assert_eq!(tag("mv:speed=10;pitch=-9;volume=150"), Some(VoiceTag { speed: Some(25.0), pitch: Some(-6.0), volume: Some(100.0) }));
+        // Unknown words and unreadable values are skipped.
+        assert_eq!(tag("mv:rhythm=50;speed=abc;pitch=1.5;volume"), Some(VoiceTag { speed: None, pitch: Some(1.5), volume: None }));
+        assert_eq!(tag("mv:speed=NaN"), Some(VoiceTag::default()));
+        // Not ours: a program's own bookmarks.
+        assert_eq!(tag("7"), None);
+        assert_eq!(tag("mvp"), None);
+        assert_eq!(tag("m"), None);
+        assert_eq!(tag("é:speed=1"), None);
+        assert_eq!(tag(""), None);
     }
 
     #[test]

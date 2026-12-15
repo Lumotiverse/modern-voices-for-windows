@@ -15,7 +15,9 @@ programs use them (System.Speech, which sits on SAPI 5).
   Test.ps1 -Measure NAME -TextBase64 TEXT [-Rate N]
                             the build's test of pauses: speaks TEXT (base64 of UTF-16) with voice
                             NAME at SAPI rate N into a file; prints its length, the silent gaps
-                            inside it and the silence at its end (ms) as JSON.
+                            inside it and the silence at its end (ms) as JSON. (0.25.6) A [[NAME]] in
+                            TEXT is sent as a bookmark NAME (PromptBuilder.AppendBookmark, as the Reader
+                            will), e.g. [[mv:speed=200]]; the bookmarks reported back are counted.
 
 Only voices of this program (token names starting ModernVoices_) are tried.
 #>
@@ -157,8 +159,20 @@ if ($Measure) {
     # engine's log (this process's id) and the audio.
     $words = 'mvw_measure_words'
     Register-ObjectEvent -InputObject $synth -EventName SpeakProgress -SourceIdentifier $words | Out-Null
+    $marks = 'mvw_measure_marks'
+    Register-ObjectEvent -InputObject $synth -EventName BookmarkReached -SourceIdentifier $marks | Out-Null
     $synth.SetOutputToWaveFile($wav, $format)
-    $synth.Speak($text)
+    if ($text.Contains('[[')) {
+        # (0.25.6) Text and bookmarks, in order: the split keeps each [[NAME]]'s NAME at the odd places.
+        $prompt = New-Object System.Speech.Synthesis.PromptBuilder
+        $pieces = [regex]::Split($text, '\[\[(.*?)\]\]')
+        for ($k = 0; $k -lt $pieces.Count; $k++) {
+            if ($k % 2 -eq 1) { $prompt.AppendBookmark($pieces[$k]) } elseif ($pieces[$k]) { $prompt.AppendText($pieces[$k]) }
+        }
+        $synth.Speak($prompt)
+    } else {
+        $synth.Speak($text)
+    }
     $synth.SetOutputToNull()
     Start-Sleep -Milliseconds 300     # let the queued events arrive
     # (PowerShell's event queue can hand them back out of order: sorted by where each word is in the text.)
@@ -166,6 +180,10 @@ if ($Measure) {
         [math]::Round($_.SourceEventArgs.AudioPosition.TotalMilliseconds, 1).ToString([Globalization.CultureInfo]::InvariantCulture) })
     Unregister-Event -SourceIdentifier $words -ErrorAction SilentlyContinue
     Remove-Event -SourceIdentifier $words -ErrorAction SilentlyContinue
+    $markNames = @(Get-Event -SourceIdentifier $marks -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.SourceEventArgs.Bookmark })
+    Unregister-Event -SourceIdentifier $marks -ErrorAction SilentlyContinue
+    Remove-Event -SourceIdentifier $marks -ErrorAction SilentlyContinue
+    $peak = Get-WavPeak $wav
     $gaps = Get-WavGaps $wav 22050
     $gapEnds = Get-WavGapEnds $wav 22050
     $tail = Get-WavTail $wav 22050
@@ -173,7 +191,8 @@ if ($Measure) {
     $seconds = [math]::Round(((Get-Item $wav).Length - 44) / 44100.0, 3)
     Remove-Item $wav -ErrorAction SilentlyContinue
     ('{"seconds":' + $seconds.ToString([Globalization.CultureInfo]::InvariantCulture) + ',"tail":' + $tail + ',"gaps":[' + ($gaps -join ',') +
-        '],"gap_ends":[' + ($gapEnds -join ',') + '],"word_ms":[' + ($wordMs -join ',') + '],"crossings":' + $crossings + ',"pid":' + $PID + '}')
+        '],"gap_ends":[' + ($gapEnds -join ',') + '],"word_ms":[' + ($wordMs -join ',') + '],"crossings":' + $crossings + ',"peak":' + ([double]$peak).ToString([Globalization.CultureInfo]::InvariantCulture) +
+        ',"marks":[' + (($markNames | ForEach-Object { '"' + ($_ -replace '[\\"]', '') + '"' }) -join ',') + '],"pid":' + $PID + '}')
     exit 0
 }
 

@@ -279,6 +279,16 @@ impl Settings {
     }
 }
 
+/// (0.25.6, voice tags stage 0) The voice's settings with a voice tag's in place: its speed replaces the
+/// Dictation speed (120% is length_scale 1/1.2), its pitch adds to the voice's own; the rest as they are.
+fn tagged(settings: Settings, tag: &VoiceTag) -> Settings {
+    Settings {
+        length_scale: tag.speed.map_or(settings.length_scale, |percent| 100.0 / percent),
+        pitch: settings.pitch + tag.pitch.unwrap_or(0.0),
+        ..settings
+    }
+}
+
 /// (0.25.0) The most a voice's own pitch moves it, in semitones, either way.
 const PITCH_LIMIT: f32 = 6.0;
 
@@ -884,6 +894,8 @@ impl Engine_Impl {
             && !out.silence((voice.model.sample_rate as u64 * HEAD_MS as u64 / 1000) as usize) {
             return Ok(());
         }
+        // (0.25.6, voice tags stage 0) What the last `mv:` bookmark in this call set; normal at the start of each call.
+        let mut tag = VoiceTag::default();
         for part in parts {
             if out.aborted() {
                 return Ok(());
@@ -897,9 +909,13 @@ impl Engine_Impl {
                         return Ok(());
                     }
                 }
-                Part::Bookmark(name) => out.bookmark(&name),
+                // (0.25.6) A voice tag is the engine's own: taken, not reported to the program as a bookmark.
+                Part::Bookmark(name) => match voice_tag(&name) {
+                    Some(set) => tag = set,
+                    None => out.bookmark(&name),
+                },
                 Part::Say(run) => {
-                    if !self.say(&voice, &run, base_rate, base_volume, out) {
+                    if !self.say(&voice, &run, &tag, base_rate, base_volume, out) {
                         return Ok(());
                     }
                 }
@@ -919,12 +935,13 @@ impl Engine_Impl {
     /// every voice, the full gap. A voice's own Dictation speed (length_scale) does NOT change them (0.19.11,
     /// his choice: he evens out the voices' pace with it, and their gaps should stay alike). False when it
     /// was stopped or SAPI took no more.
-    fn say(&self, voice: &Voice, run: &Run, base_rate: i32, base_volume: f32, out: &mut Output) -> bool {
+    fn say(&self, voice: &Voice, run: &Run, tag: &VoiceTag, base_rate: i32, base_volume: f32, out: &mut Output) -> bool {
         // SAPI's rate is -10 to 10, a third to three times as fast; its pitch is taken as
         // semitones, a few at most, by which the speech is shifted.
         let rate = (base_rate + run.rate).clamp(-10, 10) as f32;
-        let gain = base_volume * (run.volume.min(100) as f32 / 100.0);
-        let settings = voice.model.settings(voice.settings_file.as_deref(), voice.speaker);
+        // (0.25.6) A voice tag's volume scales it down from the voice's master volume, never above it.
+        let gain = base_volume * (run.volume.min(100) as f32 / 100.0) * tag.volume.map_or(1.0, |v| v / 100.0);
+        let settings = tagged(voice.model.settings(voice.settings_file.as_deref(), voice.speaker), tag);
         // (0.25.0) The voice's own pitch on top of the program's: made slower or faster by as much as the
         // pitch moves, then resampled back to its length (so its speed stays as set). Twelve either way at most.
         let semitones = (run.pitch.clamp(-6, 6) as f32 + settings.pitch).clamp(-12.0, 12.0);
@@ -1377,6 +1394,15 @@ pub extern "system" fn DllCanUnloadNow() -> HRESULT {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn voice_tag_settings() {
+        let voice = Settings { peak: 0.9, boost: 2.0, length_scale: 1.4, pitch: -2.5, own_pauses: None };
+        assert_eq!(tagged(voice, &VoiceTag::default()), voice);
+        let set = VoiceTag { speed: Some(125.0), pitch: Some(3.0), volume: Some(50.0) };
+        assert_eq!(tagged(voice, &set), Settings { length_scale: 0.8, pitch: 0.5, ..voice });
+        assert_eq!(tagged(voice, &VoiceTag { pitch: Some(-6.0), ..Default::default() }).length_scale, 1.4);
+    }
 
     #[test]
     fn settings_from_voice_json() {
