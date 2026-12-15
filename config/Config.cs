@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.25.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.25.2.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1843,7 +1843,8 @@ namespace ModernVoicesConfig
         {
             get { RECT r = new RECT(); SendMessage(Handle, TBM_GETTHUMBRECT, IntPtr.Zero, ref r); return Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom); }
         }
-        public void PressHandle(Point where)      // (a press at a point; the window's and the build's test's)
+        // True when it was the second press of a double click (the slider was reset).
+        public bool PressHandle(Point where)      // (a press at a point; the window's and the build's test's)
         {
             bool onHandle = HandleBounds.Contains(where);
             int now = Environment.TickCount;
@@ -1852,6 +1853,14 @@ namespace ModernVoicesConfig
                 Math.Abs(where.X - lastDownWhere.X) <= room.Width && Math.Abs(where.Y - lastDownWhere.Y) <= room.Height;
             lastDownAt = now; lastDownWhere = where; lastDownOnHandle = onHandle && !twice;
             if (twice && HandleDoubleClick != null) { HandleDoubleClick(this, EventArgs.Empty); }
+            return twice;
+        }
+        // (0.25.2, for the build's test) A real click at a point, as the mouse sends it (down, then up).
+        public void ClickAt(Point where)
+        {
+            IntPtr at = (IntPtr)((where.Y << 16) | (where.X & 0xFFFF));
+            SendMessage(Handle, WM_LBUTTONDOWN, (IntPtr)1, at);
+            SendMessage(Handle, 0x0202, IntPtr.Zero, at);
         }
         bool Shaded { get { return !Enabled && Fade.HasValue && IsHandleCreated && !rendering; } }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
@@ -1897,10 +1906,13 @@ namespace ModernVoicesConfig
                 catch (Exception) { }
             }
             if (m.Msg == WM_PAINT) { DrawnShaded = false; }
-            if (m.Msg == WM_LBUTTONDOWN && Enabled)
+            if ((m.Msg == WM_LBUTTONDOWN || m.Msg == 0x0203) && Enabled)      // (and WM_LBUTTONDBLCLK, should Windows send one)
             {
                 int xy = unchecked((int)(long)m.LParam);
-                PressHandle(new Point((short)(xy & 0xFFFF), (short)((xy >> 16) & 0xFFFF)));
+                // (0.25.2, his find) The press that resets is not passed on: Windows took it as a click on the track
+                // beside the handle (now moved to its default) and stepped the slider towards it, so a reset
+                // came out a step off (Boost 2.0x, not 1.5x).
+                if (PressHandle(new Point((short)(xy & 0xFFFF), (short)((xy >> 16) & 0xFFFF)))) { m.Result = IntPtr.Zero; return; }
             }
             base.WndProc(ref m);
         }
@@ -2379,6 +2391,7 @@ namespace ModernVoicesConfig
         public Dictionary<string, Label> VariationValues = new Dictionary<string, Label>();
         static string PartName(string part) { return part == "expression" ? "Expression" : "Rhythm"; }
         static string OwnKey(string part) { return "Own " + part; }
+        public static string OwnKeyOf(string part) { return OwnKey(part); }      // (for the build's test)
         public Dictionary<string, Slider> Sliders = new Dictionary<string, Slider>();
         public Dictionary<string, Slider> GlobalBars = new Dictionary<string, Slider>();
         Timer saveTimer, globalTimer, applyTimer, outputTimer;
@@ -5983,7 +5996,8 @@ namespace ModernVoicesConfig
                 if (CurrentInstalled != null) { Sliders["Speed"].Bar.Value = Clamp(Math.Round(100 / Store.MakerLengthScale(CurrentInstalled.Dir)), 25, 200); }
             });
             foreach (string k in GapKeys) { string key = k; OnHandleDoubleClick(Sliders[key].Bar, delegate { Sliders[key].Bar.Value = 0; }); }
-            foreach (string p in Store.Parts) { string part = p; OnHandleDoubleClick(Sliders[OwnKey(part)].Bar, delegate { ResetOwnVariation(part); }); }
+            // (0.25.2, his values) The override Rhythm and Expression to their defaults (65% and 60%).
+            foreach (string p in Store.Parts) { string part = p; OnHandleDoubleClick(Sliders[OwnKey(part)].Bar, delegate { Sliders[OwnKey(part)].Bar.Value = Store.VariationDefault(part); }); }
             OnHandleDoubleClick(SpeedBar, delegate { SpeedBar.Value = Store.SpeedDefault; });
             foreach (KeyValuePair<string, TrackBar> pair in VariationBars) { TrackBar bar = pair.Value; int byDefault = Store.VariationDefault(pair.Key); OnHandleDoubleClick(bar, delegate { bar.Value = byDefault; }); }
             OnHandleDoubleClick(GlobalBars["Sentence gap"].Bar, delegate { GlobalBars["Sentence gap"].Bar.Value = Store.SentenceDefault; });
@@ -7802,6 +7816,33 @@ namespace ModernVoicesConfig
                     handle = boostBar.HandleBounds; middle = new Point(handle.X + handle.Width / 2, handle.Y + handle.Height / 2);
                     boostBar.PressHandle(middle);
                     bool offHandleKept = boostBar.Value == 20;
+                    // (0.25.2) With real mouse messages, each slider ends exactly on its default (the reset press is
+                    // not also a click on the track).
+                    Settle(600);
+                    string realClicks = "";
+                    bool realOk = true;
+                    ui.Sliders["Speed"].Bar.Value = 150; ui.Sliders["Pitch"].Bar.Value = 6; boostBar.Value = 22; ui.Sliders["Volume"].Bar.Value = 40;
+                    ui.Sliders["Comma gap"].Bar.Value = 300; ui.Sliders[ConfigForm.OwnKeyOf("rhythm")].Bar.Value = 120; ui.Sliders[ConfigForm.OwnKeyOf("expression")].Bar.Value = 120;
+                    Settle(20);
+                    foreach (string sliderKey in new string[] { "Speed", "Pitch", "Boost", "Volume", "Comma gap", ConfigForm.OwnKeyOf("rhythm"), ConfigForm.OwnKeyOf("expression") })
+                    {
+                        ShadedBar realBar = (ShadedBar)ui.Sliders[sliderKey].Bar;
+                        bool wasEnabled = realBar.Enabled;
+                        realBar.Enabled = true;
+                        Rectangle h = realBar.HandleBounds;
+                        Point mid = new Point(h.X + h.Width / 2, h.Y + h.Height / 2);
+                        realBar.ClickAt(mid); realBar.ClickAt(mid);
+                        int wanted = sliderKey == "Speed" ? (int)Math.Max(25, Math.Min(200, Math.Round(100 / Store.MakerLengthScale(ui.CurrentInstalled.Dir)))) : sliderKey == "Pitch" ? 0 :
+                            sliderKey == "Boost" ? (int)(App.DefaultBoost * 10) : sliderKey == "Volume" ? (int)(App.DefaultPeak * 100) : sliderKey == "Comma gap" ? 0 :
+                            sliderKey == ConfigForm.OwnKeyOf("rhythm") ? Store.RhythmDefault : Store.ExpressionDefault;
+                        realClicks += sliderKey + " " + realBar.Value + "/" + wanted + "; ";
+                        if (realBar.Value != wanted) { realOk = false; }
+                        realBar.Enabled = wasEnabled;
+                        Settle(600);      // (so the next pair is not taken as more of this one's clicks)
+                    }
+                    Check(realOk, "a double click with real mouse messages puts each slider exactly on its default: " + realClicks);
+                    foreach (string partBack in Store.Parts) { ui.ResetOwnVariation(partBack); }      // (no Rhythm or Expression of its own left behind)
+                    ui.SaveSettings(); ui.StopTimers();
                     boostBar.Value = boostWas;
                     Settle(300);
                     ui.ShowPage(1);
