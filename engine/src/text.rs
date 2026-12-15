@@ -562,28 +562,49 @@ pub const ONE_GO_QUIET_MS: u32 = 20;
 pub const ONE_GO_KEEP_MS: u32 = 40;
 
 /// (0.23.6, stage 6b) Where to put the gaps in a sentence said in one go. `regions`: for each break that has
-/// a mark, where the mark's sound starts and where the next word's starts (the model's own timing, so the
+/// a mark, where the mark's sound starts and where the next word's starts, and (0.23.9) whether that word starts
+/// with a hissing sound (`is_hissing`: its hiss can begin inside the mark's frames) (the model's own timing, so the
 /// pause found is never inside a word, as 0.23.0's guesses were). For each, the stretch to take out and put
 /// the gap in: the region's longest quiet run, less 40 ms each side (its middle when shorter than 80 ms:
 /// nothing taken out). None when any region has no quiet run of 20 ms: some voices (Aru) make a sound at
 /// a comma instead of a pause (a hiss, a "t"), and cutting through it is heard ("wells", "tomorrowd ... tif",
-/// 6a); such a sentence is said in parts, as before.
-pub fn one_go_cuts(audio: &[f32], regions: &[(usize, usize)], sample_rate: u32) -> Option<Vec<(usize, usize)>> {
+/// 6a); such a sentence is said in parts, as before. (0.23.9) Also in parts when, after the quiet run and before
+/// the next word, the voice makes a burst or hiss (audible, a thirtieth of the loudest, and crossing zero often):
+/// the comma's "t" is a silence and then a burst, so it passed as a clean pause and the burst was kept before the
+/// next word ("sir ... 't"; his report on 0.23.8); in parts, `comma_cut` takes it out. Not when the next word starts
+/// with a hissing sound (its own start). Err: why (for the log).
+pub fn one_go_cuts(audio: &[f32], regions: &[(usize, usize, bool)], sample_rate: u32) -> Result<Vec<(usize, usize)>, &'static str> {
     let n = (sample_rate * ONE_GO_FRAME_MS / 1000) as usize;
     let rms = frame_rms(audio, n);
     let loudest = rms.iter().fold(0f32, |m, &x| m.max(x));
-    if loudest <= 0.0 { return None; }
+    if loudest <= 0.0 { return Err("no sound"); }
     let keep = (sample_rate * ONE_GO_KEEP_MS / 1000) as usize;
     let mut cuts = Vec::with_capacity(regions.len());
-    for &(a, b) in regions {
+    for &(a, b, hissing_next) in regions {
         let (fa, fb) = (a / n, (b / n).max(a / n + 1));
-        let (qa, qb) = longest_quiet(&rms, fa, fb, loudest / 50.0)?;
-        if (qb - qa) * (ONE_GO_FRAME_MS as usize) < ONE_GO_QUIET_MS as usize { return None; }
+        let (qa, qb) = longest_quiet(&rms, fa, fb, loudest / 50.0).ok_or("no clean pause at a break")?;
+        if (qb - qa) * (ONE_GO_FRAME_MS as usize) < ONE_GO_QUIET_MS as usize { return Err("no clean pause at a break"); }
+        // The next word's own first 15 ms (an onset can start a frame or two early) aren't looked at.
+        if !hissing_next && (qb..fb.saturating_sub(ONE_GO_ONSET_FRAMES).min(rms.len())).any(|f| {
+            let (r, z) = frame_sound(&audio[f * n..(f * n + n).min(audio.len())]);
+            r > loudest / 30.0 && z > 0.35
+        }) {
+            return Err("a \"t\" after the pause at a break");
+        }
         let (s, e) = (qa * n, qb * n);
         cuts.push(if e - s > 2 * keep { (s + keep, e - keep) } else { ((s + e) / 2, (s + e) / 2) });
     }
     // In order and apart (regions are; a stray overlap would mean bad timing: said in parts then).
-    cuts.windows(2).all(|w| w[0].1 <= w[1].0).then_some(cuts)
+    if cuts.windows(2).all(|w| w[0].1 <= w[1].0) { Ok(cuts) } else { Err("breaks out of order") }
+}
+
+/// (0.23.9) Frames before the next word left out of `one_go_cuts`' burst check (its onset, 15 ms).
+pub const ONE_GO_ONSET_FRAMES: usize = 3;
+
+/// (0.23.9) A hissing sound (s, sh, f, th, z, h...), in espeak's IPA: `comma_cut` keeps its hiss; `one_go_cuts`
+/// doesn't take a word's start with one for the comma's burst.
+pub fn is_hissing(c: char) -> bool {
+    "f\u{3b8}s\u{283}hx\u{e7}v\u{f0}z\u{292}".contains(c)
 }
 
 // --- (0.23.7, stage 6c) Exact word events: each word's event where the model starts saying it ---
@@ -787,7 +808,7 @@ pub fn ending_before(phonemes: &[char], mark: usize) -> Option<Ending> {
         .find(|&&c| !(c.is_whitespace() || matches!(c, '\u{2c8}' | '\u{2cc}' | '\u{2d0}' | '\u{2d1}' | '\u{300}'..='\u{36f}')))?;
     Some(if "ptkbdg\u{294}".contains(*last) {
         Ending::Plosive
-    } else if "f\u{3b8}s\u{283}hx\u{e7}v\u{f0}z\u{292}".contains(*last) {
+    } else if is_hissing(*last) {
         Ending::Hissing
     } else if matches!(last, ',' | ';' | ':' | '.' | '!' | '?') {
         return None;
@@ -1821,22 +1842,30 @@ mod tests {
         let quiet = |m: usize| vec![0.0f32; ms(m)];
         // word, 200 ms pause, word: the gap goes in the pause, 40 ms kept each side.
         let audio = [tone(300), quiet(200), tone(300)].concat();
-        let cuts = one_go_cuts(&audio, &[(ms(290), ms(510))], sr).unwrap();
+        let cuts = one_go_cuts(&audio, &[(ms(290), ms(510), false)], sr).unwrap();
         assert_eq!(cuts.len(), 1);
         let (a, b) = cuts[0];
         assert!(a.abs_diff(ms(340)) <= ms(5) && b.abs_diff(ms(460)) <= ms(5), "{a} {b}");
         // a 60 ms pause: nothing taken out, the gap in its middle.
         let audio = [tone(300), quiet(60), tone(300)].concat();
-        let (a, b) = one_go_cuts(&audio, &[(ms(295), ms(365))], sr).unwrap()[0];
+        let (a, b) = one_go_cuts(&audio, &[(ms(295), ms(365), false)], sr).unwrap()[0];
         assert!(a == b && a.abs_diff(ms(330)) <= ms(5));
         // no quiet run (a hiss at the comma), or one under 20 ms: None (said in parts).
         let hiss: Vec<f32> = (0..ms(100)).map(|i| if i % 2 == 0 { 0.1 } else { -0.1 }).collect();
         let audio = [tone(300), hiss, tone(300)].concat();
-        assert!(one_go_cuts(&audio, &[(ms(300), ms(400))], sr).is_none());
+        assert!(one_go_cuts(&audio, &[(ms(300), ms(400), false)], sr).is_err());
         let audio = [tone(300), quiet(12), tone(300)].concat();
-        assert!(one_go_cuts(&audio, &[(ms(290), ms(320))], sr).is_none());
+        assert!(one_go_cuts(&audio, &[(ms(290), ms(320), false)], sr).is_err());
         // silence: None (nothing to measure against).
-        assert!(one_go_cuts(&vec![0.0; ms(500)], &[(ms(100), ms(200))], sr).is_none());
+        assert!(one_go_cuts(&vec![0.0; ms(500)], &[(ms(100), ms(200), false)], sr).is_err());
+        // (0.23.9) The comma's "t": a clean pause, then a burst before the next word: in parts. Unless the next word
+        // starts with a hiss (its own), or the burst is in the next word's first 15 ms (its onset).
+        let burst: Vec<f32> = (0..ms(20)).map(|i| if i % 2 == 0 { 0.2 } else { -0.2 }).collect();
+        let audio = [tone(300), quiet(100), burst.clone(), quiet(60), tone(300)].concat();
+        assert_eq!(one_go_cuts(&audio, &[(ms(300), ms(480), false)], sr), Err("a \"t\" after the pause at a break"));
+        assert!(one_go_cuts(&audio, &[(ms(300), ms(480), true)], sr).is_ok());
+        let audio = [tone(300), quiet(100), burst[..ms(10)].to_vec(), tone(300)].concat();
+        assert!(one_go_cuts(&audio, &[(ms(300), ms(410), false)], sr).is_ok());
     }
 
     #[test]

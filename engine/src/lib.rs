@@ -177,7 +177,7 @@ impl Model {
     /// (0.23.6, stage 6b) With the engine's own run only: `text` said (as `generate`), and for each , ; or : mark
     /// espeak put in it (but the last), where its sound starts and where the next word's starts, in the audio.
     /// (0.23.7: with the `Made`, for the word events.)
-    fn one_go(&self, text: &str, config: &GenerationConfig) -> Option<(piper::Made, Vec<(usize, usize)>)> {
+    fn one_go(&self, text: &str, config: &GenerationConfig) -> Option<(piper::Made, Vec<(usize, usize, bool)>)> {
         let Voicing::Own(own) = &self.tts else { return None };
         let made = own.generate(text, config.sid as i64, config.speed, config.silence_scale)?;
         let regions = made.sentences.iter().flat_map(|sentence| own.breaks(sentence)).collect();
@@ -1108,11 +1108,14 @@ impl Engine_Impl {
             log::write(&format!("{}: said in parts: {} breaks, the voice marked {}: {text:?}", voice.name, marked.len(), regions.len()));
             return None;
         }
-        let Some(cuts) = one_go_cuts(&made.samples, &regions, rate_hz) else {
-            if log::enabled() {
-                log::write(&format!("{} (speaker {}): said in parts: no clean pause at a break: {text:?}", voice.name, voice.speaker));
+        let cuts = match one_go_cuts(&made.samples, &regions, rate_hz) {
+            Ok(cuts) => cuts,
+            Err(why) => {
+                if log::enabled() {
+                    log::write(&format!("{} (speaker {}): said in parts: {why}: {text:?}", voice.name, voice.speaker));
+                }
+                return None;
             }
-            return None;
         };
         // (0.23.7) Each part's words, as given to the voice, and where each is said.
         let groups: Vec<Vec<String>> = texts.iter().map(|t| said_words(t)).collect();
