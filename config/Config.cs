@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.24.6.0")]
+[assembly: System.Reflection.AssemblyVersion("0.24.7.0")]
 
 namespace ModernVoicesConfig
 {
@@ -1649,6 +1649,10 @@ namespace ModernVoicesConfig
             new Credit("ONNX Runtime", "Microsoft Corporation", "Runs the voices' models.", "https://github.com/microsoft/onnxruntime"),
             new Credit("PdfPig", "UglyToad and contributors", "Reads the text of PDFs in the Reader.", "https://github.com/UglyToad/PdfPig"),
             new Credit("LAME", "The LAME Project", "Makes the Reader's MP3 files.", "https://lame.sourceforge.io") };
+        // (0.24.7, his ask) MV-Speech, in About under sherpa-onnx: this program's own, so no author or link.
+        public const string MVSpeechName = "MV-Speech";
+        public const string MVSpeech = "Modern Voices' own way of running the voices, used unless legacy voice generation is chosen in Settings. " +
+            "It knows exactly when each sound starts, so pauses fall in the right place and word highlighting is exact.";
         public const string Thanks = "Thanks to everyone who recorded their voice for a research collection or audiobook, and allowed it to be used for free in software such as this.";
         public const string Home = "https://github.com/Lumotiverse/modern-voices-for-windows";
         public const string Coding = "Initial coding done by Anthropic's Fable 5.2. Modifications and updates by Opus 5.5. Testing and UX done by Lumoti.";      // (0.24.3, his wording)
@@ -4352,6 +4356,11 @@ namespace ModernVoicesConfig
                 line(credit.Name, false, true, Px(12));
                 line("By " + credit.By + ". " + credit.Does, false, false, 0);
                 AddLink(rows, credit.Link, 0);
+                if (credit.Name == "sherpa-onnx")
+                {
+                    line(Credit.MVSpeechName, false, true, Px(12));
+                    line(Credit.MVSpeech, false, false, 0);
+                }
             }
             line(Credit.Thanks, false, false, Px(14));
             line("Who did what", false, true, Px(16));
@@ -8085,8 +8094,9 @@ namespace ModernVoicesConfig
                     string aboutText = aboutWords.ToString();
                     bool allNamed = true;
                     foreach (Credit credit in Credit.All) { if (!aboutText.Contains(credit.Name) || !aboutText.Contains(credit.By) || !aboutText.Contains(credit.Link)) { allNamed = false; } }
-                    Check(allNamed && links == Credit.All.Length + 1 && aboutText.Contains(Credit.Coding) && aboutText.Contains("Kindness is free! <3") && aboutText.Contains("A message from Lumoti:"),
-                        "About names each project with its author and link, who did what, and Lumoti's message");
+                    Check(allNamed && links == Credit.All.Length + 1 && aboutText.Contains(Credit.Coding) && aboutText.Contains(Credit.MVSpeech) &&
+                        aboutText.IndexOf(Credit.MVSpeech) > aboutText.IndexOf("sherpa-onnx") && aboutText.IndexOf(Credit.MVSpeech) < aboutText.IndexOf("ONNX Runtime\r\n") && aboutText.Contains("Kindness is free! <3") && aboutText.Contains("A message from Lumoti:"),
+                        "About names each project with its author and link, MV-Speech under sherpa-onnx, who did what, and Lumoti's message");
                     if (pictures) { SavePicture(aboutForm, Path.Combine(folder, "about.png")); }
                 }
                 using (Form powered = ui.PoweredByWindow())

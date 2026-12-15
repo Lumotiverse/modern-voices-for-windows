@@ -86,7 +86,7 @@ $Voices = @($Voices | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Tri
 . (Join-Path $Here 'VoiceConvert.ps1')
 . (Join-Path $Here 'Languages.ps1')
 
-$Version = '0.24.6'
+$Version = '0.24.7'
 $AppName = 'Modern Voices for Windows'      # its folders' and Start menu folder's name (kept: updates find them by it)
 $ProductName = 'Modern Voices'             # the program's name, where it is shown
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
@@ -159,6 +159,15 @@ $Lcids = @{ en_GB = '809'; en_US = '409'
     lb_LU = '46E'; lv_LV = '426'; ml_IN = '44C'; ne_NP = '461'; nl_BE = '813'; nl_NL = '413'; no_NO = '414'; pl_PL = '415'
     pt_BR = '416'; pt_PT = '816'; ro_RO = '418'; ru_RU = '419'; sk_SK = '41B'; sl_SI = '424'; sr_RS = '241A'; sv_SE = '41D'
     sw_CD = '441'; te_IN = '44A'; tr_TR = '41F'; uk_UA = '422'; vi_VN = '42A'; zh_CN = '804' }
+
+# (0.24.7, his ask) Anything that went wrong but didn't stop the install (a voice that failed its test, the voice
+# list not refreshed, ...): shown in yellow as it happens, and listed again at the end. When installing by hand,
+# this window then stays open (after Config has opened) until it is closed, so that it can be read.
+$script:Problems = New-Object System.Collections.Generic.List[string]
+function Add-Problem([string]$Message) {
+    Write-Host "  $Message" -ForegroundColor Yellow
+    $script:Problems.Add($Message)
+}
 
 function Stop-Here([string]$Message) {
     Write-Host ''
@@ -239,7 +248,7 @@ function Get-Catalogue {
         Get-Download "$Base/voices.json" $cache
     } catch {
         if (-not (Test-Path $cache)) { throw "Could not download the voice list from Hugging Face: $($_.Exception.Message)" }
-        Write-Host "  (could not refresh the voice list; using the one from last time)" -ForegroundColor Yellow
+        Add-Problem "Could not refresh the voice list from Hugging Face (using the one from last time): $($_.Exception.Message)"
     }
     $all = Read-Json ([System.IO.File]::ReadAllText($cache, (New-Object System.Text.UTF8Encoding $false)))
     $list = New-Object System.Collections.Generic.List[object]
@@ -507,7 +516,7 @@ function Read-InstallFolder {
 # the settings folder, which Config reads once and deletes.
 function Set-LanguageChoice([string]$Code) {
     if (@('en', 'en_GB', 'en_US') -notcontains $Code -and -not (Get-InstallLanguages).ContainsKey($Code)) {
-        Write-Host "  (language '$Code' is not one offered: left as English)" -ForegroundColor Yellow
+        Add-Problem "The language '$Code' is not one offered: left as English."
         return
     }
     [System.IO.File]::WriteAllText((Join-Path $SettingsFolder 'install-language.txt'), $Code)
@@ -1085,8 +1094,12 @@ try {
         $have = @(Get-InstalledIds)
         if ($have.Count -gt 0) {
             Write-Host "`nVoices"
-            try { [void](Set-InstalledVoices $have $usTags $byKey) }
-            catch { Write-Host "  The voices were left as they were ($($_.Exception.Message)). Modern Voices Repair (Start menu) registers them again." -ForegroundColor Yellow }
+            try {
+                if (-not (Set-InstalledVoices $have $usTags $byKey)) {
+                    Add-Problem "A voice did not pass its test (the red lines above). The engine's log says why: $env:LOCALAPPDATA\ModernVoices\engine.log"
+                }
+            }
+            catch { Add-Problem "The voices were left as they were ($($_.Exception.Message)). Modern Voices Repair (Start menu) registers them again." }
         }
     }
     if ($interactive) {
@@ -1114,6 +1127,12 @@ try {
         Write-Host "`nOpening Modern Voices Config (if you can't see it, it's on the taskbar)."
         # (Through Explorer, so that it runs as the person at the PC and not as this administrator's window.)
         Start-Process (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList "`"$configExe`""
+        if ($script:Problems.Count -gt 0) {
+            Write-Host "`nNot everything went right:" -ForegroundColor Red
+            foreach ($problem in $script:Problems) { Write-Host "  - $problem" -ForegroundColor Red }
+            Write-Host "`nThis window stays open so that you can read this. Close it when you're done."
+            if (-not $NoPause) { Read-Host 'Press Enter to close' | Out-Null }
+        }
         exit 0
     }
     $installed = @(Get-InstalledIds)
