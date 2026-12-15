@@ -84,15 +84,28 @@ once: the parts that break quietly); Opus 5.5 can then build it in stages from t
   that SAPI has no channel for (rhythm, expression, the pauses, master volume) need a way in: e.g. the Reader passing
   overrides the engine reads for that piece (to design: a bookmark-style marker, a temp per-process override, ...).
 
-### Open questions to settle with him before building
-- Do the values replace the voice's own settings (speed 120 = Dictation speed 120%, comma 200 = a 200 ms comma) or
-  add to them? His ranges read as absolute values (replace), pitch as semitones from the voice's normal.
-- How long do settings last: until the next tag for any voice? Suggested: a voice change resets settings (+1 pitch for
-  Alba may not suit Jenny); a bare `{alba}` puts her back to normal.
-- Out-of-range values: clamp to the range (suggested) or ignore the setting?
-- Multi-speaker voices (Aru): by nickname, or `{aru 5}`?
-- A script line lasts to the end of its line only, then back to the voice chosen in the Reader?
-- Speed's meaning with the Reader's own speed control (multiply, or replace for that piece).
+### His answers (15 Dec 17:34)
+- Values REPLACE the voice's own settings (absolute): speed 120 = Dictation speed 120% for that stretch; pitch in
+  semitones from the voice's normal.
+- Names in {} and before ":" match the name AS SHOWN IN THE READER'S VOICE LIST, without the accent: "Aru 05
+  (British)" is `{aru 05}` / `aru 05:` (his example is lower case: match ignoring case). Or a nickname. NOT `{aru 5}`.
+  Names can have spaces and digits, so parse by the longest voice name/nickname the tag starts with, then settings.
+- A voice set by a tag or script line STAYS (not just to the end of its line) until: another tag/script line
+  changes it, the voice is chosen in the Reader's dropdown, or the Reader restarts.
+- FOR NOW only speed and pitch (rhythm, expression, sentence/comma/paragraph pauses and the master volume skipped:
+  possible additions later; they need a new way into the engine per piece of text, see "How" above).
+- Volume: skipped with the rest as he defined it (master volume). Option to put to him: SAPI's own volume channel
+  already reaches the engine (`run.volume`) and could serve as a "volume" setting now (scales the voice down from
+  its master level; can't go above it).
+
+### Still to confirm with him (suggested, he hasn't said)
+- A voice change resets speed/pitch to that voice's normal (+1 for Alba may not suit Jenny); a bare `{alba}` puts
+  her back to normal.
+- Out-of-range values clamped to the range (pitch 9 -> 6).
+- Reading from the cursor (or a later Read) part-way through: the last tag/script line before that point applies
+  (else a conversation started mid-way is read in the wrong voice). His "stays until the dropdown/restart" rule then
+  means the voice in force where reading stops carries on for text after it.
+- The Reader's own speed control: multiply a tag's speed, or replaced by it for that stretch.
 
 ## 0.25.2 (15 Dec 2026, main): a double click on a slider's handle resets it exactly (Opus 5.5)
 
