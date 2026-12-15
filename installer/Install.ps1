@@ -86,7 +86,7 @@ $Voices = @($Voices | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Tri
 . (Join-Path $Here 'VoiceConvert.ps1')
 . (Join-Path $Here 'Languages.ps1')
 
-$Version = '0.23.10'
+$Version = '0.24.0'
 $AppName = 'Modern Voices for Windows'      # its folders' and Start menu folder's name (kept: updates find them by it)
 $ProductName = 'Modern Voices'             # the program's name, where it is shown
 $Clsid = '{F9857585-FF01-467B-84C0-D6CA4E0572D2}'
@@ -553,6 +553,23 @@ function Initialize-SettingsFolder {
         $was = Get-Pauses $SettingsFile
         if ($was.Comma -eq 60) { Set-GlobalPauses $SettingsFile $was.Sentence $PauseDefaults.Comma $was.Paragraph }
         Set-GlobalNumber $SettingsFile 'pause_offsets' 1
+    }
+    # (0.24.0, his ask) New defaults for every voice: sentence 600 ms (was 500), comma 200 (was 100), Rhythm 65% (was
+    # 100). Once per install, marked by "defaults_024": 1: a value still exactly at its old default moves to the new
+    # one; any other value stays. A voice's or speaker's own (override) settings are never touched. Rhythm: its
+    # own key, or where it has none the old one Voice variation (variation_percent, which stood for both) at 100;
+    # with neither set, nothing is written (the engine's default is 65 now).
+    $settingsText = [System.IO.File]::ReadAllText($SettingsFile, $script:PevUtf8)
+    if ($settingsText -notmatch '"defaults_024"\s*:') {
+        $was = Get-Pauses $SettingsFile
+        $sentence = if ($was.Sentence -eq 500) { $PauseDefaults.Sentence } else { $was.Sentence }
+        $comma = if ($was.Comma -eq 100) { $PauseDefaults.Comma } else { $was.Comma }
+        if ($sentence -ne $was.Sentence -or $comma -ne $was.Comma) { Set-GlobalPauses $SettingsFile $sentence $comma $was.Paragraph }
+        $rhythm = [regex]::Match($settingsText, '"rhythm_percent"\s*:\s*' + $script:PevNumber)
+        $oneForBoth = [regex]::Match($settingsText, '"variation_percent"\s*:\s*' + $script:PevNumber)
+        $rhythmWas = if ($rhythm.Success) { $rhythm.Groups[1].Value } elseif ($oneForBoth.Success) { $oneForBoth.Groups[1].Value } else { '' }
+        if ($rhythmWas -eq '100') { Set-GlobalNumber $SettingsFile 'rhythm_percent' 65 }
+        Set-GlobalNumber $SettingsFile 'defaults_024' 1
     }
     Reset-OldOwnPauses (Join-Path $SettingsFolder 'voices')
 }

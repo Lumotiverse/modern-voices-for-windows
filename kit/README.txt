@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.23.10
+Modern Voices (for Windows) 0.24.0
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -175,20 +175,21 @@ On the Speed & Pauses tab, for every voice:
                   the Voice Modifier, adjusts from here.
 
   Sentence pause  added after a sentence when another follows (never after the last, so short bits
-                  of speech, such as a screen reader's, don't gain dead air). Default 500 ms.
+                  of speech, such as a screen reader's, don't gain dead air). Default 600 ms.
   Paragraph gap   at a line break, in place of the sentence pause. Default 1200 ms.
   Comma pause     at each , ; or : and dash (— or a spaced -), also those your pronunciation rules put
-                  in (default 100 ms; 0: commas as the voice says them). Above 0 the voice says each
-                  part of a sentence separately so the pause can go between them, which can make
-                  the intonation a little more broken up. An ellipsis (... or …) pauses three times
-                  as long as a comma (300 ms at the default) and does not end the sentence.
+                  in (default 200 ms; 0: commas as the voice says them). Above 0 the voice says the
+                  whole sentence in one go where it pauses cleanly at each comma, and puts the pause
+                  there; where it doesn't, it says each part separately, which can make the
+                  intonation a little more broken up. An ellipsis (... or …) pauses three times
+                  as long as a comma (600 ms at the default) and does not end the sentence.
 
 Advanced settings, at the bottom of the tab: Rhythm and Expression (one "Voice variation" before
 0.22.0; an old setting carries over to both). The voices are made fresh each time they speak, with a
 little chance in it, so the same sentence never comes out quite the same twice.
   Rhythm       how much a voice varies its timing and how long it holds each sound (at 0% a
-               sentence is the same length every time). Default 100%, unmodified (as the voices
-               were made).
+               sentence is the same length every time). Default 65% (100% is unmodified, as the
+               voices were made).
   Expression   how much a voice varies its pitch and tone. Values above 100% can cause wobbly or
                slurred sounding speech. Default 60%.
 Both are the same for every voice. Programs already open use a new value after they are restarted.
@@ -381,7 +382,9 @@ Good to know
   else: its private key was deleted straight after signing. Uninstall removes the trust.
 * Memory: each voice in use takes about 110 MB in the program using it, loaded on its first line.
 * Something not working: %LOCALAPPDATA%\ModernVoices\engine.log. With a file named verbose in
-  that folder, the log has every call and every line spoken too.
+  that folder, the log has every call and every line spoken too. With a file named exact-timing-off
+  there, voices are run the way they were before 0.23 (each comma part said separately, word
+  highlighting estimated); programs already open need restarting.
 * The installer loads Config's fonts once before opening it ("Getting Modern Voices Config ready"):
   just after an install Windows can take a while over a program's first fonts, and that wait is taken
   there. Uninstall removes the engine's log.

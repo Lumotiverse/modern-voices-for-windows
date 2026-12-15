@@ -305,8 +305,9 @@ pub struct Pauses {
     pub paragraph_ms: f32,
 }
 
-/// Before any are set: 0.5 s after a sentence, 1.2 s at a paragraph, 100 ms at commas.
-pub const DEFAULT_PAUSES: Pauses = Pauses { sentence_ms: 500.0, comma_ms: 100.0, paragraph_ms: 1200.0 };
+/// Before any are set: 0.6 s after a sentence, 1.2 s at a paragraph, 200 ms at commas (0.24.0, his ask: were
+/// 500 and 100).
+pub const DEFAULT_PAUSES: Pauses = Pauses { sentence_ms: 600.0, comma_ms: 200.0, paragraph_ms: 1200.0 };
 
 impl Pauses {
     /// From a settings file's or voice.json's text (keys sentence_ms, comma_ms, paragraph_ms); the
@@ -359,7 +360,8 @@ pub fn global_speed(info: &str) -> f32 {
 /// 0.22.0 at the same level (`variation_percent`, `own_variation_percent`, `s_own_variation_percent`)
 /// stands for both: settings from before keep sounding the same.
 pub const DEFAULT_EXPRESSION_PERCENT: f32 = 60.0;
-pub const DEFAULT_RHYTHM_PERCENT: f32 = 100.0;
+/// (0.24.0, his ask) Rhythm 65% by default (was 100%, as made): his best setting for Aru's commas.
+pub const DEFAULT_RHYTHM_PERCENT: f32 = 65.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Vary { Expression, Rhythm }
@@ -1743,7 +1745,7 @@ mod tests {
     fn variation_setting() {
         use Vary::{Expression as E, Rhythm as R};
         assert_eq!(variation("", E), 0.6);
-        assert_eq!(variation("", R), 1.0);
+        assert_eq!(variation("", R), 0.65);      // (0.24.0) 65% by default
         // (Before 0.22.0) one value for both.
         assert_eq!(variation(r#"{ "speed_percent": 100, "variation_percent": 100 }"#, E), 1.0);
         assert_eq!(variation(r#"{ "variation_percent": 0 }"#, R), 0.0);
@@ -1764,7 +1766,7 @@ mod tests {
         assert_eq!(own_variation(own_split, E), None);
         // (The key for every voice is not found in a voice's own, nor the other way round.)
         assert_eq!(variation(r#"{ "own_variation_percent": 120, "own_expression_percent": 10 }"#, E), 0.6);
-        assert_eq!(variation(r#"{ "own_rhythm_percent": 10 }"#, R), 1.0);
+        assert_eq!(variation(r#"{ "own_rhythm_percent": 10 }"#, R), 0.65);
         assert_eq!(own_variation(r#"{ "pauses": { "own_pauses": 1 }, "expression_percent": 10 }"#, E), None);
         // A speaker's own (0.19.15): its block, ticked and set; unticked or not set: none; no block: the voice's.
         let several = r#"{ "pauses": { "own_pauses": 1 }, "own_variation_percent": 90,

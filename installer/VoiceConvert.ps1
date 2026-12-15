@@ -219,7 +219,7 @@ function Set-VoiceSettings([string]$Dir, [double]$Peak, [double]$Boost, [double]
 
 # --- pauses -------------------------------------------------------------------------------------------
 
-$script:PauseDefaults = @{ Sentence = 500; Comma = 100; Paragraph = 1200 }
+$script:PauseDefaults = @{ Sentence = 600; Comma = 200; Paragraph = 1200 }      # (0.24.0, his ask: were 500 and 100)
 $script:PauseLimits = @{ Sentence = 2000; Comma = 1000; Paragraph = 3000 }
 # (0.19.13) A voice's or speaker's own offsets on those: from -limit to +limit.
 $script:OffsetLimits = @{ Sentence = 1000; Comma = 500; Paragraph = 1500 }

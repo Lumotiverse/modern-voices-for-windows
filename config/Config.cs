@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.23.10.0")]
+[assembly: System.Reflection.AssemblyVersion("0.24.0.0")]
 
 namespace ModernVoicesConfig
 {
@@ -815,7 +815,7 @@ namespace ModernVoicesConfig
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
         const string Number = @"(-?\d+(?:\.\d+)?)";
         public const int SentenceLimit = 2000, CommaLimit = 1000, ParagraphLimit = 3000;
-        public const int SentenceDefault = 500, CommaDefault = 100, ParagraphDefault = 1200;
+        public const int SentenceDefault = 600, CommaDefault = 200, ParagraphDefault = 1200;      // (0.24.0, his ask: were 500 and 100)
         public const int SpeedDefault = 100;
         // (0.19.13) A voice's or speaker's own pauses are offsets, + or - ms on the pauses for every voice,
         // each from -limit to +limit (the total is never below 0: the engine's text::Pauses::plus).
@@ -1089,7 +1089,7 @@ namespace ModernVoicesConfig
         // (0.22.1, his ask) Rhythm listed first (it is timing, beside the pauses), its default 100% (as made);
         // Expression's 60%.
         public static readonly string[] Parts = { "rhythm", "expression" };
-        public const int ExpressionDefault = 60, RhythmDefault = 100, VariationLimit = 150;
+        public const int ExpressionDefault = 60, RhythmDefault = 65, VariationLimit = 150;      // (0.24.0, his ask: Rhythm was 100)
         public static int VariationDefault(string part) { return part == "rhythm" ? RhythmDefault : ExpressionDefault; }
         static double? ReadPart(string text, string prefix, string part)
         {
@@ -3530,7 +3530,7 @@ namespace ModernVoicesConfig
             Button pausesReset = Btn("Reset to defaults");
             pausesReset.Margin = new Padding(Px(12), pausesReset.Margin.Top, 0, pausesReset.Margin.Bottom);
             // (Its words level with the button's: in the middle of the row's height.)
-            Label defaultsNote = Words("Defaults: speed 100%, sentence 500 ms, comma 100 ms, paragraph 1200 ms, rhythm 100%, expression 60%. Changes are saved straight away.", true);
+            Label defaultsNote = Words("Defaults: speed 100%, sentence 600 ms, comma 200 ms, paragraph 1200 ms, rhythm 65%, expression 60%. Changes are saved straight away.", true);
             defaultsNote.Dock = DockStyle.None; defaultsNote.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             defaultsNote.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             resetLine.Controls.Add(defaultsNote, 0, 0);

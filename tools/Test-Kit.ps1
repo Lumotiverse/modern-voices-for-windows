@@ -91,9 +91,10 @@ function Test-Speech([string]$PowerShell, [int]$Bits, [int]$Expected, [hashtable
 $logFolder = Join-Path $env:LOCALAPPDATA 'ModernVoices'
 New-Item $logFolder -ItemType Directory -Force | Out-Null
 New-Item (Join-Path $logFolder 'verbose') -ItemType File -Force | Out-Null
-# (0.23.4, exact-timing stage 4c) The switch for the engine's own model run: every voice in every test is loaded and
-# said with it instead of sherpa-onnx (so every check below tests it), and each process's first voice says "Hello, world." for the log.
-New-Item (Join-Path $logFolder 'exact-timing') -ItemType File -Force | Out-Null
+# (0.23.4, exact-timing stage 4c) The engine's own model run: every voice in every test is loaded and said with it
+# instead of sherpa-onnx (so every check below tests it), and each process's first voice says "Hello, world." for the log.
+# (0.24.0) On by default: the file exact-timing-off turns it off (one check below), so none is left lying here.
+Remove-Item (Join-Path $logFolder 'exact-timing-off') -Force -ErrorAction SilentlyContinue
 
 $PS64 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $PS32 = "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe"
@@ -176,7 +177,7 @@ $alba = Get-ItemProperty (Join-Path $Tokens64 'ModernVoices_en_GB-alba-medium\At
 Check ($alba.Language -eq '809' -and $alba.Gender -eq 'Female') "Alba tagged British, female ($($alba.Language), $($alba.Gender))"
 Check ((Get-Content (Join-Path $albaDir 'voice.json') -Raw) -match '"peak": 1,') 'voice.json: loudness set (Amplify MAX, 1.5x)'
 $settingsText = Get-Content $settingsFile -Raw
-Check ($settingsText -match '"speed_percent": 100' -and $settingsText -match '"sentence_ms": 500' -and $settingsText -match '"comma_ms": 100' -and $settingsText -match '"paragraph_ms": 1200' -and $settingsText -match '"output_percent": 50' -and $settingsText -match '"pause_offsets": 1') 'settings.json: speed 100%, sentence 500 ms, comma 100 ms, paragraph 1200 ms, output volume 50%, marked as having pause offsets'
+Check ($settingsText -match '"speed_percent": 100' -and $settingsText -match '"sentence_ms": 600' -and $settingsText -match '"comma_ms": 200' -and $settingsText -match '"paragraph_ms": 1200' -and $settingsText -match '"output_percent": 50' -and $settingsText -match '"pause_offsets": 1' -and $settingsText -match '"defaults_024": 1' -and $settingsText -notmatch '"rhythm_percent"') 'settings.json: speed 100%, sentence 600 ms, comma 200 ms, paragraph 1200 ms, output volume 50%, no Rhythm written (65% by default), marked as having pause offsets and the 0.24.0 defaults'
 # (The loudness checks below measure against a known level: every voice amplified to MAX, the output at 100%.)
 . (Join-Path $App 'installer\VoiceConvert.ps1')
 foreach ($voiceDir in Get-ChildItem (Split-Path $albaDir) -Directory) { Set-VoiceSettings $voiceDir.FullName 1 1.5 1 }
@@ -387,7 +388,7 @@ $dotsAdded = ($dotsLong.Seconds - $dotsShort.Seconds) * 1000
 # (0.23.7) Said in one go (Alba pauses cleanly there): the word events as above.
 Check-WordEvents "'Wait... what happened to the car' (in one go, 600 ms ellipsis gap)" $dotsLong 6 | Out-Null
 Check ([math]::Abs($dotsAdded - 300) -lt 40) ("an ellipsis pauses three times the comma pause: 100 ms more comma pause, {0:N0} ms longer (300 wanted)" -f $dotsAdded)
-Set-GlobalNumber $settingsFile 'rhythm_percent' 100
+Set-GlobalNumber $settingsFile 'rhythm_percent' 65
 Set-GlobalNumber $settingsFile 'expression_percent' 60
 Set-GlobalPauses $settingsFile 0 600 0
 # A voice's own pauses (0.19.13: + or - ms on those for every voice): Alba -700 (300 ms) while every
@@ -600,10 +601,13 @@ Set-GlobalSpeed $settingsFile 115
 # its voice.json, no settings folder.)
 Copy-Item $settingsFile (Join-Path $App 'settings.json')
 # (0.19.13) An install from before it: no "pause_offsets" mark, and the old default comma pause, 60 ms.
+# (0.24.0) Nor the "defaults_024" mark, the old default sentence pause 500 ms and Rhythm 100%: 60 -> 100 -> 200 ms,
+# 500 -> 600 ms, Rhythm 100 -> 65%; paragraph 1300 (not an old default) kept.
 $oldSettings = Join-Path $App 'settings.json'
-$oldText = [regex]::Replace([System.IO.File]::ReadAllText($oldSettings), '"pause_offsets"\s*:\s*1\s*,?\s*', '')
+$oldText = [regex]::Replace([System.IO.File]::ReadAllText($oldSettings), '"(pause_offsets|defaults_024)"\s*:\s*1\s*,?\s*', '')
 [System.IO.File]::WriteAllText($oldSettings, $oldText)
-Set-GlobalPauses $oldSettings 500 60 1200
+Set-GlobalPauses $oldSettings 500 60 1300
+Set-GlobalNumber $oldSettings 'rhythm_percent' 100
 Copy-Item $rulesFile (Join-Path $App 'dictionary.txt')
 $albaJson = Join-Path $albaDir 'voice.json'
 $albaJsonWas = [System.IO.File]::ReadAllText($albaJson)
@@ -617,7 +621,8 @@ Check ((Get-ItemProperty $ourKey).DisplayVersion -eq $versionNow -and $versionNo
 Check (-not (Test-Path $oldDll) -and -not (Test-Path $oldScript)) "the older version's leftover program files are gone"
 Check ((Get-GlobalSpeed $settingsFile) -eq 115) 'the speed set before the update is kept'
 $updatedPauses = Get-Pauses $settingsFile
-Check ($updatedPauses.Comma -eq 100 -and $updatedPauses.Sentence -eq 500 -and [System.IO.File]::ReadAllText($settingsFile) -match '"pause_offsets"\s*:\s*1') "the old default comma pause 60 ms becomes 100 (once: marked), the rest kept (sentence $($updatedPauses.Sentence), comma $($updatedPauses.Comma) ms)"
+$updatedText = [System.IO.File]::ReadAllText($settingsFile)
+Check ($updatedPauses.Comma -eq 200 -and $updatedPauses.Sentence -eq 600 -and $updatedPauses.Paragraph -eq 1300 -and $updatedText -match '"rhythm_percent"\s*:\s*65\b' -and $updatedText -match '"pause_offsets"\s*:\s*1' -and $updatedText -match '"defaults_024"\s*:\s*1') "old defaults moved once (marked): comma 60 -> 200, sentence 500 -> 600, Rhythm 100 -> 65%; paragraph 1300 kept (sentence $($updatedPauses.Sentence), comma $($updatedPauses.Comma), paragraph $($updatedPauses.Paragraph) ms)"
 Check ((Test-Path $settingsFile) -and (Test-Path $rulesFile) -and -not (Test-Path (Join-Path $App 'settings.json')) -and -not (Test-Path (Join-Path $App 'dictionary.txt'))) 'the settings of a version before 0.12.0 are moved from the program folder to the settings folder'
 $after = @(Get-Dictionary $rulesFile)
 Check (@($after | Where-Object { $_.From -eq 'Niamh' -and $_.To -eq 'Neev' }).Count -eq 1 -and @($after | Where-Object { $_.From -eq ':)' -and $_.To -eq 'smile' }).Count -eq 1 -and @($after | Where-Object { $_.From -eq ':D' -and -not $_.On }).Count -eq 1 -and @($after | Where-Object { $_.From -eq '<3' }).Count -eq 0 -and $after.Count -eq 3) "pronunciation rules: the added, changed, switched off and removed ones are as they were left ($($after.Count) rules)"
@@ -665,7 +670,14 @@ $steadyOne = Measure-Speech $germanName $germanText
 $steadyTwo = Measure-Speech $germanName $germanText
 Check ([math]::Abs($steadyOne.Seconds - $steadyTwo.Seconds) -lt 0.03) ("rhythm 0% (expression 100%): the same sentence comes out the same length twice ({0:N3} s, {1:N3} s)" -f $steadyOne.Seconds, $steadyTwo.Seconds)
 Set-GlobalNumber $settingsFile 'expression_percent' 60
-Set-GlobalNumber $settingsFile 'rhythm_percent' 100
+Set-GlobalNumber $settingsFile 'rhythm_percent' 65
+# (0.24.0) The own run is on by default; the file exact-timing-off beside the log turns it off (sherpa-onnx speaks).
+$offSwitch = Join-Path $logFolder 'exact-timing-off'
+New-Item $offSwitch -ItemType File -Force | Out-Null
+$sherpaSaid = Measure-Speech $germanName $germanText
+Remove-Item $offSwitch -Force
+$offLog = (Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
+Check ($sherpaSaid.Seconds -gt 0.5 -and $offLog -match 'exact timing: switched off') ("the file exact-timing-off switches the own run off: said by sherpa-onnx ({0:N2} s)" -f $sherpaSaid.Seconds)
 
 Step 'Change voices: Alba only'
 $code = Invoke-Install @('-Voices', 'en_GB-alba-medium', '-Unattended', '-NoPause')

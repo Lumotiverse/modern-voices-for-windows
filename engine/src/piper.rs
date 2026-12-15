@@ -9,7 +9,7 @@
 //! when the model has a `sid` input (a speaker out of range is 0); each sentence's audio through
 //! ScaleSilence(silence_scale) on its own, then joined with nothing between.
 //!
-//! (0.23.4, stage 4c) With the switch on (the file `exact-timing` beside engine.log), every voice is loaded and
+//! (0.23.4, stage 4c) With the switch on (0.24.0: on unless the file `exact-timing-off` is beside engine.log), every voice is loaded and
 //! said with this instead of sherpa-onnx (lib.rs: `Model`, `Voicing::Own`), and the engine sets espeak-ng up
 //! itself (espeak::initialize). With it off, sherpa-onnx as before and nothing here is used.
 #![allow(dead_code)]

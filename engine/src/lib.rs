@@ -536,17 +536,18 @@ fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, spea
     Some(model)
 }
 
-/// (0.23.3, exact-timing stage 4b) The switch for the engine's own model run (piper.rs): the file
-/// `exact-timing` beside engine.log (as `verbose` is), looked for once per process. Off by default.
+/// (0.23.3, exact-timing stage 4b) The switch for the engine's own model run (piper.rs), looked for once per process.
 /// (0.23.4, stage 4c) On: every voice in the process is loaded and said with the own run, not sherpa-onnx.
+/// (0.24.0, his choice) ON by default; the file `exact-timing-off` beside engine.log (as `verbose` is) turns it off
+/// (sherpa-onnx's run, comma parts split as 0.23.1). The old `exact-timing` file means nothing now.
 fn exact_timing_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = log::folder().is_some_and(|folder| folder.join("exact-timing").exists());
-        if on {
-            log::write("exact timing: switched on (the file exact-timing beside this log): voices said by the engine's own run");
+        let off = log::folder().is_some_and(|folder| folder.join("exact-timing-off").exists());
+        if off {
+            log::write("exact timing: switched off (the file exact-timing-off beside this log): voices said by sherpa-onnx");
         }
-        on
+        !off
     })
 }
 
