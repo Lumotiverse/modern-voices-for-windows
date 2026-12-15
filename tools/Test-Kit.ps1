@@ -691,7 +691,7 @@ $allLog -split "`n" | Where-Object { $_ -match 'own model run' } | Select-Object
 $oneGo = @($allLog -split "`n" | Where-Object { $_ -match 'said in one go' })
 $inParts = @($allLog -split "`n" | Where-Object { $_ -match 'said in parts: (no clean pause|a "t" after the pause)' })
 $unmatched = @($allLog -split "`n" | Where-Object { $_ -match 'said in parts: \d+ breaks, the voice marked' })
-Check ($oneGo.Count -gt 0) ("exact gaps (stage 6b): sentences said in one go: {0}; in parts, no clean pause or a "t" after it (0.23.9): {1}; breaks and marks differing: {2}" -f $oneGo.Count, $inParts.Count, $unmatched.Count)
+Check ($oneGo.Count -gt 0) ("exact gaps (stage 6b): sentences said in one go: {0}; in parts, no clean pause or a ""t"" after it (0.23.9): {1}; breaks and marks differing: {2}" -f $oneGo.Count, $inParts.Count, $unmatched.Count)
 $oneGo + $inParts + $unmatched | Select-Object -First 12 | ForEach-Object { Write-Host "  $_" }
 # (0.23.8) A part said ending in a comma has the voice's "t" or hiss after its last word cut out (the comma ending check ran).
 $commaEndings = @($allLog -split "`n" | Where-Object { $_ -match 'comma ending \((Voiced|Hissing|Plosive)\)' })
