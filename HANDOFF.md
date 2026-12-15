@@ -26,7 +26,7 @@ Left empty it reads "build (BRANCH, run by hand)". Pushes still show their commi
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (15 Dec 2026, ~11:50): 0.24.7 RELEASED (run 49527381929, all tests pass; installer stays open on problems; MV-Speech in About). Before: 0.24.6 RELEASED (old-version code removed)
+## State for a new chat (15 Dec 2026, ~15:30): 0.24.8 pushed to main (pronunciation rules for chosen voices; see its section). Before: 0.24.7 RELEASED (run 49527381929, all tests pass; installer stays open on problems; MV-Speech in About). Before: 0.24.6 RELEASED (old-version code removed)
 
 ## Older state (15 Dec 2026, small hours): FIRST read "NEXT for a new chat" below (merge with new default pauses comma 200 / sentence 600, and comma artifacts at other Expression/Rhythm values). Branch `exact-words` 0.23.10 BUILT, all tests pass, HE CONFIRMED Ryan HQ works and Aru sounds good (Ryan HQ and other older Piper exports load with the switch on; see its section) on 0.23.9, all tests pass (one-go sentences with a comma "t" after the pause go in parts; his "sir't" on 0.23.8) on 0.23.8 (the comma's "t" cut out, his samples E; see its section) on top of 0.23.7 (stage 6c, exact word events, run 248, all tests pass); kit = run 252's artifact (https://github.com/Lumotiverse/modern-voices-for-windows/actions/runs/49446361362). NOT merged; main is 0.23.6 RELEASED (exact-gaps merged by his OK, fast-forward; release run 245). Next: his listening on Windows (Aru's commas with the switch file on) and watching the Reader's highlighting (6d), then merge exact-words. Before that: 0.23.6 (stage 6b) built (run 244); HIS LISTENING: both Aru and Jenny work; Jenny sounds better than before, Aru the same (expected: most of its sentences fall back to parts). Run titles fixed (build.yml `run-name`, see the top). Before that: branch `exact-timing` 0.23.5 RELEASED from main (exact-timing merged, fast-forward; switch off by default), he confirmed the cut-off first word fixed (100 ms lead-in; see its section). FLAKY TEST: "an ellipsis pauses three times the comma pause" failed again on main's first try (150 ms, 300 wanted; 2nd time, after 0.23.2's), passed on re-running the failed job; always exactly 150: worth finding why, 0.23.4 built, all tests pass (stage 4c done; his listening: own run sounds the same as sherpa; next: merge), 0.23.3 built, all tests pass (stage 4b), 0.23.2 built, all tests pass (stage 4a done: onnxruntime and espeak reached in 64- and 32-bit), 0.23.1 built (comma splitting back; see its section), 0.23.0 built (one go per sentence, exact comma pauses, dashes, lone words stressed; see its section; ask how it sounds), 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
@@ -48,6 +48,32 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.24.8 (15 Dec 2026, main): pronunciation rules for chosen voices; Pronunciation's lower row laid out his way (Opus 5.5)
+
+His asks (14:48): (1) the four buttons (Add/Save rule, New rule, Remove, Hear it) one width, together spanning the
+"Say it as" box (left edge with its left, right with its right); (2) the two ticks start where the "Word or phrase"
+label does; (3) between them a voices list: "All voices" at the top, then every installed voice, all with dots, any
+number chosen; choosing a voice clears All voices, choosing All voices clears the rest; (4) an "Applies to" column.
+1. Layout: the ticks, list and buttons are a second row of `wordLine` (same grid as the boxes): `WordTools` (ticks +
+   `WordVoices`, spanning columns 0-2) and `WordButtons` (4 percent columns, buttons Dock Fill, AutoSize off) in column 3.
+   Columns now 230/220/200/180 (Applies to added).
+2. `VoicePicker : ComboBox` (one item: the summary) whose list never drops: a click, F4, Alt+Down, Space or Enter opens a
+   ContextMenuStrip made afresh (All voices, separator, `Offered()` = the installed voices of the rules' language by the
+   name programs see, then any chosen id no longer installed). Items' Image is a ring, filled when chosen (`Dot`, in
+   `DotColour` = palette.Text); `Closing` cancels ItemClicked so it stays open. None chosen = All voices. Summary: names
+   without their bracket if they fit, else "N voices". ThemeMenu sets its renderer (DarkMenuLook in dark).
+3. File format: dictionary lines may have a 6th column, the voice ids (`key` or `key#speaker`) with commas; none or
+   empty = every voice (old 5-column lines unchanged). Config Store, VoiceConvert Get/Set-Dictionary keep it (the
+   installer's default-rule adds no longer drop it). SaveWord: the same word with other voices is a separate rule.
+4. Engine: `Voice.token` = the last part of the token's GetId (`ModernVoices_...`); text.rs `token_name(id)` (same as
+   Get-TokenName, small letters), `Rule.voices`, `Dictionary::for_voice` (used in `say`). Sort: longest first, then a
+   rule for chosen voices before an all-voices one of the same length (so "Thx" for Alba wins over "Thx" for all).
+   Unit test `rules_for_chosen_voices`. Type-checked locally (setup-check) and Config with mcs.
+5. Tests: Config self-test (layout: buttons span WordTo within 1 px, equal widths, ticks at the label, list between;
+   behaviour: All/one/two/none, a "Zibbo" rule for one voice beside a general one, file column, Applies to text);
+   Test-Kit: a rule for another voice leaves Alba as she was, one naming Alba changes her, the Voices field kept.
+NOT tested by CI: a real mouse click on the list (the test calls Toggle), keyboard opening, the menu's look.
 
 ## 0.24.7 (15 Dec 2026, main): the installer stays open when something went wrong; MV-Speech in About (Opus 5.5)
 

@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.24.7
+Modern Voices (for Windows) 0.24.8
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -233,8 +233,8 @@ install folder has it.
 
 Pronunciation
 -------------
-On the Pronunciation tab: words and names said your way, by every voice, in every program that uses
-these voices (the Reader, a screen reader...).
+On the Pronunciation tab: words and names said your way, by every voice or only the ones you choose,
+in every program that uses these voices (the Reader, a screen reader...).
 
   * Each language has its own rules ("Rules for", at the top: English, and each additional
     language chosen). A voice uses the rules of its own language only. "Use these rules" unticked
@@ -251,6 +251,11 @@ these voices (the Reader, a screen reader...).
     example, instead of being read as "star star star". The list shows such a rule as "(not read)".
   * Whole words only (the usual): "cat" changes "the cat's" but not "catalogue". Unticked, parts of
     words change too. Match capitals: "US" but not "us".
+  * A rule is for All voices unless you choose voices in the list next to the ticks: choose as many
+    as you like (the list stays open while you choose), and only those voices use the rule. Choosing
+    All voices clears the others. The "Applies to" column shows who uses each rule. The same word
+    can have a rule for some voices and another for the rest (Thx as "cheers" for two voices, as
+    "thanks" for every other): the chosen voices use their own.
   * Where two rules fit, the longer is used; a rule never changes another rule's result.
 
 Rules apply from the next thing a program says. Programs still see the original words (what they

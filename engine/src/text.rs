@@ -1024,11 +1024,15 @@ pub struct Rule {
     pub to: String,
     pub whole: bool,
     pub case: bool,
+    /// (0.24.8, his ask) The voices it is for, as their tokens are named (`token_name`, small letters);
+    /// empty: every voice.
+    pub voices: Vec<String>,
 }
 
 /// The pronunciation dictionary for every voice: the program's `dictionary.txt`, a rule a line as
-/// `on<TAB>whole<TAB>case<TAB>from<TAB>to` (on: 1 or 0; whole: w, or p for parts of words too; case: c
-/// to match capitals, or i). Lines that aren't that are passed over.
+/// `on<TAB>whole<TAB>case<TAB>from<TAB>to[<TAB>voices]` (on: 1 or 0; whole: w, or p for parts of words
+/// too; case: c to match capitals, or i; voices: the voice ids it is for, `key` or `key#speaker`, with
+/// commas between, none or empty for every voice). Lines that aren't that are passed over.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Dictionary {
     /// The rules that are on, longest `from` first (so that the longest that fits is the one used).
@@ -1049,6 +1053,16 @@ pub fn language_of(model_dir: &str) -> String {
 /// other languages), `dictionary-de.txt` for German.
 pub fn dictionary_file(language: &str) -> String {
     if language == "en" { "dictionary.txt".to_string() } else { format!("dictionary-{language}.txt") }
+}
+
+/// (0.24.8) The name of a voice's token for its id (`en_GB-alba-medium`, or `en_GB-vctk-medium#p225`
+/// for a speaker), in small letters, as the installer and Config name it (Get-TokenName, TokenName):
+/// `ModernVoices_` and the id, `#` as `_s`, anything but letters, digits, `_` and `-` as `_`.
+pub fn token_name(id: &str) -> String {
+    format!("ModernVoices_{}", id.trim().replace('#', "_s"))
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c.to_ascii_lowercase() } else { '_' })
+        .collect()
 }
 
 /// A character that is part of a word (for "whole words only").
@@ -1079,10 +1093,22 @@ impl Dictionary {
             if from.is_empty() {
                 continue;
             }
-            rules.push(Rule { from, to: parts[4].trim().to_string(), whole: parts[1] != "p", case });
+            let voices: Vec<String> = parts.get(5).map_or(Vec::new(), |list| {
+                list.split(',').filter(|id| !id.trim().is_empty()).map(token_name).collect()
+            });
+            rules.push(Rule { from, to: parts[4].trim().to_string(), whole: parts[1] != "p", case, voices });
         }
-        rules.sort_by(|a, b| b.from.len().cmp(&a.from.len()));     // (stable: equal lengths stay in the file's order)
+        // Longest first; of the same length, one for chosen voices before one for every voice (so a voice's
+        // own spelling wins over the general one). Stable: otherwise in the file's order.
+        rules.sort_by(|a, b| b.from.len().cmp(&a.from.len()).then(a.voices.is_empty().cmp(&b.voices.is_empty())));
         Dictionary { rules }
+    }
+
+    /// (0.24.8) The rules a voice uses: those for every voice and those that name its token (`token`,
+    /// the token's own name, any case).
+    pub fn for_voice(&self, token: &str) -> Dictionary {
+        let token = token.to_ascii_lowercase();
+        Dictionary { rules: self.rules.iter().filter(|r| r.voices.is_empty() || r.voices.contains(&token)).cloned().collect() }
     }
 
     /// The text as it is to be said: in one pass, so a rule's result is not changed by another rule.
@@ -1737,6 +1763,23 @@ mod tests {
         assert!(Dictionary::read("# comment\n#off\n1\tw\ti\tcat\tfeline\n").rules.is_empty());
         assert!(Dictionary::read("1\tw\ti\tcat\tfeline\n#off\n").rules.is_empty());
         assert_eq!(Dictionary::read("# off\n1\tw\ti\tcat\tfeline\n").rules.len(), 1);
+    }
+
+    #[test]
+    fn rules_for_chosen_voices() {
+        assert_eq!(token_name("en_GB-vctk-medium#p225"), "modernvoices_en_gb-vctk-medium_sp225");
+        assert_eq!(token_name(" en_US-libritts_r-medium#12 "), "modernvoices_en_us-libritts_r-medium_s12");
+        // Thx: "thanks" for every voice, "cheers" for Alba and VCTK p225 (whose own wins); cat: Alba's only;
+        // an empty sixth column is every voice.
+        let d = Dictionary::read("1\tw\ti\tthx\tthanks\t\n1\tw\ti\tthx\tcheers\ten_GB-alba-medium, en_GB-vctk-medium#p225\n\
+                                  1\tw\ti\tcat\tfeline\ten_GB-alba-medium\n1\tw\ti\tdog\thound\t\n");
+        let alba = d.for_voice("ModernVoices_en_GB-alba-medium");
+        let p225 = d.for_voice("MODERNVOICES_EN_GB-VCTK-MEDIUM_SP225");
+        let other = d.for_voice("ModernVoices_en_GB-vctk-medium_sp226");
+        assert_eq!(alba.apply("thx cat dog"), "cheers feline hound");
+        assert_eq!(p225.apply("thx cat dog"), "cheers cat hound");
+        assert_eq!(other.apply("thx cat dog"), "thanks cat hound");
+        assert_eq!(d.for_voice("").apply("thx cat"), "thanks cat");
     }
 
     #[test]

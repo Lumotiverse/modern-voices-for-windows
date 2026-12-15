@@ -324,6 +324,18 @@ $troll.On = $false
 Set-Dictionary $dictFile @($troll)
 $asBefore = Measure-Speech $albaName $two
 Check ([math]::Abs($asBefore.Seconds - $base.Seconds) -lt 0.05) ("pronunciation rule switched off: as before ({0:N2} s)" -f $asBefore.Seconds)
+# (0.24.8) A rule for chosen voices: one for another voice leaves Alba as she was; one naming Alba (with
+# another) changes what she says.
+$troll.On = $true
+$troll | Add-Member -NotePropertyName Voices -NotePropertyValue 'en_GB-northern_english_male-medium' -Force
+Set-Dictionary $dictFile @($troll)
+$otherVoice = Measure-Speech $albaName $two
+$troll.Voices = 'en_GB-northern_english_male-medium,en_GB-alba-medium'
+Set-Dictionary $dictFile @($troll)
+$forAlba = Measure-Speech $albaName $two
+$saved = @(Get-Dictionary $dictFile)
+Check ([math]::Abs($otherVoice.Seconds - $base.Seconds) -lt 0.05 -and $forAlba.Seconds -gt $base.Seconds + 1.5 -and $saved.Count -eq 1 -and $saved[0].Voices -eq $troll.Voices) `
+    ("pronunciation rule for chosen voices: another voice's leaves Alba as before ({0:N2} s); one naming Alba changes her ({1:N2} s); kept in the file" -f $otherVoice.Seconds, $forAlba.Seconds)
 Remove-Item $dictFile -ErrorAction SilentlyContinue
 $basePara = Measure-Speech $albaName $para
 $baseComma = Measure-Speech $albaName $comma

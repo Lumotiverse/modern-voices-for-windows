@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.24.7.0")]
+[assembly: System.Reflection.AssemblyVersion("0.24.8.0")]
 
 namespace ModernVoicesConfig
 {
@@ -906,7 +906,8 @@ namespace ModernVoicesConfig
     public class Pauses { public bool Own, Stored; public double Sentence, Comma, Paragraph; }
     // What a speaker's own block sets (null where it says nothing: as the voice has it); Stored: it has one.
     public class SpeakerSettings { public bool Stored; public bool? Own; public double? Peak, Boost, LengthScale, Sentence, Comma, Paragraph, Expression, Rhythm; }
-    public class Rule { public bool On, Whole, Case; public string From, To; }
+    // (0.24.8) Voices: the ids of the voices a rule is for, with commas between ("" or null: every voice).
+    public class Rule { public bool On, Whole, Case; public string From, To, Voices; }
 
     // The files the engine reads while speaking (a change takes effect from the next thing said), all in
     // the settings folder: settings.json (speed, pauses and output volume for every voice), dictionary.txt
@@ -1257,7 +1258,7 @@ namespace ModernVoicesConfig
 
         // The pronunciation dictionary for every voice: a rule a line, tab-separated: on (1 or 0), whole
         // words only (w) or parts of words too (p), capitals matched (c) or not (i), the word or phrase,
-        // what it is said as.
+        // what it is said as, and (0.24.8) the voices it is for (ids with commas; none: every voice).
         public static List<Rule> GetDictionary(string path)
         {
             List<Rule> rules = new List<Rule>();
@@ -1268,6 +1269,7 @@ namespace ModernVoicesConfig
                 if (parts.Length < 5 || (parts[0] != "0" && parts[0] != "1")) { continue; }
                 Rule rule = new Rule();
                 rule.On = parts[0] == "1"; rule.Whole = parts[1] != "p"; rule.Case = parts[2] == "c"; rule.From = parts[3]; rule.To = parts[4];
+                rule.Voices = parts.Length > 5 ? parts[5].Trim() : "";
                 rules.Add(rule);
             }
             return rules;
@@ -1289,7 +1291,9 @@ namespace ModernVoicesConfig
                 string from = Regex.Replace(rule.From ?? "", @"[\t\r\n]+", " ").Trim();
                 string to = Regex.Replace(rule.To ?? "", @"[\t\r\n]+", " ").Trim();
                 if (from.Length == 0) { continue; }
-                lines.Add((rule.On ? "1" : "0") + "\t" + (rule.Whole ? "w" : "p") + "\t" + (rule.Case ? "c" : "i") + "\t" + from + "\t" + to);
+                string voices = Regex.Replace(rule.Voices ?? "", @"[\t\r\n]+", "").Trim();
+                lines.Add((rule.On ? "1" : "0") + "\t" + (rule.Whole ? "w" : "p") + "\t" + (rule.Case ? "c" : "i") + "\t" + from + "\t" + to +
+                    (voices.Length > 0 ? "\t" + voices : ""));
             }
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string temp = path + ".writing";
@@ -2071,6 +2075,174 @@ namespace ModernVoicesConfig
         }
     }
 
+    // (0.24.8, his ask) Which voices a pronunciation rule is for. It looks like the window's other lists (a
+    // list of one line, its summary), but a click or F4 opens a menu of voices instead: All voices at the top,
+    // then each installed voice, each with a dot, filled when chosen. Any number can be chosen; the menu
+    // stays open while choosing. Choosing a voice clears All voices; choosing All voices clears the voices;
+    // none left chosen is All voices again. Chosen: the ids, with commas between ("" for all voices).
+    public class VoicePicker : ComboBox
+    {
+        public const string AllVoices = "All voices";
+        public readonly ContextMenuStrip Menu = new ContextMenuStrip();
+        public Func<List<KeyValuePair<string, string>>> Offered;      // (id, name shown), asked each time it opens
+        public event EventHandler ChosenChanged;
+        public int DotSize = 16;
+        public Color DotColour = SystemColors.ControlText;
+        readonly List<string> chosen = new List<string>();
+        readonly Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        DateTime closedAt = DateTime.MinValue;
+
+        public VoicePicker()
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList;
+            Items.Add(AllVoices);
+            SelectedIndex = 0;
+            Menu.ShowCheckMargin = false; Menu.ShowImageMargin = true;
+            // A click on a voice chooses it and leaves the menu open, for the next.
+            Menu.Closing += delegate(object sender, ToolStripDropDownClosingEventArgs e)
+            {
+                if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) { e.Cancel = true; return; }
+                closedAt = DateTime.Now;
+            };
+        }
+
+        // The ids in a list of them ("a, b": two; "" or null: none).
+        public static List<string> Split(string ids)
+        {
+            List<string> list = new List<string>();
+            foreach (string id in (ids ?? "").Split(','))
+            {
+                string one = id.Trim();
+                if (one.Length > 0 && !list.Exists(delegate(string had) { return string.Equals(had, one, StringComparison.OrdinalIgnoreCase); })) { list.Add(one); }
+            }
+            return list;
+        }
+        // Whether two lists of ids name the same voices (in any order).
+        public static bool Same(string a, string b)
+        {
+            List<string> x = Split(a), y = Split(b);
+            if (x.Count != y.Count) { return false; }
+            foreach (string id in x) { if (!y.Exists(delegate(string other) { return string.Equals(other, id, StringComparison.OrdinalIgnoreCase); })) { return false; } }
+            return true;
+        }
+
+        public string Chosen
+        {
+            get { return string.Join(",", chosen.ToArray()); }
+            set { chosen.Clear(); chosen.AddRange(Split(value)); LearnNames(); Summarise(); }
+        }
+        // The names of the voices offered now (for the line shown when closed).
+        void LearnNames()
+        {
+            names.Clear();
+            if (Offered == null) { return; }
+            foreach (KeyValuePair<string, string> voice in Offered()) { names[voice.Key] = voice.Value; }
+        }
+
+        // Chooses or unchooses a voice (null: All voices), as a click in the menu does.
+        public void Toggle(string id)
+        {
+            if (id == null) { chosen.Clear(); }
+            else
+            {
+                int at = chosen.FindIndex(delegate(string had) { return string.Equals(had, id, StringComparison.OrdinalIgnoreCase); });
+                if (at >= 0) { chosen.RemoveAt(at); } else { chosen.Add(id); }
+            }
+            foreach (ToolStripItem item in Menu.Items)
+            {
+                if (item is ToolStripSeparator) { continue; }
+                string its = item.Tag as string;
+                item.Image = Dot(its == null ? chosen.Count == 0 : chosen.Exists(delegate(string had) { return string.Equals(had, its, StringComparison.OrdinalIgnoreCase); }));
+            }
+            Summarise();
+            if (ChosenChanged != null) { ChosenChanged(this, EventArgs.Empty); }
+        }
+
+        // The menu, made afresh: All voices, then the voices offered, then any chosen voice not offered now.
+        public void Open()
+        {
+            if (!Enabled || (DateTime.Now - closedAt).TotalMilliseconds < 200) { return; }      // (a click that closed it is not one that opens it)
+            names.Clear();
+            foreach (ToolStripItem old in Menu.Items) { if (old.Image != null) { old.Image.Dispose(); } }
+            Menu.Items.Clear();
+            Menu.ImageScalingSize = new Size(DotSize, DotSize);
+            Menu.Items.Add(Item(null, AllVoices));
+            List<KeyValuePair<string, string>> offered = Offered != null ? Offered() : new List<KeyValuePair<string, string>>();
+            if (offered.Count > 0 || chosen.Count > 0) { Menu.Items.Add(new ToolStripSeparator()); }
+            foreach (KeyValuePair<string, string> voice in offered) { names[voice.Key] = voice.Value; Menu.Items.Add(Item(voice.Key, voice.Value)); }
+            foreach (string id in chosen) { if (!names.ContainsKey(id)) { Menu.Items.Add(Item(id, id + " (not installed)")); } }
+            Menu.MinimumSize = new Size(Width, 0);
+            Menu.Show(this, new Point(0, Height));
+        }
+        ToolStripMenuItem Item(string id, string text)
+        {
+            ToolStripMenuItem item = new ToolStripMenuItem(text);
+            item.Tag = id;
+            item.ImageScaling = ToolStripItemImageScaling.None;
+            item.Image = Dot(id == null ? chosen.Count == 0 : chosen.Exists(delegate(string had) { return string.Equals(had, id, StringComparison.OrdinalIgnoreCase); }));
+            item.Click += delegate { Toggle(id); };
+            return item;
+        }
+        // A dot: a ring, filled in the middle when chosen.
+        Bitmap Dot(bool on)
+        {
+            Bitmap picture = new Bitmap(DotSize, DotSize, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                g.Clear(Color.Transparent);
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                float edge = Math.Max(1.2f, DotSize / 12f), inset = DotSize * 0.14f;
+                using (Pen ring = new Pen(DotColour, edge)) { g.DrawEllipse(ring, inset, inset, DotSize - 2 * inset - 1, DotSize - 2 * inset - 1); }
+                if (on)
+                {
+                    float inner = DotSize * 0.33f;
+                    using (SolidBrush fill = new SolidBrush(DotColour)) { g.FillEllipse(fill, inner, inner, DotSize - 2 * inner - 1, DotSize - 2 * inner - 1); }
+                }
+            }
+            return picture;
+        }
+        // The line shown when closed: All voices, the voices' names if they fit, else how many.
+        void Summarise()
+        {
+            string text = AllVoices;
+            if (chosen.Count > 0)
+            {
+                List<string> shown = new List<string>();
+                foreach (string id in chosen) { string name; shown.Add(names.TryGetValue(id, out name) ? Short(name) : id); }
+                text = string.Join(", ", shown.ToArray());
+                if (chosen.Count > 1 && TextRenderer.MeasureText(text, Font).Width > Width - SystemInformation.VerticalScrollBarWidth - 8) { text = chosen.Count + " voices"; }
+            }
+            if (Convert.ToString(Items[0]) != text) { Items[0] = text; }
+            if (SelectedIndex != 0) { SelectedIndex = 0; }
+        }
+        // A name without its bracket ("Alba (Scottish Female)": "Alba").
+        static string Short(string name)
+        {
+            int bracket = name.LastIndexOf(" (", StringComparison.Ordinal);
+            return bracket > 0 ? name.Substring(0, bracket) : name;
+        }
+
+        // Its own list never drops down: a click, F4, Alt+Down, Space or Enter opens the menu.
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0201 || m.Msg == 0x0203) { Focus(); Open(); return; }      // WM_LBUTTONDOWN, WM_LBUTTONDBLCLK
+            base.WndProc(ref m);
+        }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            bool opens = e.KeyCode == Keys.F4 || e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter || (e.Alt && (e.KeyCode == Keys.Down || e.KeyCode == Keys.Up));
+            if (opens || e.KeyCode == Keys.Down || e.KeyCode == Keys.Up || e.KeyCode == Keys.PageDown || e.KeyCode == Keys.PageUp ||
+                e.KeyCode == Keys.Home || e.KeyCode == Keys.End)
+            {
+                e.Handled = true; e.SuppressKeyPress = true;
+                if (opens) { Open(); }
+                return;
+            }
+            base.OnKeyDown(e);
+        }
+        protected override void OnResize(EventArgs e) { base.OnResize(e); if (Items.Count > 0) { Summarise(); } }
+    }
+
     // The voice (speaker) of the row selected in the Voice manager: its token and the name programs see.
     public class CurrentVoice
     {
@@ -2106,7 +2278,10 @@ namespace ModernVoicesConfig
         public Label HeardNote;            // (0.22.2) under the Advanced settings box
         public Button PausesReset;         // (0.22.2) Speed and pauses' Reset to defaults: below everything, on the right
         public Label DefaultsNote;         // (its words, to its left)
-        public FlowLayoutPanel WordTools;      // Pronunciation's ticks and buttons (at the right since 0.19.5)
+        public TableLayoutPanel WordTools;     // Pronunciation's ticks and voices list (0.24.8: under "Word or phrase")
+        public TableLayoutPanel WordButtons;   // (0.24.8) its four buttons, across the "Say it as" box
+        public Label WordFromLabel;            // (0.24.8) "Word or phrase", which the ticks line up with
+        public VoicePicker WordVoices;         // (0.24.8) the voices a rule is for
         public Label WordHelp;                 // and the instructions under them      // the framed sections, and the Speed tab's sliders
         public TableLayoutPanel OutLine;
         public int NameInset;
@@ -3161,6 +3336,12 @@ namespace ModernVoicesConfig
             MenuGender.DropDown.Renderer = look;
             VoiceMenu.Font = Font;
             MenuGender.DropDown.Font = Font;
+            if (WordVoices != null)
+            {
+                WordVoices.Menu.Renderer = palette.Dark ? (ToolStripRenderer)new DarkMenuLook(palette) : new ToolStripProfessionalRenderer();
+                WordVoices.Menu.Font = Font;
+                WordVoices.DotColour = palette.Text;
+            }
         }
 
         // Gives the selected row's voice a gender where Windows lists it: "Female", "Male" or "" (neither).
@@ -3723,9 +3904,10 @@ namespace ModernVoicesConfig
             WordList = NewList(true);
             WordList.Height = Px(390);
             WordList.MinimumSize = new Size(0, Px(390));
-            WordList.Columns.Add("Word or phrase (ticked: in use)", Px(250));
-            WordList.Columns.Add("Said as", Px(270));
-            WordList.Columns.Add("Conditions", Px(260));      // (named Matches until 0.19.5)
+            WordList.Columns.Add("Word or phrase (ticked: in use)", Px(230));
+            WordList.Columns.Add("Said as", Px(220));
+            WordList.Columns.Add("Conditions", Px(200));      // (named Matches until 0.19.5)
+            WordList.Columns.Add("Applies to", Px(180));      // (0.24.8) all voices, or the ones chosen
             // (0.19.5) More room above the list.
             WordList.Margin = new Padding(WordList.Margin.Left, Px(14), WordList.Margin.Right, WordList.Margin.Bottom);
             Row(page, WordList);
@@ -3734,27 +3916,51 @@ namespace ModernVoicesConfig
             WordFrom.Dock = DockStyle.Fill; WordFrom.MaxLength = 200;
             WordTo = new TextBox();
             WordTo.Dock = DockStyle.Fill; WordTo.MaxLength = 200;
-            wordLine.Controls.Add(Beside("Word or phrase"), 0, 0); wordLine.Controls.Add(WordFrom, 1, 0);
+            WordFromLabel = Beside("Word or phrase");
+            wordLine.Controls.Add(WordFromLabel, 0, 0); wordLine.Controls.Add(WordFrom, 1, 0);
             wordLine.Controls.Add(Beside("Say it as"), 2, 0); wordLine.Controls.Add(WordTo, 3, 0);
-            Row(page, wordLine);
-            FlowLayoutPanel wordTools = Flow();
+            // (0.24.8, his layout) A second row in the same grid, so it lines up with the boxes above: the ticks
+            // from where "Word or phrase" starts, the voices list in the room after them, and the four buttons,
+            // of one width, across the "Say it as" box (their outer edges where its edges are).
+            wordLine.RowCount = 2; wordLine.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             WordWhole = new CheckBox();
             WordWhole.Text = "Whole words only"; WordWhole.AutoSize = true; WordWhole.Checked = true; WordWhole.Anchor = AnchorStyles.Left;
             WordCase = new CheckBox();
             WordCase.Text = "Match capitals"; WordCase.AutoSize = true; WordCase.Anchor = AnchorStyles.Left;
+            WordVoices = new VoicePicker();
+            WordVoices.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            WordVoices.Margin = new Padding(Px(12), 3, Px(9), 3);
+            WordVoices.DotSize = Px(16);
+            WordVoices.Offered = OfferedVoices;
+            TableLayoutPanel wordTools = Line("auto", "auto", "fill");
+            wordTools.Margin = new Padding(0, Px(4), 0, 0);
+            wordTools.Controls.Add(WordWhole, 0, 0); wordTools.Controls.Add(WordCase, 1, 0); wordTools.Controls.Add(WordVoices, 2, 0);
+            wordLine.Controls.Add(wordTools, 0, 1);
+            wordLine.SetColumnSpan(wordTools, 3);
             WordSave = Btn("Add rule");
             Button wordNew = Btn("New rule");
             WordRemove = Btn("Remove");
             HearButton = Btn("Hear it");
             WordRemove.Enabled = false;
-            foreach (Control c in new Control[] { WordWhole, WordCase, WordSave, wordNew, WordRemove, HearButton }) { wordTools.Controls.Add(c); }
-            // (0.19.5) The ticks and buttons at the right, ending where the list does; room under them.
-            wordTools.WrapContents = false; wordTools.Dock = DockStyle.None; wordTools.Anchor = AnchorStyles.Right;
-            Row(page, wordTools);
-            KeepWidth(HearButton);
+            TableLayoutPanel wordButtons = Line("fill", "fill", "fill", "fill");
+            wordButtons.Margin = new Padding(0, Px(4), 0, 0);
+            int place = 0;
+            foreach (Button button in new Button[] { WordSave, wordNew, WordRemove, HearButton })
+            {
+                // (Each a quarter of the box's width, whatever its words: "Save rule" and "Stop" change nothing.)
+                int high = button.PreferredSize.Height;
+                button.AutoSize = false; button.Dock = DockStyle.Fill; button.MinimumSize = new Size(0, high); button.Height = high;
+                wordButtons.Controls.Add(button, place++, 0);
+            }
+            wordLine.Controls.Add(wordButtons, 3, 1);
+            Row(page, wordLine);
+            WordTools = wordTools;
+            WordButtons = wordButtons;
             // One instruction a paragraph, with an empty line between them, so that each can be read on its own.
             Label wordHelp = Words("To add a rule, type a word and how it should sound (for example Thx as \"Thanks\"), then press Add rule.\r\n\r\n" +
                 "To change a rule, select it, edit it and press Save rule.\r\n\r\n" +
+                "A rule works for all voices, or only for the voices you choose in the list next to the ticks. You can choose several; " +
+                "choosing All voices clears the rest.\r\n\r\n" +
                 "To have something not read at all, type it as the word or phrase and leave \"Say it as\" empty, then press Add rule " +
                 "(for example *** is then skipped).\r\n\r\n" +
                 "Untick a rule to turn it off.\r\n\r\n" +
@@ -3762,7 +3968,6 @@ namespace ModernVoicesConfig
                 "Whole words only: \"cat\" won't change \"catalogue\". Match capitals: \"US\" won't change \"us\".", true);
             wordHelp.Margin = new Padding(wordHelp.Margin.Left, Px(20), wordHelp.Margin.Right, wordHelp.Margin.Bottom);
             WordHelp = wordHelp;
-            WordTools = wordTools;
             Row(page, wordHelp);
 
             WordList.SelectedIndexChanged += delegate { UpdateWordFields(); };
@@ -5924,6 +6129,47 @@ namespace ModernVoicesConfig
         {
             return (rule.Whole ? "whole words" : "parts of words too") + (rule.Case ? ", with these capitals" : "");
         }
+        // (0.24.8) What a rule's "Applies to" cell shows: All voices, or the chosen voices' short names
+        // (a voice no longer installed by its id, marked so).
+        string AppliesTo(Rule rule)
+        {
+            List<string> ids = VoicePicker.Split(rule.Voices);
+            if (ids.Count == 0) { return VoicePicker.AllVoices; }
+            List<string> names = new List<string>();
+            foreach (string id in ids) { names.Add(ShortVoiceName(id)); }
+            return string.Join(", ", names.ToArray());
+        }
+        // A voice's short name for its id ("Alba", "VCTK p225"); one not installed: its id, "(not installed)".
+        string ShortVoiceName(string id)
+        {
+            bool installed = false;
+            if (Installed != null) { foreach (string have in Installed) { if (string.Equals(have, id, StringComparison.OrdinalIgnoreCase)) { installed = true; break; } } }
+            int hash = id.IndexOf('#');
+            string key = hash < 0 ? id : id.Substring(0, hash), speaker = hash < 0 ? "" : id.Substring(hash + 1);
+            Entry entry;
+            string name = ByKey.TryGetValue(key, out entry) ? (speaker.Length > 0 ? entry.Display + " " + speaker : entry.Display) : id;
+            return installed ? name : name + " (not installed)";
+        }
+        // (0.24.8) The voices the Pronunciation tab's list offers: the installed voices of the language whose
+        // rules are shown (another language's voices never use them), each speaker of its own, by the name
+        // programs see; asked each time the list opens, so it follows installs and nicknames.
+        List<KeyValuePair<string, string>> OfferedVoices()
+        {
+            List<KeyValuePair<string, string>> offered = new List<KeyValuePair<string, string>>();
+            if (Installed == null) { return offered; }
+            foreach (string id in Installed)
+            {
+                int hash = id.IndexOf('#');
+                string key = hash < 0 ? id : id.Substring(0, hash), speaker = hash < 0 ? null : id.Substring(hash + 1);
+                Entry entry;
+                if (!ByKey.TryGetValue(key, out entry)) { continue; }
+                string family = string.IsNullOrEmpty(entry.Family) ? "en" : entry.Family;
+                if (family != wordFamily) { continue; }
+                offered.Add(new KeyValuePair<string, string>(id, Voices.DisplayName(entry, speaker)));
+            }
+            offered.Sort(delegate(KeyValuePair<string, string> a, KeyValuePair<string, string> c) { return string.Compare(a.Value, c.Value, StringComparison.CurrentCultureIgnoreCase); });
+            return offered;
+        }
         // What a rule's "Said as" cell shows: nothing to say means it is not read at all.
         public const string NotRead = "(not read)";
         static string SaidAs(string to) { return string.IsNullOrEmpty(to) ? NotRead : to; }
@@ -5932,6 +6178,7 @@ namespace ModernVoicesConfig
             ListViewItem item = new ListViewItem(rule.From);
             item.SubItems.Add(SaidAs(rule.To));
             item.SubItems.Add(WordMatch(rule));
+            item.SubItems.Add(AppliesTo(rule));
             item.Tag = rule;
             item.Checked = rule.On;
             WordList.Items.Add(item);
@@ -5982,6 +6229,7 @@ namespace ModernVoicesConfig
                 Rule rule = (Rule)WordList.SelectedItems[0].Tag;
                 WordFrom.Text = rule.From; WordTo.Text = rule.To;
                 WordWhole.Checked = rule.Whole; WordCase.Checked = rule.Case;
+                WordVoices.Chosen = rule.Voices;
             }
             WordSave.Text = selected ? "Save rule" : "Add rule";
             WordRemove.Enabled = selected;
@@ -5992,6 +6240,7 @@ namespace ModernVoicesConfig
             foreach (ListViewItem item in WordList.SelectedItems) { chosen.Add(item); }
             foreach (ListViewItem item in chosen) { item.Selected = false; }
             WordFrom.Text = ""; WordTo.Text = ""; WordWhole.Checked = true; WordCase.Checked = false;
+            WordVoices.Chosen = "";
             UpdateWordFields();
             WordFrom.Focus();
         }
@@ -6003,6 +6252,7 @@ namespace ModernVoicesConfig
             if (from.Length == 0) { StatusLabel.Text = "Type the word or phrase first."; return; }
             Rule rule = new Rule();
             rule.On = true; rule.Whole = WordWhole.Checked; rule.Case = WordCase.Checked; rule.From = from; rule.To = to;
+            rule.Voices = WordVoices.Chosen;
             ListViewItem target = WordList.SelectedItems.Count > 0 ? WordList.SelectedItems[0] : null;
             if (target == null)
             {
@@ -6010,7 +6260,8 @@ namespace ModernVoicesConfig
                 {
                     Rule other = (Rule)item.Tag;
                     bool same = string.Equals(other.From, from, rule.Case || other.Case ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
-                    if (same && other.Case == rule.Case) { target = item; break; }
+                    // (0.24.8) The same word for other voices is a rule of its own ("Thx" one way for Alba, another for the rest).
+                    if (same && other.Case == rule.Case && VoicePicker.Same(other.Voices, rule.Voices)) { target = item; break; }
                 }
             }
             Filling = true;
@@ -6023,7 +6274,7 @@ namespace ModernVoicesConfig
                     int at = wordRules.IndexOf(old);
                     if (at >= 0) { wordRules[at] = rule; } else { wordRules.Add(rule); }
                     target.Tag = rule;
-                    target.Text = from; target.SubItems[1].Text = SaidAs(to); target.SubItems[2].Text = WordMatch(rule);
+                    target.Text = from; target.SubItems[1].Text = SaidAs(to); target.SubItems[2].Text = WordMatch(rule); target.SubItems[3].Text = AppliesTo(rule);
                 }
                 else
                 {
@@ -6036,7 +6287,8 @@ namespace ModernVoicesConfig
             target.Selected = true;
             target.EnsureVisible();
             UpdateWordFields();
-            StatusLabel.Text = "Saved: \"" + from + "\" is said as \"" + to + "\" from the next thing a program says.";
+            StatusLabel.Text = "Saved: \"" + from + "\" is said as \"" + to + "\" by " + (rule.Voices.Length == 0 ? "every voice" : AppliesTo(rule)) +
+                " from the next thing a program says.";
         }
         public void RemoveWord()
         {
@@ -7780,15 +8032,30 @@ namespace ModernVoicesConfig
                 Check(Math.Abs(managerFrameLeft - speedPageFrameLeft) <= 1 && Math.Abs(managerName - speedName) <= 1 && Math.Abs(managerBarRight - speedRight) <= 1,
                     "Speed and pauses' frames, names and sliders stand where the Voice manager's do (frames " + speedPageFrameLeft + ", " + managerFrameLeft + "; names " + speedName + ", " +
                     managerName + "; sliders end " + speedRight + ", " + managerBarRight + ")");
-                // (0.19.5) Pronunciation: Conditions; the ticks and buttons end where the list does; the instructions on the left.
+                // (0.19.5) Pronunciation: Conditions; the instructions on the left. (0.24.8, his layout) The four buttons
+                // one width, across the "Say it as" box; the ticks from where "Word or phrase" starts; the voices list
+                // between them; an Applies to column.
                 ui.ShowPage(2);
                 Settle(100);
-                int listRight = ui.WordList.PointToScreen(new Point(ui.WordList.Width, 0)).X, toolsRight = ui.WordTools.PointToScreen(new Point(ui.WordTools.Width, 0)).X;
+                int listRight = ui.WordList.PointToScreen(new Point(ui.WordList.Width, 0)).X;
                 int listLeft2 = ui.WordList.PointToScreen(Point.Empty).X, helpLeft = ui.WordHelp.PointToScreen(Point.Empty).X;
-                int toolsGap = ui.WordHelp.PointToScreen(Point.Empty).Y - ui.WordTools.PointToScreen(new Point(0, ui.WordTools.Height)).Y;
-                Check(ui.WordList.Columns[2].Text == "Conditions" && Math.Abs(listRight - toolsRight) <= 3 && Math.Abs(helpLeft - listLeft2) <= 3 && toolsGap >= 20,
-                    "Pronunciation: the third column is Conditions; the ticks and buttons end where the list does (" + toolsRight + ", " + listRight + "); the instructions start on the left (" +
-                    helpLeft + ", " + listLeft2 + "), " + toolsGap + " px under them");
+                int toolsGap = ui.WordHelp.PointToScreen(Point.Empty).Y - ui.WordButtons.PointToScreen(new Point(0, ui.WordButtons.Height)).Y;
+                int toLeft = ui.WordTo.PointToScreen(Point.Empty).X, toRight = ui.WordTo.PointToScreen(new Point(ui.WordTo.Width, 0)).X;
+                Control firstButton = ui.WordButtons.GetControlFromPosition(0, 0), lastButton = ui.WordButtons.GetControlFromPosition(3, 0);
+                int buttonsLeft = firstButton.PointToScreen(Point.Empty).X, buttonsRight = lastButton.PointToScreen(new Point(lastButton.Width, 0)).X;
+                int narrowest = int.MaxValue, widest = 0;
+                foreach (Control button in ui.WordButtons.Controls) { narrowest = Math.Min(narrowest, button.Width); widest = Math.Max(widest, button.Width); }
+                int fromLabelLeft = ui.WordFromLabel.PointToScreen(Point.Empty).X, wholeLeft = ui.WordWhole.PointToScreen(Point.Empty).X;
+                int caseRight = ui.WordCase.PointToScreen(new Point(ui.WordCase.Width, 0)).X;
+                int pickerLeft = ui.WordVoices.PointToScreen(Point.Empty).X, pickerRight = ui.WordVoices.PointToScreen(new Point(ui.WordVoices.Width, 0)).X;
+                Check(ui.WordList.Columns[2].Text == "Conditions" && ui.WordList.Columns[3].Text == "Applies to" && Math.Abs(helpLeft - listLeft2) <= 3 && toolsGap >= 20,
+                    "Pronunciation: the columns end with Conditions and Applies to; the instructions start on the left (" + helpLeft + ", " + listLeft2 + "), " + toolsGap + " px under the buttons");
+                Check(Math.Abs(buttonsLeft - toLeft) <= 1 && Math.Abs(buttonsRight - toRight) <= 1 && widest - narrowest <= 1 && Math.Abs(toRight - listRight) <= 4,
+                    "Pronunciation: the four buttons span the \"Say it as\" box (" + buttonsLeft + "-" + buttonsRight + ", box " + toLeft + "-" + toRight + "), each " +
+                    narrowest + "-" + widest + " px wide");
+                Check(Math.Abs(wholeLeft - fromLabelLeft) <= 1 && pickerLeft > caseRight && pickerRight < buttonsLeft && pickerRight - pickerLeft >= 120,
+                    "Pronunciation: the ticks start under \"Word or phrase\" (" + wholeLeft + ", " + fromLabelLeft + "); the voices list (" + pickerLeft + "-" + pickerRight +
+                    ") is between them and the buttons");
                 ui.ShowPage(0);
                 Settle(50);
                 ui.ShowPage(0);
@@ -8510,6 +8777,59 @@ namespace ModernVoicesConfig
                 ui.RemoveWord();
                 Check(skip.Count == 1 && skip[0].To == "" && skip[0].On && skipShown == ConfigForm.NotRead && Rules("***").Count == 0,
                     "pronunciation: a rule with \"Say it as\" empty is saved with nothing to say, listed as '" + skipShown + "', and removed again");
+                // (0.24.8) A rule for chosen voices: All voices clears them, choosing a voice clears All voices, none
+                // left is All voices; saved with its voices, listed by name, and a rule of its own beside the general one.
+                {
+                    List<KeyValuePair<string, string>> pvOfferedNow = ui.WordVoices.Offered();
+                    ui.ClearWordFields();
+                    bool pvStartsAll = ui.WordVoices.Chosen == "" && Convert.ToString(ui.WordVoices.Items[0]) == VoicePicker.AllVoices;
+                    int pvEnglish = 0;
+                    foreach (string pvId in ui.Installed)
+                    {
+                        Entry pvEntry;
+                        string pvKey = pvId.IndexOf('#') < 0 ? pvId : pvId.Substring(0, pvId.IndexOf('#'));
+                        if (ui.ByKey.TryGetValue(pvKey, out pvEntry) && (string.IsNullOrEmpty(pvEntry.Family) ? "en" : pvEntry.Family) == "en") { pvEnglish++; }
+                    }
+                    Check(pvStartsAll && pvOfferedNow.Count == pvEnglish,
+                        "pronunciation: a new rule is for All voices; the voices list offers the " + pvOfferedNow.Count + " English voice(s) installed");
+                    if (pvOfferedNow.Count >= 1)
+                    {
+                        string pvOne = pvOfferedNow[0].Key, pvTwo = pvOfferedNow.Count > 1 ? pvOfferedNow[1].Key : null;
+                        ui.WordVoices.Toggle(pvOne);
+                        if (pvTwo != null) { ui.WordVoices.Toggle(pvTwo); }
+                        string pvBoth = ui.WordVoices.Chosen;
+                        ui.WordVoices.Toggle(null);
+                        string pvCleared = ui.WordVoices.Chosen;
+                        ui.WordVoices.Toggle(pvOne); ui.WordVoices.Toggle(pvOne);
+                        string pvBackToAll = ui.WordVoices.Chosen;
+                        Check(VoicePicker.Same(pvBoth, pvTwo != null ? pvOne + "," + pvTwo : pvOne) && pvCleared == "" && pvBackToAll == "",
+                            "pronunciation: voices are chosen together (" + pvBoth + "); All voices clears them; unchoosing the last is All voices again");
+                        ui.WordFrom.Text = "Zibbo"; ui.WordTo.Text = "thanks";
+                        ui.SaveWord();
+                        ui.ClearWordFields();
+                        ui.WordFrom.Text = "Zibbo"; ui.WordTo.Text = "cheers";
+                        ui.WordVoices.Toggle(pvOne);
+                        ui.SaveWord();
+                        List<Rule> pvThx = Rules("Zibbo");
+                        string pvShownFor = ui.WordList.SelectedItems.Count == 1 ? ui.WordList.SelectedItems[0].SubItems[3].Text : "(none selected)";
+                        bool pvFileHasIt = File.ReadAllText(App.DictionaryFile).Contains("\tZibbo\tcheers\t" + pvOne);
+                        ui.WordList.SelectedItems[0].Selected = false;
+                        Settle(20);
+                        Rule pvGeneral = pvThx.Find(delegate(Rule pvR) { return string.IsNullOrEmpty(pvR.Voices); });
+                        foreach (ListViewItem pvRow in ui.WordList.Items) { if (pvRow.Tag == pvGeneral) { pvRow.Selected = true; } }
+                        Settle(20);
+                        string pvGeneralShows = ui.WordVoices.Chosen;
+                        Check(pvThx.Count == 2 && pvGeneral != null && pvThx.Exists(delegate(Rule pvR) { return pvR.Voices == pvOne && pvR.To == "cheers"; }) && pvFileHasIt &&
+                            pvShownFor == pvOfferedNow[0].Value.Split(new string[] { " (" }, StringSplitOptions.None)[0] && pvGeneralShows == "",
+                            "pronunciation: a rule for one voice is saved with it (" + pvThx.Count + " Zibbo rules), listed as applying to '" + pvShownFor + "'; selecting the general one shows All voices");
+                        while (Rules("Zibbo").Count > 0)
+                        {
+                            foreach (ListViewItem pvRow in ui.WordList.Items) { if (((Rule)pvRow.Tag).From == "Zibbo") { pvRow.Selected = true; break; } }
+                            Settle(20);
+                            ui.RemoveWord();
+                        }
+                    }
+                }
                 ui.ShowPage(0);
 
                 // Preview: the selected voice by the name programs see; the Speed and pauses tab lists every voice.

@@ -543,7 +543,7 @@ dependencies = [
 
 [[package]]
 name = "modern_voices"
-version = "0.24.7"
+version = "0.24.8"
 dependencies = [
  "sherpa-onnx",
  "unicode-normalization",

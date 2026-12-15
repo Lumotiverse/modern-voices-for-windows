@@ -318,14 +318,16 @@ function Set-OutputVolume([string]$Path, [double]$Percent) {
 
 # ---- the pronunciation dictionary for every voice (dictionary.txt beside settings.json): a rule a
 # line, tab-separated: on (1 or 0), whole words only (w) or parts of words too (p), capitals matched
-# (c) or not (i), the word or phrase, what it is said as. The engine reads it again whenever it changes.
+# (c) or not (i), the word or phrase, what it is said as, and (0.24.8) the voices it is for (ids with
+# commas between; none: every voice). The engine reads it again whenever it changes.
 function Get-Dictionary([string]$Path) {
     $rules = @()
     if (Test-Path $Path) {
         foreach ($line in [System.IO.File]::ReadAllLines($Path, $script:PevUtf8)) {
             $parts = $line.Split("`t")
             if ($parts.Count -lt 5 -or @('0', '1') -notcontains $parts[0]) { continue }
-            $rules += [pscustomobject]@{ On = ($parts[0] -eq '1'); Whole = ($parts[1] -ne 'p'); Case = ($parts[2] -eq 'c'); From = $parts[3]; To = $parts[4] }
+            $voices = if ($parts.Count -ge 6) { $parts[5].Trim() } else { '' }
+            $rules += [pscustomobject]@{ On = ($parts[0] -eq '1'); Whole = ($parts[1] -ne 'p'); Case = ($parts[2] -eq 'c'); From = $parts[3]; To = $parts[4]; Voices = $voices }
         }
     }
     return $rules
@@ -343,7 +345,10 @@ function Set-Dictionary([string]$Path, $Rules, [bool]$Off = $false) {
         $from = ([string]$rule.From -replace '[\t\r\n]+', ' ').Trim()
         $to = ([string]$rule.To -replace '[\t\r\n]+', ' ').Trim()
         if (-not $from) { continue }
-        $lines += (@($(if ($rule.On) { '1' } else { '0' }), $(if ($rule.Whole) { 'w' } else { 'p' }), $(if ($rule.Case) { 'c' } else { 'i' }), $from, $to) -join "`t")
+        $fields = @($(if ($rule.On) { '1' } else { '0' }), $(if ($rule.Whole) { 'w' } else { 'p' }), $(if ($rule.Case) { 'c' } else { 'i' }), $from, $to)
+        $for = if ($rule.PSObject.Properties['Voices']) { ([string]$rule.Voices -replace '[\t\r\n]+', '').Trim() } else { '' }
+        if ($for) { $fields += $for }
+        $lines += ($fields -join "`t")
     }
     $folder = Split-Path $Path -Parent
     if ($folder -and -not (Test-Path $folder)) { New-Item $folder -ItemType Directory -Force | Out-Null }

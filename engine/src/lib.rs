@@ -593,6 +593,8 @@ struct Voice {
     settings_file: Option<String>,
     /// The voice's language ("en", "de"), from its model folder's name: which pronunciation rules it uses.
     language: String,
+    /// (0.24.8) Its token's own name (`ModernVoices_en_GB-alba-medium`): which rules for chosen voices are its.
+    token: String,
 }
 
 #[implement(ISpTTSEngine, ISpObjectWithToken)]
@@ -604,6 +606,16 @@ struct Engine {
 fn token_string(token: &ISpObjectToken, name: PCWSTR) -> Option<String> {
     unsafe {
         let value = token.GetStringValue(name).ok()?;
+        let text = value.to_string().ok();
+        CoTaskMemFree(Some(value.0 as *const c_void));
+        text
+    }
+}
+
+/// The token's id: its registry key's path (`HKEY_LOCAL_MACHINE\...\Tokens\ModernVoices_...`).
+fn token_id(token: &ISpObjectToken) -> Option<String> {
+    unsafe {
+        let value = token.GetId().ok()?;
         let text = value.to_string().ok();
         CoTaskMemFree(Some(value.0 as *const c_void));
         text
@@ -636,7 +648,8 @@ impl ISpObjectWithToken_Impl for Engine_Impl {
                 log::write(&format!("voice #{number} {name}: {:?} (from {})", started.elapsed(), caller()));
             }
             let language = language_of(&model.dir);
-            Some(Voice { model, speaker, name, settings_file, language })
+            let key = token_id(&token).and_then(|id| id.rsplit('\\').next().map(str::to_string)).unwrap_or_default();
+            Some(Voice { model, speaker, name, settings_file, language, token: key })
         }));
         match result {
             Ok(Some(voice)) => {
@@ -908,7 +921,8 @@ impl Engine_Impl {
         let settings = voice.model.settings(voice.settings_file.as_deref(), voice.speaker);
         let global = global_settings(voice.settings_file.as_deref());
         let pauses = settings.own_pauses.map_or(global.pauses, |offsets| global.pauses.plus(offsets));
-        let dictionary = dictionary(voice.settings_file.as_deref(), &voice.language);
+        // (0.24.8) Only the rules for every voice and those for this one.
+        let dictionary = dictionary(voice.settings_file.as_deref(), &voice.language).for_voice(&voice.token);
         // The program's rate on top of the speed set for every voice (the window's Speed and pauses
         // tab): 100% unless set; 125% is about as fast as rate +2.
         let speed = (3f32.powf(rate / 10.0).clamp(0.4, 2.5) * global.speed).clamp(0.1, 3.0);
