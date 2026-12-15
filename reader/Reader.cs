@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.3.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.4.0")]
 
 namespace ModernVoicesReader
 {
@@ -1748,6 +1748,7 @@ namespace ModernVoicesReader
         bool dropdownChosen;
         public int Refound;              // (for the build's test) words found by looking, not where their place said
         public List<string> VoicesHeard = new List<string>();   // (for the build's test) each piece's voice and settings
+        public List<string> VoicesSaved = new List<string>();   // (0.26.4, for the build's test) the same, for Save as audio
         // (0.26.2) Loading ahead: the voices a reading will need, loaded by a speech object of its own on a thread of its
         // own, saying a word into nothing (the engine keeps each loaded voice for every speech object of the Reader).
         // A newer loading stops an older one between voices. Preloaded: what was loaded (for the build's test).
@@ -3083,21 +3084,21 @@ namespace ModernVoicesReader
         // one chosen in the list) and settings; pieces that sound the same run on as one (and the gap between them, a
         // space left by a tag, with them); pieces of nothing but spaces are left out. A voice just chosen in the list
         // reads up to the first tag after the start.
-        List<Segment> Segments(ScriptText script, int start, bool chosenFirst)
+        List<Segment> Segments(ScriptText script, Prepared prep, int start, bool chosenFirst)
         {
             List<Segment> list = new List<Segment>();
             VoiceChoice chosen = CurrentVoice;
             bool first = true;
             foreach (ScriptPiece p in script.Pieces)
             {
-                int from = prepared.FromOriginal(p.Start), to = prepared.FromOriginal(p.End);
+                int from = prep.FromOriginal(p.Start), to = prep.FromOriginal(p.End);
                 if (to <= start) { continue; }
                 from = Math.Max(from, start);
                 VoiceChoice voice = p.Voice >= 0 && p.Voice < scriptVoices.Count ? scriptVoices[p.Voice] : chosen;
                 ScriptPiece set = p;
                 if (first && chosenFirst) { voice = chosen; set = new ScriptPiece(); }
                 first = false;
-                if (voice == null || prepared.Text.Substring(from, to - from).Trim().Length == 0) { continue; }
+                if (voice == null || prep.Text.Substring(from, to - from).Trim().Length == 0) { continue; }
                 Segment last = list.Count > 0 ? list[list.Count - 1] : null;
                 if (last != null && last.Voice == voice && last.Set.Speed == set.Speed && last.Set.Pitch == set.Pitch && last.Set.Volume == set.Volume)
                 {
@@ -3113,9 +3114,9 @@ namespace ModernVoicesReader
             {
                 Segment before = list[k - 1], now = list[k];
                 if (before.Voice != now.Voice) { now.Gap = 1; continue; }
-                int a = prepared.Original(before.To - 1), b = prepared.Original(now.From);
+                int a = prep.Original(before.To - 1), b = prep.Original(now.From);
                 if (b > a && original.IndexOf('\n', a, Math.Min(original.Length, b) - a) >= 0) { now.Gap = 2; continue; }
-                string said = prepared.Text.Substring(before.From, before.To - before.From).TrimEnd(' ', '\t', '\r', '\n', '"', '\'', ')', '\u201D', '\u2019');
+                string said = prep.Text.Substring(before.From, before.To - before.From).TrimEnd(' ', '\t', '\r', '\n', '"', '\'', ')', '\u201D', '\u2019');
                 if (said.Length > 0 && ".!?\u2026".IndexOf(said[said.Length - 1]) >= 0) { now.Gap = 1; }
             }
             return list;
@@ -3176,27 +3177,44 @@ namespace ModernVoicesReader
         void SpeakSegment()
         {
             Segment s = segments[segmentAt];
+            spokenFrom = s.From;
+            string heard;
+            currentPrompt = SayPiece(synth, prepared, s, 100, out heard);
+            VoicesHeard.Add(heard);
+        }
+
+        // (0.26.4, stage 4) One piece said by this speech object (the Reader's, or Save as audio's): its voice, the Reader's
+        // speed, and a tag's settings and gap as the engine's bookmark (SSML); `volume` is the level the piece starts from
+        // (the Reader's sound is set as a whole elsewhere: 100; a saved file: the volume slider). `heard`: the voice and
+        // its bookmark, as the build's test expects them.
+        Prompt SayPiece(SpeechSynthesizer speaker, Prepared prep, Segment s, int volume, out string heard)
+        {
             bool set = s.Set.Speed.HasValue || s.Set.Pitch.HasValue || s.Set.Volume.HasValue || s.Gap > 0;
             string mark = s.Set.Bookmark();
             if (s.Gap > 0) { mark += (mark.Length > 3 ? ";" : "") + "pause=" + (s.Gap == 2 ? "paragraph" : "sentence"); }
-            synth.SelectVoice(s.Voice.Spoken);
-            synth.Rate = rateBar.Value;
-            synth.Volume = !s.Voice.Ours && s.Set.Volume.HasValue ? s.Set.Volume.Value : 100;
-            spokenFrom = s.From;
-            string text = prepared.Text.Substring(s.From, s.To - s.From);
-            VoicesHeard.Add(s.Voice.Name + (set && s.Voice.Ours ? " " + mark : ""));
+            speaker.SelectVoice(s.Voice.Spoken);
+            speaker.Rate = rateBar.Value;
+            speaker.Volume = !s.Voice.Ours && s.Set.Volume.HasValue ? Math.Max(1, volume * s.Set.Volume.Value / 100) : volume;
+            string text = prep.Text.Substring(s.From, s.To - s.From);
+            heard = s.Voice.Name + (set && s.Voice.Ours ? " " + mark : "");
             if (set && s.Voice.Ours)
             {
                 string lang = "en-US";
-                try { lang = synth.Voice.Culture.Name; } catch (Exception) { }
+                try { lang = speaker.Voice.Culture.Name; } catch (Exception) { }
                 string ssml = Script.Ssml(text, s.From, mark, lang.Length > 0 ? lang : "en-US", out s.Map);
-                currentPrompt = synth.SpeakSsmlAsync(ssml);
+                return speaker.SpeakSsmlAsync(ssml);
             }
-            else
-            {
-                s.Map = null;
-                currentPrompt = synth.SpeakAsync(text);
-            }
+            s.Map = null;
+            return speaker.SpeakAsync(text);
+        }
+
+        // (0.26.4) Where a place reported in a piece is in the prepared text (SSML: through the map, markup -> the next letter).
+        static int MapPlace(Segment s, int position)
+        {
+            if (s.Map == null) { return s.From + position; }
+            int k = Math.Max(0, position);
+            while (k < s.Map.Length && s.Map[k] < 0) { k++; }
+            return k < s.Map.Length ? s.Map[k] : s.To;
         }
 
         // (0.26.1) Where a word reported in the piece being said is in the prepared text: by its place (SSML: through the
@@ -3206,13 +3224,7 @@ namespace ModernVoicesReader
             Segment s = segmentAt < segments.Count ? segments[segmentAt] : null;
             int at;
             if (s == null) { at = spokenFrom + e.CharacterPosition; }
-            else if (s.Map == null) { at = s.From + e.CharacterPosition; }
-            else
-            {
-                int k = Math.Max(0, e.CharacterPosition);
-                while (k < s.Map.Length && s.Map[k] < 0) { k++; }
-                at = k < s.Map.Length ? s.Map[k] : s.To;
-            }
+            else { at = MapPlace(s, e.CharacterPosition); }
             at = Math.Max(0, Math.Min(prepared.Text.Length, at));
             string word = e.Text;
             if (string.IsNullOrEmpty(word) || (at + word.Length <= prepared.Text.Length && string.CompareOrdinal(prepared.Text, at, word, 0, word.Length) == 0)) { return at; }
@@ -3248,7 +3260,7 @@ namespace ModernVoicesReader
             spokenFrom = start; spokenAt = start; measuredFrom = start;
             playedSeconds = 0; playingSince = DateTime.UtcNow;
             FirstWord = "";
-            segments = Segments(ScriptOf(text), start, dropdownChosen);
+            segments = Segments(ScriptOf(text), prepared, start, dropdownChosen);
             dropdownChosen = false;
             segmentAt = 0;
             if (segments.Count == 0) { ShowPlace(); Status("Nothing to read here."); return; }
@@ -3648,30 +3660,52 @@ namespace ModernVoicesReader
                 Status("The MP3 encoder is missing (" + Path.GetFileName(Mp3.Library) + "): install Modern Voices again, or save as WAV.");
                 return;
             }
-            savingWav = mp3 ? Path.Combine(Path.GetTempPath(), "ModernVoicesReader-" + Guid.NewGuid().ToString("N") + ".wav") : null;
+            // (0.26.4, voice tags stage 4) The same pieces as reading from the start: each in its tag's voice and settings, with
+            // the gaps where voices change, one after another into the one file. The text as written: a voice just chosen in
+            // the list does not stand in for the first tag (it reads where the text has no tag before it, as always).
             Prepared whole = Cleaner.Prepare(box.Text, tidyBox.Checked, ScriptOf(box.Text).Hidden);
+            List<Segment> pieces = Segments(ScriptOf(box.Text), whole, 0, false);
+            if (pieces.Count == 0) { Status("Nothing to save: there is nothing to read in the box."); return; }
+            savingWav = mp3 ? Path.Combine(Path.GetTempPath(), "ModernVoicesReader-" + Guid.NewGuid().ToString("N") + ".wav") : null;
             int length = Math.Max(1, whole.Text.Length);
+            int at = 0;
+            Prompt saying = null;
+            VoicesSaved.Clear();
             try
             {
                 saver = new SpeechSynthesizer();
-                saver.SelectVoice(CurrentVoice.Spoken);
-                saver.Rate = rateBar.Value;
-                saver.Volume = volumeBar.Value;
                 saver.SetOutputToWaveFile(savingWav ?? path, new SpeechAudioFormatInfo(22050, AudioBitsPerSample.Sixteen, AudioChannel.Mono));
                 savingTo = path;
                 saver.SpeakProgress += delegate(object sender, SpeakProgressEventArgs e)
                 {
-                    if (InvokeRequired || saver == null) { return; }
-                    Status("Saving as audio: " + Math.Min(99, 100 * e.CharacterPosition / length) + "%  (" + Path.GetFileName(savingTo) + ")");
+                    if (InvokeRequired || saver == null || at >= pieces.Count) { return; }
+                    int done = Math.Max(0, Math.Min(length, MapPlace(pieces[at], e.CharacterPosition)));
+                    Status("Saving as audio: " + Math.Min(99, 100 * done / length) + "%  (" + Path.GetFileName(savingTo) + ")");
                 };
                 saver.SpeakCompleted += delegate(object sender, SpeakCompletedEventArgs e)
                 {
+                    bool more = !e.Cancelled && e.Error == null && at + 1 < pieces.Count;
                     bool finished = !e.Cancelled && e.Error == null;
                     string problem = e.Error == null ? "" : e.Error.Message;
-                    // (Tidied up once this event is over: the voice can't be let go from inside it.)
-                    BeginInvoke(new MethodInvoker(delegate { SavingEnded(finished, problem); }));
+                    // (The next piece, or tidied up, once this event is over: the voice can't be let go from inside it.)
+                    BeginInvoke(new MethodInvoker(delegate
+                    {
+                        if (saver == null || e.Prompt != saying) { return; }
+                        if (more)
+                        {
+                            at++;
+                            try { string heard; saying = SayPiece(saver, whole, pieces[at], volumeBar.Value, out heard); VoicesSaved.Add(heard); return; }
+                            catch (Exception x) { finished = false; problem = x.Message; }
+                        }
+                        SavingEnded(finished, problem);
+                    }));
                 };
-                saver.SpeakAsync(whole.Text);
+                string first;
+                saying = SayPiece(saver, whole, pieces[0], volumeBar.Value, out first);
+                VoicesSaved.Add(first);
+                List<VoiceChoice> later = new List<VoiceChoice>();
+                for (int k = 1; k < pieces.Count; k++) { later.Add(pieces[k].Voice); }
+                Preload(later, pieces[0].Voice);
             }
             catch (Exception e)
             {
@@ -4010,6 +4044,7 @@ namespace ModernVoicesReader
             return "";
         }
         public string TestHeard() { string all = string.Join(" | ", VoicesHeard.ToArray()); VoicesHeard.Clear(); return all; }
+        public string TestSaved() { return string.Join(" | ", VoicesSaved.ToArray()); }
         public string TestTagName
         {
             get
@@ -4951,6 +4986,26 @@ namespace ModernVoicesReader
                         Check(pick == 0 ? afterPick == form.TestVoiceName(0) : afterPick == form.TestVoiceName(pick) + " | " + form.TestVoiceName(0) + " mv:pause=sentence",
                             "a voice chosen in the list reads (no tag's settings) until the next tag (" + afterPick + ")");
                         form.TestPickVoice(0);
+
+                        // (0.26.4, stage 4) Save as audio: the same pieces, voices, settings and gaps, one after another into
+                        // one file; longer than the first line saved alone by the two sentences (and gaps) after it.
+                        string turnsWav = Path.Combine(made, "turns.wav"), firstWav = Path.Combine(made, "first.wav");
+                        form.TestLoad(turns, 0);
+                        form.SaveAudio(turnsWav);
+                        bool turnsSaved = WaitWhile(delegate { return form.Saving; }, 180);
+                        string savedVoices = form.TestSaved();
+                        double turnsSeconds = File.Exists(turnsWav) ? (new FileInfo(turnsWav).Length - 44) / 44100.0 : 0;
+                        form.TestLoad(a + ": The first voice says this.", 0);
+                        form.SaveAudio(firstWav);
+                        bool firstSaved = WaitWhile(delegate { return form.Saving; }, 120);
+                        double firstSeconds = File.Exists(firstWav) ? (new FileInfo(firstWav).Length - 44) / 44100.0 : 0;
+                        log.AppendLine("saved in pieces: " + savedVoices + "; " + turnsSeconds.ToString("0.00", CultureInfo.InvariantCulture) + " s, the first line alone " +
+                            firstSeconds.ToString("0.00", CultureInfo.InvariantCulture) + " s; the Reader says: " + form.StatusText);
+                        Check(turnsSaved && savedVoices == form.TestVoiceName(0) + " | " + form.TestVoiceName(1) + " mv:speed=150;pitch=-2;pause=sentence | " + form.TestVoiceName(0) + " mv:pause=sentence",
+                            "Save as audio says each piece in its voice and settings, with the sentence pause at each change of voice (" + savedVoices + ")");
+                        Check(firstSaved && firstSeconds > 0.5 && turnsSeconds > firstSeconds + 2 && form.StatusText.StartsWith("Saved first.wav", StringComparison.Ordinal),
+                            "all the pieces go into the one file (" + turnsSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s; the first line alone " + firstSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s)");
+                        form.TestHeard();
                     }
                     else { log.AppendLine("(fewer than two Modern Voices: two voices taking turns not checked)"); }
 
