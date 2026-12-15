@@ -7473,6 +7473,9 @@ namespace ModernVoicesConfig
                     Note("Rhythm at 100%: '" + rhythmValue.Text.Replace("\r\n", " | ") + "', " + rhythmLines + " line(s) shown for " + linesWanted + " (bold: " + rhythmValue.Font.Bold + ")");
                     Check(rhythmLines == linesWanted, "Rhythm's value at 100% shows its own lines, none broken further (" + rhythmLines + " of " + linesWanted + ")");
                     ui.VariationBars["rhythm"].Value = rhythmWas;
+                    // (0.24.0) With Rhythm's default 65% the moves above are real changes: the save they start is not wanted
+                    // (it wrote a settings.json before the kit's install, so the install found one and made no fresh file).
+                    ui.StopTimers();
                     Check(advancedTop > globalBottom && advancedTop - globalBottom < 40 && noteTop >= advancedBottom && resetTop >= noteBottom && Math.Abs(resetRight - advancedRight) <= 2 &&
                         Math.Abs(noteLeft - defaultsLeft) <= 1 &&
                         !HasText(ui.AdvancedFrame, "Preview uses a new value straight away. Programs that are already open use it after you restart them."),
