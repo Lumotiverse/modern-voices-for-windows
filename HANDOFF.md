@@ -71,6 +71,11 @@ His listening of 0.23.10: Ryan HQ works now; Aru sounds good with the own run. T
    endings: the "t" closure shorter than a frame, so no silent frame; (e) a plosive ending left alone. Then tune
    (e.g. start the voiced cut at the last phoneme's own end when its frames turn hissy; reach scaled by length_scale
    and noise_w; a lower burst threshold) and make samples for him at his settings before building.
+   HIS EXAMPLES (03:12): "fox" heard as "fox't" / "fox'd" (a HISSING ending: path (d), the s runs straight into the
+   "t" with no silent 5 ms frame, so the cut never fires; or (a)/(c)), and "broom" as "broom'd" once or twice (a VOICED
+   ending on m: (a), (b) or (c)). Add "fox," and "broom," sentences to the test text. HIS BEST SETTING for Aru so far:
+   Rhythm 65%, Expression 60% (default); test that point first and make it the reference for samples. (Ask whether he
+   wants Rhythm 65% as Aru's own setting, or the every-voice default changed.)
 
 ## 0.23.10 (15 Dec 2026, branch `exact-words`): older Piper exports (Ryan HQ) load with the exact-timing switch on (Opus 5.5)
 
