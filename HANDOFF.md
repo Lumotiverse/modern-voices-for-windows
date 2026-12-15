@@ -76,6 +76,13 @@ His listening of 0.23.10: Ryan HQ works now; Aru sounds good with the own run. T
    ending on m: (a), (b) or (c)). Add "fox," and "broom," sentences to the test text. HIS BEST SETTING for Aru so far:
    Rhythm 65%, Expression 60% (default); test that point first and make it the reference for samples. (Ask whether he
    wants Rhythm 65% as Aru's own setting, or the every-voice default changed.)
+   HIS DETAIL (03:14): with Rhythm below 60%, "fox" is followed by a SILENCE and then a short "t". So not (d): there IS
+   a silence. Likely cause, in his text: "chicks on fox, fox on clocks": the NEXT word "fox" starts with f, a hissing
+   sound, and 0.23.9's one-go check skips a break whose next word starts hissing (`one_go_cuts`, `hissing_next`), so the
+   sentence stays in one go, the gap goes in the silence and the "t" is kept before the next "fox". Fix idea: for a
+   hissing next word don't skip the check, only leave out more of its onset (6a: an s/th can start ~60 ms inside the
+   mark's frames), or tell a "t" (a short burst followed by quiet or a drop) from the next word's hiss (continuous, rising
+   into the word). Check with a sentence like "on fox, fox on clocks" and one with a non-hissing next word.
 
 ## 0.23.10 (15 Dec 2026, branch `exact-words`): older Piper exports (Ryan HQ) load with the exact-timing switch on (Opus 5.5)
 
