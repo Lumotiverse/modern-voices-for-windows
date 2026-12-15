@@ -3954,6 +3954,10 @@ namespace ModernVoicesConfig
             }
             wordLine.Controls.Add(wordButtons, 3, 1);
             Row(page, wordLine);
+            // (Their outer edges are put exactly where the box's are, whatever margins Windows gives each: 0.24.8's
+            // first build had them 2 px to the left.)
+            EventHandler align = delegate { AlignWordButtons(); };
+            WordTo.SizeChanged += align; WordTo.LocationChanged += align; wordButtons.SizeChanged += align; wordButtons.LocationChanged += align;
             WordTools = wordTools;
             WordButtons = wordButtons;
             // One instruction a paragraph, with an empty line between them, so that each can be read on its own.
@@ -6128,6 +6132,17 @@ namespace ModernVoicesConfig
         static string WordMatch(Rule rule)
         {
             return (rule.Whole ? "whole words" : "parts of words too") + (rule.Case ? ", with these capitals" : "");
+        }
+        // (0.24.8) The first button's left edge where the "Say it as" box's is (and so the last one's right edge where its
+        // right is): every button gets the same side margins, so all four stay one width.
+        void AlignWordButtons()
+        {
+            if (WordButtons == null || WordTo == null || WordButtons.Parent != WordTo.Parent) { return; }
+            Control first = WordButtons.GetControlFromPosition(0, 0);
+            if (first == null) { return; }
+            int side = Math.Max(0, first.Margin.Left + (WordTo.Left - (WordButtons.Left + first.Left)));
+            if (first.Margin.Left == side) { return; }
+            foreach (Control button in WordButtons.Controls) { button.Margin = new Padding(side, button.Margin.Top, side, button.Margin.Bottom); }
         }
         // (0.24.8) What a rule's "Applies to" cell shows: All voices, or the chosen voices' short names
         // (a voice no longer installed by its id, marked so).
@@ -8816,7 +8831,11 @@ namespace ModernVoicesConfig
                         ui.WordList.SelectedItems[0].Selected = false;
                         Settle(20);
                         Rule pvGeneral = pvThx.Find(delegate(Rule pvR) { return string.IsNullOrEmpty(pvR.Voices); });
-                        foreach (ListViewItem pvRow in ui.WordList.Items) { if (pvRow.Tag == pvGeneral) { pvRow.Selected = true; } }
+                        foreach (ListViewItem pvRow in ui.WordList.Items)
+                        {
+                            Rule pvShown = (Rule)pvRow.Tag;
+                            if (pvShown.From == "Zibbo" && string.IsNullOrEmpty(pvShown.Voices)) { pvRow.Selected = true; }
+                        }
                         Settle(20);
                         string pvGeneralShows = ui.WordVoices.Chosen;
                         Check(pvThx.Count == 2 && pvGeneral != null && pvThx.Exists(delegate(Rule pvR) { return pvR.Voices == pvOne && pvR.To == "cheers"; }) && pvFileHasIt &&
