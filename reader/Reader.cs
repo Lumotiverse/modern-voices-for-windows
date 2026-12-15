@@ -2604,10 +2604,16 @@ namespace ModernVoicesReader
 
         // ---- the state kept between runs
 
-        // The voice selected as the program opens: Windows' default voice (the one with the dot); if that is
-        // not in the list, the voice used last time; else the first.
+        // The voice selected as the program opens: (0.24.3, his ask) the voice used last time, if it is still in the
+        // list; else Windows' default voice (the one with the dot); else the first.
         int StartVoiceIndex(string usedLast)
         {
+            int chosen = -1;
+            for (int i = 0; i < voiceBox.Items.Count && chosen < 0 && !string.IsNullOrEmpty(usedLast); i++)
+            {
+                VoiceChoice kept = (VoiceChoice)voiceBox.Items[i];
+                if (kept.TokenId == usedLast || kept.Name == usedLast) { chosen = i; }
+            }
             ReadDefaultVoice();
             string token = defaultToken;
             if (string.IsNullOrEmpty(token))
@@ -2615,20 +2621,14 @@ namespace ModernVoicesReader
                 // (No default chosen by this person: the one Windows gives a program that doesn't choose.)
                 try { token = synth.Voice.Id; } catch (Exception) { token = ""; }
             }
-            int chosen = -1;
             for (int i = 0; i < voiceBox.Items.Count && chosen < 0; i++)
             {
                 if (string.Equals(((VoiceChoice)voiceBox.Items[i]).TokenId, token, StringComparison.OrdinalIgnoreCase)) { chosen = i; }
             }
-            for (int i = 0; i < voiceBox.Items.Count && chosen < 0; i++)
-            {
-                VoiceChoice kept = (VoiceChoice)voiceBox.Items[i];
-                if (kept.TokenId == usedLast || kept.Name == usedLast) { chosen = i; }
-            }
             if (chosen < 0 && voiceBox.Items.Count > 0) { chosen = 0; }
             return chosen;
         }
-        public int TestStartVoice() { return StartVoiceIndex(""); }
+        public int TestStartVoice(string usedLast = "") { return StartVoiceIndex(usedLast); }
 
         void Restore()
         {
@@ -4134,7 +4134,10 @@ namespace ModernVoicesReader
                     int last = form.VoiceCount - 1;
                     form.TestSetDefault(last);
                     string now = Convert.ToString(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Speech\Voices", "DefaultTokenId", ""));
-                    Check(form.TestStartVoice() == last, "the voice selected as the Reader opens is Windows' default voice");
+                    Check(form.TestStartVoice() == last, "with no voice used before, the voice selected as the Reader opens is Windows' default voice");
+                    // (0.24.3) The voice used last time comes first; one no longer installed: the default again.
+                    Check(form.TestStartVoice(form.TestToken(0)) == 0, "the voice used last time is selected as the Reader opens, not Windows' default");
+                    Check(form.TestStartVoice("HKEY_LOCAL_MACHINE\\SOFTWARE\\gone") == last, "a voice used last time that is gone: Windows' default voice instead");
                     Check(form.DefaultToken == form.TestToken(last) && now == @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech\Voices\Tokens\" + form.TestToken(last), "a voice's dot makes it Windows' default voice (" + form.DefaultToken + ")");
                     using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Speech\Voices"))
                     {

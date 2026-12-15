@@ -1570,7 +1570,7 @@ namespace ModernVoicesConfig
             new Credit("LAME", "The LAME Project", "Makes the Reader's MP3 files.", "https://lame.sourceforge.io") };
         public const string Thanks = "Thanks to everyone who recorded their voice for a research collection or audiobook, and allowed it to be used for free in software such as this.";
         public const string Home = "https://github.com/Lumotiverse/modern-voices-for-windows";
-        public const string Coding = "Initial coding done by Anthropic's Fable 5.2. Modifications and updates by Opus 5.5. Testing and UX done by Lumoti."      // (0.24.3, his wording);
+        public const string Coding = "Initial coding done by Anthropic's Fable 5.2. Modifications and updates by Opus 5.5. Testing and UX done by Lumoti.";      // (0.24.3, his wording)
         public const string FromLumoti = "I hope anyone who uses this software finds it useful. It was only made possible by the incredible effort of the " +
             "projects and people listed above, and also their generosity in publishing as open source. If you benefit from this program please show them " +
             "your love and support.\r\n\r\nCompassion, acceptance and understanding are the answer. Reject hate. Kindness is free! <3";
