@@ -115,6 +115,38 @@ All his decisions are below: ready to build when he says go. Tell him the model 
    His PC's "Preview text.txt" (C:\ProgramData\Modern Voices for Windows) still holds the old text: no upgrade code
    (his rule); he deletes the file once and Config makes it again with the new text.
 
+### Stages (planned 15 Dec 17:50; Opus 5.5; each stage its own build with self-tests; WAIT for his go)
+
+Finding while planning: Windows' rate is whole steps of ~12% (speed = 3^(rate/10), rate -10..10, shared with the
+Reader's slider) and can only MULTIPLY on top of the voice's Dictation speed, so "speed 120 = Dictation speed 120%"
+can't be exact through it. Proposed instead: a small engine channel, settings sent as bookmarks. A program's
+bookmarks already reach the engine in order with the text (`parts()`: SPVA_Bookmark -> Part::Bookmark), and
+System.Speech's PromptBuilder.AppendBookmark sends them without any XML text. Exact, and it is the same route the
+later additions (rhythm, expression, pauses) would use. (Put to him; his answer decides stage 0.)
+
+0. Engine (0.25.x): a bookmark named `mv:speed=120;pitch=2;volume=80` (`mv:` alone = back to the voice's normal)
+   sets those for the text after it in that call, replacing Dictation speed / adding the semitones to the voice's
+   normal / scaling from its master volume; clamped to the ranges; not passed on as a bookmark event. Unit tests
+   in lib.rs; a Test-Kit/Config check: a prompt with `mv:speed=200` is clearly shorter, `mv:pitch=6` measurably
+   higher, word positions still right.
+1. Reader, parser only (no change in behaviour): text -> pieces {start/end in the box's text, voice, speed, pitch,
+   volume} and the hidden ranges (tags, `name:` prefixes). Known names = the voice list's names without the accent
+   and nicknames, ignoring case, longest match first; setting words; clamping; a voice change resets the settings;
+   script lines by name / by nickname each switchable. Self-tests on many cases (incl. `a<b`, `{whatever}`,
+   "Note: x", `{aru 05 pitch 9}`).
+2. Reader (0.26.0): tags and prefixes not read and not highlighted (Cleaner.Prepare drops them, mapped like tidy's
+   edits, so highlighting stays right); "Instantly read on copy" never looks for tags. Still one voice: safe step.
+3. Reader (0.26.1): reading in pieces: from the start point, the last tag before it applies; one SpeakAsync per
+   voice piece, chained on SpeakCompleted (SelectVoice; Rate from the Reader's slider, which multiplies; the
+   `mv:` bookmark at the piece's start); progress offsets per piece; Pause/Resume/Stop, click-a-word, Restart,
+   time left. The voice in force stays until a tag changes it, the dropdown is used, or the Reader restarts.
+4. Reader (0.26.2): Save as MP3/WAV speaks the same pieces into the one file.
+5. Config (0.26.3): the two ticks in Settings (Reader: "Script lines with voice names", "... with nicknames"; both
+   on), Reader state keys + ReloadSettings; kit README and the Reader's help text describe tags and script lines.
+6. Polish (optional): tags shown grey in the box; the status line names the voice speaking.
+Open: does the Reader's voice dropdown follow the voice a tag switched to while reading (suggested: no; the
+dropdown stays as chosen, so choosing in it is the clear "back to this voice")?
+
 ## 0.25.2 (15 Dec 2026, main): a double click on a slider's handle resets it exactly (Opus 5.5)
 
 His find (16:38): double-click resets gave odd values. Cause: ShadedBar ran the reset on the second WM_LBUTTONDOWN and
