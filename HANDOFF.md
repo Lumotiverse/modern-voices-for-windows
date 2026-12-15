@@ -26,7 +26,7 @@ Left empty it reads "build (BRANCH, run by hand)". Pushes still show their commi
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (14 Dec 2026, night): branch `exact-gaps` 0.23.6 BUILT, all tests pass (stage 6b = 6a's version D; see its section); kit = run 244's artifact (he downloads it: artifact blobs are blocked here); HIS LISTENING: both Aru and Jenny work; Jenny sounds better than before, Aru the same (expected: most of its sentences fall back to parts). Next: merge to main (his OK) and/or 6c (exact word events). Run titles fixed (build.yml `run-name`, see the top). Before that: branch `exact-timing` 0.23.5 RELEASED from main (exact-timing merged, fast-forward; switch off by default), he confirmed the cut-off first word fixed (100 ms lead-in; see its section). FLAKY TEST: "an ellipsis pauses three times the comma pause" failed again on main's first try (150 ms, 300 wanted; 2nd time, after 0.23.2's), passed on re-running the failed job; always exactly 150: worth finding why, 0.23.4 built, all tests pass (stage 4c done; his listening: own run sounds the same as sherpa; next: merge), 0.23.3 built, all tests pass (stage 4b), 0.23.2 built, all tests pass (stage 4a done: onnxruntime and espeak reached in 64- and 32-bit), 0.23.1 built (comma splitting back; see its section), 0.23.0 built (one go per sentence, exact comma pauses, dashes, lone words stressed; see its section; ask how it sounds), 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
+## State for a new chat (15 Dec 2026, small hours): branch `exact-words` 0.23.7 BUILT, all tests pass (stage 6c, exact word events; see its section); kit = run 248's artifact (https://github.com/Lumotiverse/modern-voices-for-windows/actions/runs/49424168713). NOT merged; main is 0.23.6 RELEASED (exact-gaps merged by his OK, fast-forward; release run 245). Next: his listening/watching on Windows (6d: the Reader's highlighting with the switch file on), then merge exact-words. Before that: 0.23.6 (stage 6b) built (run 244); HIS LISTENING: both Aru and Jenny work; Jenny sounds better than before, Aru the same (expected: most of its sentences fall back to parts). Run titles fixed (build.yml `run-name`, see the top). Before that: branch `exact-timing` 0.23.5 RELEASED from main (exact-timing merged, fast-forward; switch off by default), he confirmed the cut-off first word fixed (100 ms lead-in; see its section). FLAKY TEST: "an ellipsis pauses three times the comma pause" failed again on main's first try (150 ms, 300 wanted; 2nd time, after 0.23.2's), passed on re-running the failed job; always exactly 150: worth finding why, 0.23.4 built, all tests pass (stage 4c done; his listening: own run sounds the same as sherpa; next: merge), 0.23.3 built, all tests pass (stage 4b), 0.23.2 built, all tests pass (stage 4a done: onnxruntime and espeak reached in 64- and 32-bit), 0.23.1 built (comma splitting back; see its section), 0.23.0 built (one go per sentence, exact comma pauses, dashes, lone words stressed; see its section; ask how it sounds), 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
 ## State for a new chat (19 Nov 2026, afternoon)
 
@@ -46,6 +46,47 @@ What changed across them, newest first, is in the sections below; the main thing
   to 2.5x; output volume 50% on a new install.
 Ideas still on the shelf: see "Ideas" (the pronunciation ignore list is dropped: a rule with "Say it as"
 empty does it).
+
+## 0.23.7 (15 Dec 2026, branch `exact-words`, from exact-gaps): exact word events, stage 6c (Opus 5.5)
+
+Only with the exact-timing switch on (the own run); switch off (sherpa): word events by weight exactly as before.
+1. How: the words given to the voice (`said_words`: after rules and money, one_go text or each part's text) are each
+   phonemized ALONE (`Piper::phonemize_word`), stress marks/spaces/marks stripped (`counts_as_phoneme`), and lined up
+   against the sentence's phonemes with a plain LCS (`lcs_matches`, `align_words`; capped at 4M cells). Each word's
+   start = its first matched phoneme's id start, end = its last's pad end (`Piper::phones`: (phoneme, start, end) in
+   Made samples through ScaleSilence). Unplaced words (`place_words`): start where the word before ends (mostly "a",
+   said alone as the letter "ay"); several in a row share the stretch to the next by weight. Python check
+   (tools/dev/exact-timing/align_lcs.py, mirrors the Rust): 925/949 exact with LCS alone (= difflib), 942/949 with the
+   unplaced rule; all in order.
+2. Own words -> said words (`own_word_starts`): per clause when there are as many own clauses as parts (else the whole
+   sentence as one); a clause with as many words each way gets each said word's start; else its words by weight over
+   its said words' span. Words saying nothing ("-", `says_something`) start with the next word. Event list = the own
+   clauses' words (per_part.concat(): "wait...what" gives two events, as before).
+3. Both paths. One go: spans moved through the cuts, resampling and gaps (`through_pieces`), the whole sentence written
+   once (`write_at`). In parts: each part's spans moved through its trim (`trim_bounds`) and resample; written as each
+   part is made when own clauses = parts (streaming), else held and mapped at the end. If anything is missing
+   (no spans): by weight as before (`write_words` -> `write_at`).
+4. Verbose log: "NAME: exact word events, said in one go|in parts: N of M said words lined up" and
+   "word events (ms in the stream): Pulling@274 | in@657 | ..." (each event's place, from out.written).
+5. Tests: unit tests `words_lined_up_with_the_sentence`, `unplaced_words_between_their_neighbours`,
+   `own_words_mapped_to_said_words`, `positions_through_cut_pieces`. Test.ps1 -Measure now also prints SpeakProgress
+   AudioPositions (`word_ms`), the ends of the silences (`gap_ends`) and its `pid`. Test-Kit `Check-WordEvents`: SAPI's
+   AudioPosition for each word against the engine's logged place, +/- 15 ms, in order: "Pulling in three, watch..."
+   (Alba noise 0, comma 600: said in parts, no clean pause) and "Wait... what happened to the car" (in one go). And
+   "watch" against where the sound starts again after the comma's silence (nearest to it between "three," and "the":
+   run 246 found the silence split in two by a short sound, 1768 and 1843 ms; "watch" was at 1843). Run 246: SAPI and
+   the log at most 1.0 ms apart. Run 247: the positions exact again, but PowerShell's event queue handed SpeakProgress
+   events back OUT OF ORDER (808, 274, 657...): Test.ps1 now sorts them by CharacterPosition. Run 248 (49424168713)
+   passed everything: parts sentence 9/9 and one-go sentence 6/6 within 1.0 ms of the log, in order; "watch" at 1843 ms
+   = its sound's start (1843); the ellipsis x3 check 300 ms.
+   Model start vs audible onset (Python, Jenny/Aru): a "w" after a pause +2..4 ms; vowels start audibly 16-60 ms BEFORE
+   the model's id start (so don't check vowel onsets against audio at +/- 15).
+6. NOT tested on Windows: his ears and eyes. The Reader's highlighting with the switch on (it follows SAPI word events:
+   it should now move with each word, also after one-go gaps); other programs' highlighting; Aru (most sentences in
+   parts); German or other languages' alignment (the CI's Thorsten lined up 2/2 and 4/4 in its log; no SAPI check);
+   sentences where rules change word counts (by weight inside the clause, untested on Windows); rate/pitch changes
+   (resampling moves positions in proportion; unit-tested only). Real audio: only Alba (noise 0) in CI.
+   comma_ms 0 says a sentence as one part: own words mapped over the whole sentence (1:1 when counts match).
 
 ## 0.23.6 (14 Dec 2026, branch `exact-gaps`): exact gaps, stage 6b (Opus 5.5)
 
@@ -113,7 +154,7 @@ Corpus: 213 sentences (corpus.txt + corpus2.txt), default rules on. Voices Jenny
    Aru sid 3 38%, sid 0 47% of sentences with commas. So 6b = D, if he agrees; the check costs nothing (the one-go audio
    is made anyway; a fallback sentence is made again in parts: extra time only there).
 
-## Stage 6 plan (14 Dec 2026, he said start 6a; 6a done)
+## Stage 6 plan (14 Dec 2026, he said start 6a; 6a, 6b, 6c done)
 
 Goal: with the exact-timing switch on (the own run), each sentence is said IN ONE GO (no splitting at commas: no
 "sirt" burst, no pitch/loudness restart per clause, which is what 0.23.0 wanted), with the comma gap placed at the
@@ -144,7 +185,7 @@ Work on a new branch `exact-gaps` from main; hand runs titled (see the top). Eac
   positions, regions, gap placement). Test-Kit already speaks with the own run, so its millisecond gap tests and the
   ellipsis x3 test check this directly; add: no "breaks don't match" line for its texts. Look again at the ellipsis
   flake (always exactly 150 ms for 300 wanted: half; it may vanish with one-go, or show its cause).
-6c (0.23.7): exact word events: each word's event at its phoneme word's first id (as written, before the gap edits,
+6c (0.23.7, DONE, see its section; done per his 15 Dec spec: words phonemized alone + LCS, not espeak's words): exact word events: each word's event at its phoneme word's first id (as written, before the gap edits,
   then moved with them). Per clause: counts match -> exact; else that clause's words by weight inside the clause's
   exact span (still far better than over the whole sentence); clauses don't match -> by weight over the whole, as now.
   Test-Kit: System.Speech SpeakProgress AudioPosition for a known sentence within one frame (+-15 ms) of the expected
