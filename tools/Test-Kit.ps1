@@ -372,6 +372,16 @@ Check ($allMarks.Count -eq 0 -and @($tagMid.Marks).Count -eq 1 -and $tagMid.Mark
     ("voice tags not reported as bookmarks ({0} reported); a program's own bookmark beside one still is ('{1}')" -f $allMarks.Count, (@($tagMid.Marks) -join "', '"))
 Check ($midMs.Count -eq 9 -and $midInOrder -and $tagMid.Seconds -lt $level.Seconds) `
     ("voice tag between sentences: 9 word events in order ({0}: {1}), the second sentence faster ({2:N2} s against {3:N2} s)" -f $midMs.Count, ($midMs -join ', '), $tagMid.Seconds, $level.Seconds)
+# (0.26.2) mv:pause=paragraph: the voice's paragraph pause before the text after it, at the start of a call (the Reader's
+# gap where one voice hands over to the next) and between sentences (in place of the sentence pause). Paragraph 1000 ms.
+Set-GlobalPauses $settingsFile 0 0 1000
+$gapNone = Measure-Speech $albaName $two
+$gapFirst = Measure-Speech $albaName ('[[mv:pause=paragraph]]' + $two)
+$gapMid = Measure-Speech $albaName 'Pulling in three. [[mv:pause=paragraph]]Watch the patrol on the left.'
+Set-GlobalPauses $settingsFile 0 0 0
+$firstAdded = ($gapFirst.Seconds - $gapNone.Seconds) * 1000; $midAdded = ($gapMid.Seconds - $gapNone.Seconds) * 1000
+Check ([math]::Abs($firstAdded - 1000) -le 60 -and [math]::Abs($midAdded - 1000) -le 60) `
+    ("voice tag mv:pause=paragraph: +{0:N0} ms before the first sentence, +{1:N0} ms between sentences (1000 wanted, +/- 60)" -f $firstAdded, $midAdded)
 $basePara = Measure-Speech $albaName $para
 $baseComma = Measure-Speech $albaName $comma
 $baseOne = Measure-Speech $albaName $one

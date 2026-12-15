@@ -26,8 +26,8 @@ Left empty it reads "build (BRANCH, run by hand)". Pushes still show their commi
 **The repo is public since 16 Nov 2026** (he made it so when private-repo Actions minutes ran out:
 run #109 was refused for billing). Builds are free again. Anything pushed is visible to everyone.
 
-## State for a new chat (15 Dec 2026, ~20:50): branch `voice-tags` 0.26.1 = voice tags STAGE 3 BUILT, all tests pass (run 49640837546; HIS LISTENING NEXT: two voices taking turns; reading in pieces: the voices and settings really change; see its section) on 0.26.0 = STAGE 2 BUILT (run 49636104702), 0.25.7 = STAGE 1 (run 49627714726), 0.25.6 = STAGE 0 (run 49624017914). main is 0.25.5 RELEASED (run 49615389345).
-Reader voice tags and script lines: see "PLANNED: Reader voice tags" below; stages 0-6 planned (Opus 5.5). Next: stage 4 (Save as audio in pieces) when he says go. Merge to main when he OKs.
+## State for a new chat (15 Dec 2026, ~21:45): branch `voice-tags` 0.26.2 = his asks after hearing 0.26.1 (paragraph gap at a voice change; voices loaded ahead, with a switch; see its section). Before: 0.26.1 = STAGE 3 BUILT (run 49640837546; HE CONFIRMED it works, 21:20), 0.26.0 = STAGE 2 (run 49636104702), 0.25.7 = STAGE 1, 0.25.6 = STAGE 0. main is 0.25.5 RELEASED (run 49615389345).
+Reader voice tags and script lines: see "PLANNED: Reader voice tags" below; stages 0-6 planned (Opus 5.5). Next: stage 4 (Save as audio in pieces, now 0.26.3; it must carry the gaps too) when he says go. Merge to main when he OKs.
 
 ## Older state (15 Dec 2026, small hours): FIRST read "NEXT for a new chat" below (merge with new default pauses comma 200 / sentence 600, and comma artifacts at other Expression/Rhythm values). Branch `exact-words` 0.23.10 BUILT, all tests pass, HE CONFIRMED Ryan HQ works and Aru sounds good (Ryan HQ and other older Piper exports load with the switch on; see its section) on 0.23.9, all tests pass (one-go sentences with a comma "t" after the pause go in parts; his "sir't" on 0.23.8) on 0.23.8 (the comma's "t" cut out, his samples E; see its section) on top of 0.23.7 (stage 6c, exact word events, run 248, all tests pass); kit = run 252's artifact (https://github.com/Lumotiverse/modern-voices-for-windows/actions/runs/49446361362). NOT merged; main is 0.23.6 RELEASED (exact-gaps merged by his OK, fast-forward; release run 245). Next: his listening on Windows (Aru's commas with the switch file on) and watching the Reader's highlighting (6d), then merge exact-words. Before that: 0.23.6 (stage 6b) built (run 244); HIS LISTENING: both Aru and Jenny work; Jenny sounds better than before, Aru the same (expected: most of its sentences fall back to parts). Run titles fixed (build.yml `run-name`, see the top). Before that: branch `exact-timing` 0.23.5 RELEASED from main (exact-timing merged, fast-forward; switch off by default), he confirmed the cut-off first word fixed (100 ms lead-in; see its section). FLAKY TEST: "an ellipsis pauses three times the comma pause" failed again on main's first try (150 ms, 300 wanted; 2nd time, after 0.23.2's), passed on re-running the failed job; always exactly 150: worth finding why, 0.23.4 built, all tests pass (stage 4c done; his listening: own run sounds the same as sherpa; next: merge), 0.23.3 built, all tests pass (stage 4b), 0.23.2 built, all tests pass (stage 4a done: onnxruntime and espeak reached in 64- and 32-bit), 0.23.1 built (comma splitting back; see its section), 0.23.0 built (one go per sentence, exact comma pauses, dashes, lone words stressed; see its section; ask how it sounds), 0.22.2 built (Speed & Pauses tidied, Preview text.txt), 0.22.1 delivered (Rhythm default 100% and first; ellipsis = 3x comma pause), 0.22.0 delivered (Voice variation split into Expression and Rhythm), 0.21.4 delivered (Reader: nickname shown with accent), 0.21.3 delivered (the message once per start, his ask), 0.21.2 delivered (his tray wording, Instant read copy in the icon's menu, the message in the corner), 0.21.1 delivered (the Reader closes to the notification area; see its section; ask how it went), 0.20.10 built (nickname checks at his chosen moments, no timers), 0.20.9 delivered, 0.20.7 delivered (Reader warm-up, log split). The slow opens: his thousands of installed fonts (he agrees; no font manager), see 0.20.7 and 0.20.8, 0.20.6 delivered (Opening the Reader window + Reader start-up log), 0.20.5 delivered (his ask: a blank line before the installer's "Please wait..." after "testing each voice through Windows' speech API"), 0.20.4 delivered (columns, Preview position, double-click reset; see its section), 0.20.3 delivered (row-change flashes, see its section; ask if gone), 0.20.2 delivered (he asked for darker greyed sliders: Fade 0.4 -> 0.3), 0.20.1 delivered (slider light flash, see its section; ask if it is gone), 0.20.0 delivered (greyed sliders faded), 0.19.15 built (own Voice variation; ask how it went), 0.19.14 delivered (10 ms steps), 0.19.13 delivered (pause offsets, see its section), 0.19.12 delivered, 0.19.11 confirmed working, 0.19.10 released, 0.19.9 released, 0.19.8 released, 0.19.7 delivered (see its section), 0.19.3-0.19.6 too, 0.19.2 too, 0.19.0/0.19.1 confirmed working, 0.18.22-0.18.24 too; 0.18.21 delivered, see its section, 0.18.20's, 0.18.19's and 0.18.17's (the settings-folder bug); older notes below
 
@@ -105,6 +105,28 @@ All his decisions are below: ready to build when he says go. Tell him the model 
   slider). E.g. tag speed 120 with the Reader at 150% = 180%.
 - So with the engine untouched (speed, pitch and volume all have SAPI channels), the job is all in the Reader:
   Opus 5.5 can likely build it in careful stages (told him; Fable no longer clearly needed).
+
+## 0.26.2 (15 Dec 2026, branch `voice-tags`): a paragraph gap between voices; voices loaded ahead (Opus 5.5)
+
+His listening to 0.26.1 (21:20): it works; once loaded a voice change is instant, but the first play waits for each voice
+to load, and he wants a paragraph gap where one voice ends and the next starts. He asked for loading ahead, with a
+switch to turn it off (it may stutter on a slow PC).
+Engine: the voice tag takes `pause=paragraph` / `pause=sentence` (text.rs `Gap`, VoiceTag.pause): before the next sentence
+said, that pause as the voice's Speed & Pauses has it (own offsets, following the pace), like the gap between sentences
+(Output.after_sentence + new `paragraph_next`). Works at the start of a call (the Reader's case). Kit test: +1000 ms with
+paragraph 1000, at the start and between sentences.
+Reader: Segment.Gap: another voice = paragraph; the same voice with other settings = paragraph after a line break,
+sentence after . ! ? (or an ellipsis; closing quotes/brackets skipped), else none. Sent in the piece's bookmark (so such a
+piece goes as SSML even with no settings). Loading ahead (`Preload`): a SpeechSynthesizer of its own on a background
+thread (BelowNormal), output to nothing, says "Hi." with each Modern Voice still to come, in order, each once, never the
+one speaking (it would wait for it); a newer run stops an older one between voices. From StartAt (the pieces after the
+first) and LoadText (BeginInvoke, only while stopped and only when the text's tags name voices; Instantly read on copy
+finds no tags). Works because the engine's model cache is per process and each model loads under its own lock.
+Switch: State.Preload (default true; ReloadSettings copies it); Config Settings, Reader: "Load voices ahead" (PreloadBox,
+ReaderFlag "Preload"), checked in the cog test's `filled`.
+Self-tests: the three-piece text heard with the gaps in the bookmarks; the second voice loaded ahead while the first spoke;
+loading ahead on putting the text in the box (both voices, in order); switched off: nothing; the same voice with
+{pitch} tags: paragraph / sentence / no pause as the text has there.
 
 ## 0.26.1 (15 Dec 2026, branch `voice-tags`): voice tags stage 3, reading in pieces (Opus 5.5)
 

@@ -129,12 +129,22 @@ pub fn weight(word: &[u16]) -> f32 {
 /// (the Reader's tags send it; any program can): `speed` 25-200 (% of normal, in place of the voice's
 /// Dictation speed), `pitch` -6 to 6 (semitones on top of the voice's own pitch), `volume` 1-100 (% of the
 /// voice's master volume). None: as the voice is set. Each `mv:` bookmark sets all three afresh, so `mv:`
-/// alone puts the voice back to normal.
+/// alone puts the voice back to normal. (0.26.2) `pause=paragraph` or `pause=sentence`: that pause (as Speed &
+/// Pauses sets it for the voice, following the speed, as between paragraphs or sentences) before the text after it:
+/// the Reader's gap where one voice hands over to the next.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct VoiceTag {
     pub speed: Option<f32>,
     pub pitch: Option<f32>,
     pub volume: Option<f32>,
+    pub pause: Option<Gap>,
+}
+
+/// (0.26.2) Which of the voice's pauses a voice tag asks for before its text.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Gap {
+    Sentence,
+    Paragraph,
 }
 
 /// A bookmark name read as a voice tag: `mv:speed=120;pitch=-2;volume=80` (any order, case and spaces
@@ -149,6 +159,14 @@ pub fn voice_tag(name: &[u16]) -> Option<VoiceTag> {
     let mut tag = VoiceTag::default();
     for item in text[3..].split(';') {
         let Some((key, value)) = item.split_once('=') else { continue };
+        if key.trim().eq_ignore_ascii_case("pause") {
+            match value.trim().to_ascii_lowercase().as_str() {
+                "paragraph" => tag.pause = Some(Gap::Paragraph),
+                "sentence" => tag.pause = Some(Gap::Sentence),
+                _ => {}
+            }
+            continue;
+        }
         let Ok(value) = value.trim().parse::<f32>() else { continue };
         if !value.is_finite() {
             continue;
@@ -1592,15 +1610,19 @@ mod tests {
     #[test]
     fn voice_tags() {
         let tag = |s: &str| voice_tag(&utf16(s));
-        assert_eq!(tag("mv:speed=120;pitch=2;volume=80"), Some(VoiceTag { speed: Some(120.0), pitch: Some(2.0), volume: Some(80.0) }));
-        assert_eq!(tag(" MV: Pitch = -2 ; speed=150 "), Some(VoiceTag { speed: Some(150.0), pitch: Some(-2.0), volume: None }));
+        assert_eq!(tag("mv:speed=120;pitch=2;volume=80"), Some(VoiceTag { speed: Some(120.0), pitch: Some(2.0), volume: Some(80.0), pause: None }));
+        assert_eq!(tag(" MV: Pitch = -2 ; speed=150 "), Some(VoiceTag { speed: Some(150.0), pitch: Some(-2.0), volume: None, pause: None }));
         assert_eq!(tag("mv:"), Some(VoiceTag::default()));
         // Clamped to the ranges.
-        assert_eq!(tag("mv:speed=300;pitch=9;volume=0"), Some(VoiceTag { speed: Some(200.0), pitch: Some(6.0), volume: Some(1.0) }));
-        assert_eq!(tag("mv:speed=10;pitch=-9;volume=150"), Some(VoiceTag { speed: Some(25.0), pitch: Some(-6.0), volume: Some(100.0) }));
+        assert_eq!(tag("mv:speed=300;pitch=9;volume=0"), Some(VoiceTag { speed: Some(200.0), pitch: Some(6.0), volume: Some(1.0), pause: None }));
+        assert_eq!(tag("mv:speed=10;pitch=-9;volume=150"), Some(VoiceTag { speed: Some(25.0), pitch: Some(-6.0), volume: Some(100.0), pause: None }));
         // Unknown words and unreadable values are skipped.
-        assert_eq!(tag("mv:rhythm=50;speed=abc;pitch=1.5;volume"), Some(VoiceTag { speed: None, pitch: Some(1.5), volume: None }));
+        assert_eq!(tag("mv:rhythm=50;speed=abc;pitch=1.5;volume"), Some(VoiceTag { speed: None, pitch: Some(1.5), volume: None, pause: None }));
         assert_eq!(tag("mv:speed=NaN"), Some(VoiceTag::default()));
+        // (0.26.2) The pause before the text after it.
+        assert_eq!(tag("mv:pause=paragraph"), Some(VoiceTag { pause: Some(Gap::Paragraph), ..Default::default() }));
+        assert_eq!(tag("mv:pitch=2; Pause = Sentence"), Some(VoiceTag { pitch: Some(2.0), pause: Some(Gap::Sentence), ..Default::default() }));
+        assert_eq!(tag("mv:pause=long"), Some(VoiceTag::default()));
         // Not ours: a program's own bookmarks.
         assert_eq!(tag("7"), None);
         assert_eq!(tag("mvp"), None);

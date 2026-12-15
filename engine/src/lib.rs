@@ -770,6 +770,8 @@ struct Output<'a> {
     /// A sentence has ended and nothing since: the next one starts with the pause between them.
     /// (Written then, not after the sentence, so speech never ends on an added pause.)
     after_sentence: bool,
+    /// (0.26.2) A voice tag asked for the paragraph pause before the next sentence (with after_sentence).
+    paragraph_next: bool,
     /// The settings file the voice's token names: its output volume is looked at as speech goes out.
     settings_file: Option<String>,
     /// The output level the last piece went out at (below 0: nothing has gone out yet).
@@ -904,6 +906,7 @@ impl Engine_Impl {
                 Part::Silence(ms) => {
                     // The program's own pause, in place of the one between sentences.
                     out.after_sentence = false;
+                    out.paragraph_next = false;
                     let count = (voice.model.sample_rate as u64 * ms as u64 / 1000) as usize;
                     if !out.silence(count) {
                         return Ok(());
@@ -911,7 +914,14 @@ impl Engine_Impl {
                 }
                 // (0.25.6) A voice tag is the engine's own: taken, not reported to the program as a bookmark.
                 Part::Bookmark(name) => match voice_tag(&name) {
-                    Some(set) => tag = set,
+                    Some(set) => {
+                        tag = set;
+                        // (0.26.2) Its pause comes before the next sentence said, as one between sentences does.
+                        if let Some(gap) = set.pause {
+                            out.after_sentence = true;
+                            out.paragraph_next = gap == Gap::Paragraph;
+                        }
+                    }
                     None => out.bookmark(&name),
                 },
                 Part::Say(run) => {
@@ -965,11 +975,13 @@ impl Engine_Impl {
             }
             if out.after_sentence {
                 let before = if i > 0 { found[i - 1].1 } else { 0 };
-                let ms = if line_break_between(&run.text, before, from) { pauses.paragraph_ms } else { pauses.sentence_ms };
+                let paragraph = out.paragraph_next || line_break_between(&run.text, before, from);
+                let ms = if paragraph { pauses.paragraph_ms } else { pauses.sentence_ms };
                 if !out.silence(gap_samples(ms, pace, rate_hz)) {
                     return false;
                 }
                 out.after_sentence = false;
+                out.paragraph_next = false;
             }
             out.boundary(SPEI_SENTENCE_BOUNDARY, &run.offsets, from, to);
             // (0.23.1) Said a part at a time when commas have a gap (as up to 0.22.2; see say_sentence).
@@ -1279,7 +1291,7 @@ impl ISpTTSEngine_Impl for Engine_Impl {
         let _ = unsafe { site.GetEventInterest(&mut interest) };
         let result = match catch_unwind(AssertUnwindSafe(|| {
             let parts = unsafe { parts(fragments) };
-            let mut out = Output { site: &site, written: 0, interest, after_sentence: false, settings_file: None, level: -1.0 };
+            let mut out = Output { site: &site, written: 0, interest, after_sentence: false, paragraph_next: false, settings_file: None, level: -1.0 };
             self.speak(parts, &mut out)
         })) {
             Ok(result) => result,
@@ -1399,7 +1411,7 @@ mod tests {
     fn voice_tag_settings() {
         let voice = Settings { peak: 0.9, boost: 2.0, length_scale: 1.4, pitch: -2.5, own_pauses: None };
         assert_eq!(tagged(voice, &VoiceTag::default()), voice);
-        let set = VoiceTag { speed: Some(125.0), pitch: Some(3.0), volume: Some(50.0) };
+        let set = VoiceTag { speed: Some(125.0), pitch: Some(3.0), volume: Some(50.0), pause: Some(Gap::Paragraph) };
         assert_eq!(tagged(voice, &set), Settings { length_scale: 0.8, pitch: 0.5, ..voice });
         assert_eq!(tagged(voice, &VoiceTag { pitch: Some(-6.0), ..Default::default() }).length_scale, 1.4);
     }

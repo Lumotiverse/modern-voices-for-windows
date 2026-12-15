@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.2.0")]
 
 namespace ModernVoicesReader
 {
@@ -1343,6 +1343,7 @@ namespace ModernVoicesReader
         public Dictionary<string, Place> Places = new Dictionary<string, Place>();
         public bool CloseToTray = true;      // (0.21.0) the window's X leaves the Reader running by the clock (the icon's menu)
         public bool TrayNoticeOff;           // "Don't show this again" was ticked on the message that says so
+        public bool Preload = true;          // (0.26.2) voices a text's tags name are loaded in the background before they speak
     }
 
     public class Store
@@ -1741,12 +1742,17 @@ namespace ModernVoicesReader
         // (0.26.1, stage 3) What is being read, a piece at a time: each piece of the prepared text with its voice and the
         // tag's settings; the one being said. `dropdownChosen`: a voice was just chosen in the list, so it reads (in
         // place of what a tag before the place says) until the next tag.
-        class Segment { public int From, To; public VoiceChoice Voice; public ScriptPiece Set; public int[] Map; }
+        class Segment { public int From, To, Gap; public VoiceChoice Voice; public ScriptPiece Set; public int[] Map; }
         List<Segment> segments = new List<Segment>();
         int segmentAt;
         bool dropdownChosen;
         public int Refound;              // (for the build's test) words found by looking, not where their place said
         public List<string> VoicesHeard = new List<string>();   // (for the build's test) each piece's voice and settings
+        // (0.26.2) Loading ahead: the voices a reading will need, loaded by a speech object of its own on a thread of its
+        // own, saying a word into nothing (the engine keeps each loaded voice for every speech object of the Reader).
+        // A newer loading stops an older one between voices. Preloaded: what was loaded (for the build's test).
+        volatile int preloadRun;
+        public List<string> Preloaded = new List<string>();
         DateTime lastClipboardAt = DateTime.MinValue;
         double charsPerSecond;           // measured while reading
         DateTime playingSince;
@@ -3100,7 +3106,68 @@ namespace ModernVoicesReader
                 }
                 list.Add(new Segment { From = from, To = to, Voice = voice, Set = set });
             }
+            // (0.26.2, his ask) Where one voice hands over to another: the paragraph gap. The same voice with other
+            // settings: the pause the text has there (a paragraph's after a line break, a sentence's after its end, else none).
+            string original = box.Text;
+            for (int k = 1; k < list.Count; k++)
+            {
+                Segment before = list[k - 1], now = list[k];
+                if (before.Voice != now.Voice) { now.Gap = 2; continue; }
+                int a = prepared.Original(before.To - 1), b = prepared.Original(now.From);
+                if (b > a && original.IndexOf('\n', a, Math.Min(original.Length, b) - a) >= 0) { now.Gap = 2; continue; }
+                string said = prepared.Text.Substring(before.From, before.To - before.From).TrimEnd(' ', '\t', '\r', '\n', '"', '\'', ')', '\u201D', '\u2019');
+                if (said.Length > 0 && ".!?\u2026".IndexOf(said[said.Length - 1]) >= 0) { now.Gap = 1; }
+            }
             return list;
+        }
+
+        // (0.26.2) Loads these voices (Modern Voices only, each once, in order) in the background, if loading ahead is on.
+        void Preload(List<VoiceChoice> voices, VoiceChoice speaking)
+        {
+            if (!store.State.Preload) { return; }
+            List<string> names = new List<string>();
+            foreach (VoiceChoice v in voices)
+            {
+                if (v != null && v.Ours && v != speaking && !names.Contains(v.Spoken)) { names.Add(v.Spoken); }
+            }
+            if (names.Count == 0) { return; }
+            int run = ++preloadRun;
+            System.Threading.Thread loader = new System.Threading.Thread(delegate()
+            {
+                try
+                {
+                    using (SpeechSynthesizer warm = new SpeechSynthesizer())
+                    {
+                        warm.SetOutputToNull();
+                        foreach (string name in names)
+                        {
+                            if (run != preloadRun) { break; }
+                            try { warm.SelectVoice(name); warm.Speak("Hi."); lock (Preloaded) { Preloaded.Add(name); } }
+                            catch (Exception) { }
+                        }
+                    }
+                }
+                catch (Exception) { }
+            });
+            loader.IsBackground = true;
+            loader.Priority = System.Threading.ThreadPriority.BelowNormal;
+            loader.Start();
+        }
+
+        // (0.26.2) A text just put in the box, while nothing is read: if its tags name voices, those (and the one chosen,
+        // where the text starts without a tag) loaded ahead, so even the first starts at once.
+        void PreloadText()
+        {
+            if (mode != Mode.Stopped || box.TextLength == 0) { return; }
+            ScriptText script = ScriptOf(box.Text);
+            bool tagged = false;
+            List<VoiceChoice> voices = new List<VoiceChoice>();
+            foreach (ScriptPiece p in script.Pieces)
+            {
+                if (p.Voice >= 0 && p.Voice < scriptVoices.Count) { voices.Add(scriptVoices[p.Voice]); tagged = true; }
+                else { voices.Add(CurrentVoice); }
+            }
+            if (tagged) { Preload(voices, null); }
         }
 
         // (0.26.1) Says the piece `segmentAt`: its voice, the Reader's speed (which multiplies a tag's), and a tag's settings
@@ -3109,18 +3176,20 @@ namespace ModernVoicesReader
         void SpeakSegment()
         {
             Segment s = segments[segmentAt];
-            bool set = s.Set.Speed.HasValue || s.Set.Pitch.HasValue || s.Set.Volume.HasValue;
+            bool set = s.Set.Speed.HasValue || s.Set.Pitch.HasValue || s.Set.Volume.HasValue || s.Gap > 0;
+            string mark = s.Set.Bookmark();
+            if (s.Gap > 0) { mark += (mark.Length > 3 ? ";" : "") + "pause=" + (s.Gap == 2 ? "paragraph" : "sentence"); }
             synth.SelectVoice(s.Voice.Spoken);
             synth.Rate = rateBar.Value;
             synth.Volume = !s.Voice.Ours && s.Set.Volume.HasValue ? s.Set.Volume.Value : 100;
             spokenFrom = s.From;
             string text = prepared.Text.Substring(s.From, s.To - s.From);
-            VoicesHeard.Add(s.Voice.Name + (set && s.Voice.Ours ? " " + s.Set.Bookmark() : ""));
+            VoicesHeard.Add(s.Voice.Name + (set && s.Voice.Ours ? " " + mark : ""));
             if (set && s.Voice.Ours)
             {
                 string lang = "en-US";
                 try { lang = synth.Voice.Culture.Name; } catch (Exception) { }
-                string ssml = Script.Ssml(text, s.From, s.Set.Bookmark(), lang.Length > 0 ? lang : "en-US", out s.Map);
+                string ssml = Script.Ssml(text, s.From, mark, lang.Length > 0 ? lang : "en-US", out s.Map);
                 currentPrompt = synth.SpeakSsmlAsync(ssml);
             }
             else
@@ -3183,6 +3252,9 @@ namespace ModernVoicesReader
             dropdownChosen = false;
             segmentAt = 0;
             if (segments.Count == 0) { ShowPlace(); Status("Nothing to read here."); return; }
+            List<VoiceChoice> later = new List<VoiceChoice>();
+            for (int k = 1; k < segments.Count; k++) { later.Add(segments[k].Voice); }
+            Preload(later, segments[0].Voice);
             try
             {
                 if (silent) { synth.SetOutputToNull(); } else { synth.SetOutputToDefaultAudioDevice(); }
@@ -3403,6 +3475,8 @@ namespace ModernVoicesReader
             Remember();
             ShowPlace();
             UpdateButtons();
+            // (0.26.2) Once what put the text here is done (Instantly read on copy marks its text, and reads at once).
+            if (IsHandleCreated) { BeginInvoke(new MethodInvoker(PreloadText)); }
         }
 
         void ClearText()
@@ -3767,7 +3841,7 @@ namespace ModernVoicesReader
             State now = new Store(store.Folder).State;
             State s = store.State;
             s.CloseToTray = now.CloseToTray; s.TrayNoticeOff = now.TrayNoticeOff; s.ScreenWarningOff = now.ScreenWarningOff;
-            s.AutoRead = now.AutoRead; s.Tidy = now.Tidy;
+            s.AutoRead = now.AutoRead; s.Tidy = now.Tidy; s.Preload = now.Preload;
             s.SaveText = Array.IndexOf(SaveTextModes, now.SaveText) >= 0 ? now.SaveText : "Ask";
             bool was = loading;
             loading = true;
@@ -3925,6 +3999,9 @@ namespace ModernVoicesReader
         public void TestCopied(string text) { LoadText(text, 0, ""); copiedText = box.Text; }
         // (0.26.1) The i-th voice in the list chosen as a person would; its tag name; what each piece was read with.
         public void TestPickVoice(int i) { voiceBox.SelectedIndex = i; }
+        public void TestPreload(bool on) { store.State.Preload = on; }
+        public int PreloadedCount { get { lock (Preloaded) { return Preloaded.Count; } } }
+        public string TestPreloaded() { lock (Preloaded) { string all = string.Join(" | ", Preloaded.ToArray()); Preloaded.Clear(); return all; } }
         public string TestVoiceName(int i) { return ((VoiceChoice)voiceBox.Items[i]).Name; }
         public string TestTagNameOf(int i)
         {
@@ -4818,14 +4895,43 @@ namespace ModernVoicesReader
                         string turns = a + ": The first voice says this.\r\n{" + b.ToLowerInvariant() + " speed 150 pitch -2}And the second voice says that.\r\n{" + a + "}Back to the first.";
                         form.TestLoad(turns, 0);
                         form.TestHeard();
+                        form.TestPreloaded();
                         form.Misplaced = 0; form.Refound = 0;
                         form.Play();
                         WaitWhile(delegate { return form.Reading; }, 120);
                         string heard = form.TestHeard();
                         log.AppendLine("two voices, heard: " + heard + "; words found by looking: " + form.Refound);
-                        Check(heard == form.TestVoiceName(0) + " | " + form.TestVoiceName(1) + " mv:speed=150;pitch=-2 | " + form.TestVoiceName(0) &&
+                        Check(heard == form.TestVoiceName(0) + " | " + form.TestVoiceName(1) + " mv:speed=150;pitch=-2;pause=paragraph | " + form.TestVoiceName(0) + " mv:pause=paragraph" &&
                               form.FirstWord == "The" && form.LastWord.StartsWith("first", StringComparison.Ordinal) && form.Misplaced == 0 && !form.Reading,
-                            "a script line and tags: three pieces, each in its voice and settings (" + heard + "), first '" + form.FirstWord + "', last '" + form.LastWord + "', " + form.Misplaced + " misplaced");
+                            "a script line and tags: three pieces, each in its voice and settings, the paragraph gap at each change of voice (" + heard + "), first '" + form.FirstWord + "', last '" + form.LastWord + "', " + form.Misplaced + " misplaced");
+                        // (0.26.2) The second voice loaded ahead while the first spoke (the first not: it was speaking).
+                        WaitWhile(delegate { return form.PreloadedCount == 0; }, 60);
+                        string ahead = form.TestPreloaded();
+                        Check(ahead == form.TestVoiceName(1), "loading ahead: the voices still to come loaded in the background (" + ahead + ")");
+                        // The same text put in the box while nothing is read: its voices loaded ahead, in order.
+                        form.TestLoad(turns, 0);
+                        WaitWhile(delegate { return form.PreloadedCount < 2; }, 60);
+                        string onLoad = form.TestPreloaded();
+                        Check(onLoad == form.TestVoiceName(0) + " | " + form.TestVoiceName(1), "loading ahead when a text with tags is put in the box (" + onLoad + ")");
+                        // Loading ahead switched off (Config's Settings): none.
+                        form.TestPreload(false);
+                        form.TestLoad(turns, 0);
+                        form.Play();
+                        WaitWhile(delegate { return form.Reading; }, 120);
+                        WaitWhile(delegate { return true; }, 3);
+                        string off = form.TestPreloaded();
+                        form.TestPreload(true);
+                        form.TestHeard();
+                        Check(off == "", "loading ahead switched off: nothing loaded in the background ('" + off + "')");
+                        // (0.26.2) The same voice with other settings: the pause the text has there. A line break: a
+                        // paragraph's; after a sentence on the same line: a sentence's; inside a sentence: none.
+                        string same = "{" + a + "}One here.\r\n{pitch 2}Two here. {pitch 1}Three here and {pitch 0}four.";
+                        form.TestLoad(same, 0);
+                        form.Play();
+                        WaitWhile(delegate { return form.Reading; }, 120);
+                        string sameHeard = form.TestHeard();
+                        Check(sameHeard == form.TestVoiceName(0) + " | " + form.TestVoiceName(0) + " mv:pitch=2;pause=paragraph | " + form.TestVoiceName(0) + " mv:pitch=1;pause=sentence | " +
+                              form.TestVoiceName(0) + " mv:pitch=0", "the same voice, other settings: a paragraph's, a sentence's or no pause, as the text has there (" + sameHeard + ")");
                         // From a place after the second voice's tag: the second voice, with its settings.
                         form.TestLoad(turns, turns.IndexOf("second voice", StringComparison.Ordinal));
                         form.Play();
@@ -4842,7 +4948,7 @@ namespace ModernVoicesReader
                         WaitWhile(delegate { return form.Reading; }, 120);
                         string afterPick = form.TestHeard();
                         // (Picked the first voice, which the next tag also names: one piece.)
-                        Check(pick == 0 ? afterPick == form.TestVoiceName(0) : afterPick == form.TestVoiceName(pick) + " | " + form.TestVoiceName(0),
+                        Check(pick == 0 ? afterPick == form.TestVoiceName(0) : afterPick == form.TestVoiceName(pick) + " | " + form.TestVoiceName(0) + " mv:pause=paragraph",
                             "a voice chosen in the list reads (no tag's settings) until the next tag (" + afterPick + ")");
                         form.TestPickVoice(0);
                     }

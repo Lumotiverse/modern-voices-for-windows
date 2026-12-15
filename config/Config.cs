@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.2.0")]
 
 namespace ModernVoicesConfig
 {
@@ -4866,7 +4866,7 @@ namespace ModernVoicesConfig
         // ---- (0.24.4) Settings: switches that had no place in the window. The engine's (files beside its
         // log), and the Reader's own options (its state.json; a running Reader takes them at once).
 
-        public CheckBox LegacyBox, VerboseBox, CloseToTrayBox, TrayNoticeBox, ScreenWarningBox, AutoReadBox, TidyBox;
+        public CheckBox LegacyBox, VerboseBox, CloseToTrayBox, TrayNoticeBox, ScreenWarningBox, AutoReadBox, TidyBox, PreloadBox;
         public ComboBox SaveTextBox;
         public Button ResetNoticesButton, LogFolderButton;
         public Label SettingsTitle;
@@ -4921,6 +4921,10 @@ namespace ModernVoicesConfig
             TrayNoticeBox = SettingBox(reader, "Show a message when the Reader closes to the tray", null);
             AutoReadBox = SettingBox(reader, "Instantly read on copy", "Reads whatever you copy, in any program, as soon as you copy it.");
             TidyBox = SettingBox(reader, "Don't read links", "Leaves out links, code and the symbols of formatted text.");
+            // (0.26.2, his ask) The Reader's loading ahead can be switched off.
+            PreloadBox = SettingBox(reader, "Load voices ahead",
+                "When a text changes voices, gets the next voices ready in the background so each starts without a wait. " +
+                "Turn it off if speech stutters on a slow PC.");
             ScreenWarningBox = SettingBox(reader, "Show the warning before Read screen", null);
             TableLayoutPanel saveLine = Line("auto", "auto", "fill");
             saveLine.Margin = new Padding(0, Px(10), 0, 0);
@@ -4960,6 +4964,7 @@ namespace ModernVoicesConfig
             ReaderFlag(TrayNoticeBox, "TrayNoticeOff", true);
             ReaderFlag(AutoReadBox, "AutoRead", false);
             ReaderFlag(TidyBox, "Tidy", false);
+            ReaderFlag(PreloadBox, "Preload", false);
             ReaderFlag(ScreenWarningBox, "ScreenWarningOff", true);
             SaveTextBox.SelectedIndexChanged += delegate
             {
@@ -5008,6 +5013,7 @@ namespace ModernVoicesConfig
                 TrayNoticeBox.Checked = !ReaderSettings.Flag("TrayNoticeOff", false);
                 AutoReadBox.Checked = ReaderSettings.Flag("AutoRead", false);
                 TidyBox.Checked = ReaderSettings.Flag("Tidy", true);
+                PreloadBox.Checked = ReaderSettings.Flag("Preload", true);
                 ScreenWarningBox.Checked = !ReaderSettings.Flag("ScreenWarningOff", false);
                 SaveTextBox.SelectedIndex = Array.IndexOf(ReaderSettings.SaveModes, ReaderSettings.SaveMode);
             }
@@ -8065,7 +8071,8 @@ namespace ModernVoicesConfig
                     bool noTabLit = true;
                     foreach (Button tabButton in ui.TabButtons) { if (tabButton.Font.Bold) { noTabLit = false; } }
                     bool filled = ui.LegacyBox.Checked == EngineSwitches.IsOn(EngineSwitches.Legacy) && ui.VerboseBox.Checked == EngineSwitches.IsOn(EngineSwitches.Verbose) &&
-                        ui.CloseToTrayBox.Checked == ReaderSettings.Flag("CloseToTray", true) && ui.SaveTextBox.SelectedIndex >= 0;
+                        ui.CloseToTrayBox.Checked == ReaderSettings.Flag("CloseToTray", true) && ui.SaveTextBox.SelectedIndex >= 0 &&
+                        ui.PreloadBox.Checked == ReaderSettings.Flag("Preload", true);
                     ui.SettingsButton.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(ui.SettingsButton, new object[] { EventArgs.Empty });
                     Settle(50);
                     Check(opened && noTabLit && filled && ui.PageIndex == settingsFrom, "the cog opens Settings (no tab lit, its values read from the files) and goes back to the tab that was open");
