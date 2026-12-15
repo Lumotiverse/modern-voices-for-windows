@@ -540,12 +540,14 @@ fn load_model(model_dir: &str, data_dir: &str, settings_file: Option<&str>, spea
 /// (0.23.4, stage 4c) On: every voice in the process is loaded and said with the own run, not sherpa-onnx.
 /// (0.24.0, his choice) ON by default; the file `exact-timing-off` beside engine.log (as `verbose` is) turns it off
 /// (sherpa-onnx's run, comma parts split as 0.23.1). The old `exact-timing` file means nothing now.
+/// (0.24.5, his name) The file is `MV-Speech-OFF` (Config's Settings, "Use legacy voice generation"); the old name
+/// `exact-timing-off` still counts, for a file Config hasn't renamed yet.
 fn exact_timing_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let off = log::folder().is_some_and(|folder| folder.join("exact-timing-off").exists());
+        let off = log::folder().is_some_and(|folder| folder.join("MV-Speech-OFF").exists() || folder.join("exact-timing-off").exists());
         if off {
-            log::write("MV-Speech: switched off (the file exact-timing-off beside this log: Settings, legacy voice generation): voices said by sherpa-onnx");
+            log::write("MV-Speech: switched off (the file MV-Speech-OFF beside this log: Settings, legacy voice generation): voices said by sherpa-onnx");
         }
         !off
     })

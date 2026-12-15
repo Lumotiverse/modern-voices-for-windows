@@ -93,7 +93,8 @@ New-Item $logFolder -ItemType Directory -Force | Out-Null
 New-Item (Join-Path $logFolder 'verbose') -ItemType File -Force | Out-Null
 # (0.23.4, exact-timing stage 4c) The engine's own model run: every voice in every test is loaded and said with it
 # instead of sherpa-onnx (so every check below tests it), and each process's first voice says "Hello, world." for the log.
-# (0.24.0) On by default: the file exact-timing-off turns it off (one check below), so none is left lying here.
+# (0.24.0) On by default: the file MV-Speech-OFF (0.24.5; was exact-timing-off) turns it off (checks below), so none is left lying here.
+Remove-Item (Join-Path $logFolder 'MV-Speech-OFF') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $logFolder 'exact-timing-off') -Force -ErrorAction SilentlyContinue
 
 $PS64 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -682,13 +683,13 @@ $steadyTwo = Measure-Speech $germanName $germanText
 Check ([math]::Abs($steadyOne.Seconds - $steadyTwo.Seconds) -lt 0.03) ("rhythm 0% (expression 100%): the same sentence comes out the same length twice ({0:N3} s, {1:N3} s)" -f $steadyOne.Seconds, $steadyTwo.Seconds)
 Set-GlobalNumber $settingsFile 'expression_percent' 60
 Set-GlobalNumber $settingsFile 'rhythm_percent' 65
-# (0.24.0) The own run is on by default; the file exact-timing-off beside the log turns it off (sherpa-onnx speaks).
-$offSwitch = Join-Path $logFolder 'exact-timing-off'
+# (0.24.0) The own run is on by default; the file MV-Speech-OFF (0.24.5; was exact-timing-off) beside the log turns it off (sherpa-onnx speaks).
+$offSwitch = Join-Path $logFolder 'MV-Speech-OFF'
 New-Item $offSwitch -ItemType File -Force | Out-Null
 $sherpaSaid = Measure-Speech $germanName $germanText
 Remove-Item $offSwitch -Force
 $offLog = (Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
-Check ($sherpaSaid.Seconds -gt 0.5 -and $offLog -match 'MV-Speech: switched off') ("the file exact-timing-off switches the own run off: said by sherpa-onnx ({0:N2} s)" -f $sherpaSaid.Seconds)
+Check ($sherpaSaid.Seconds -gt 0.5 -and $offLog -match 'MV-Speech: switched off') ("the file MV-Speech-OFF switches MV-Speech off: said by sherpa-onnx ({0:N2} s)" -f $sherpaSaid.Seconds)
 
 Step 'Change voices: Alba only'
 $code = Invoke-Install @('-Voices', 'en_GB-alba-medium', '-Unattended', '-NoPause')

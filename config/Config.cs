@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.24.4.0")]
+[assembly: System.Reflection.AssemblyVersion("0.24.5.0")]
 
 namespace ModernVoicesConfig
 {
@@ -123,12 +123,27 @@ namespace ModernVoicesConfig
     // ---------------------------------------------------------------- the Settings page's switches (0.24.4)
 
     // The engine's switches: files beside its log (%LOCALAPPDATA%\ModernVoices, where log.rs puts it): "verbose"
-    // logs every spoken line; "exact-timing-off" has voices made by sherpa-onnx (legacy voice generation), not
-    // MV-Speech. The engine looks for "verbose" at each line, for "exact-timing-off" once per program.
+    // logs every spoken line; "MV-Speech-OFF" (0.24.5, his name; was "exact-timing-off") has voices made by
+    // sherpa-onnx (legacy voice generation), not MV-Speech. The engine looks for "verbose" at each line, for
+    // "MV-Speech-OFF" (or the old name) once per program. Config renames an old file when it opens (Migrate).
+    // Windows' file names ignore case.
     public static class EngineSwitches
     {
         public const string Verbose = "verbose";
-        public const string Legacy = "exact-timing-off";
+        public const string Legacy = "MV-Speech-OFF";
+        public const string OldLegacy = "exact-timing-off";      // (before 0.24.5)
+
+        // (0.24.5) An old "exact-timing-off" renamed to "MV-Speech-OFF", so a switch already on stays on.
+        public static void Migrate()
+        {
+            try
+            {
+                string old = Path.Combine(Folder, OldLegacy), now = Path.Combine(Folder, Legacy);
+                if (!File.Exists(old)) { return; }
+                if (File.Exists(now)) { File.Delete(old); } else { File.Move(old, now); }
+            }
+            catch (Exception) { }
+        }
         public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModernVoices");
 
         public static bool IsOn(string name)
@@ -147,7 +162,12 @@ namespace ModernVoicesConfig
                     Directory.CreateDirectory(Folder);
                     if (!File.Exists(file)) { File.WriteAllText(file, "Made by Modern Voices Config's Settings page.\r\n"); }
                 }
-                else if (File.Exists(file)) { File.Delete(file); }
+                else
+                {
+                    if (File.Exists(file)) { File.Delete(file); }
+                    string old = name == Legacy ? Path.Combine(Folder, OldLegacy) : null;      // (0.24.5) the old name off too
+                    if (old != null && File.Exists(old)) { File.Delete(old); }
+                }
                 return null;
             }
             catch (Exception e) { return e.Message; }
@@ -2793,6 +2813,7 @@ namespace ModernVoicesConfig
             BuildSpeedAndPauses(Pages[1]);
             BuildPronunciation(Pages[2]);
             BuildAddOrRemove(Pages[3]);
+            EngineSwitches.Migrate();
             BuildSettings(Pages[SettingsPage]);
 
             saveTimer = new Timer();
@@ -7631,6 +7652,24 @@ namespace ModernVoicesConfig
                     ui.SettingsButton.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(ui.SettingsButton, new object[] { EventArgs.Empty });
                     Settle(50);
                     Check(opened && noTabLit && filled && ui.PageIndex == settingsFrom, "the cog opens Settings (no tab lit, its values read from the files) and goes back to the tab that was open");
+                }
+                // (0.24.5) The old switch file exact-timing-off becomes MV-Speech-OFF (still on); switched off, neither is left.
+                {
+                    string realFolder = EngineSwitches.Folder;
+                    string trial = Path.Combine(Path.GetTempPath(), "mv-switch-test");
+                    try
+                    {
+                        Directory.CreateDirectory(trial);
+                        EngineSwitches.Folder = trial;
+                        string oldFile = Path.Combine(trial, EngineSwitches.OldLegacy), newFile = Path.Combine(trial, EngineSwitches.Legacy);
+                        File.WriteAllText(oldFile, "");
+                        EngineSwitches.Migrate();
+                        bool moved = File.Exists(newFile) && !File.Exists(oldFile) && EngineSwitches.IsOn(EngineSwitches.Legacy);
+                        File.WriteAllText(oldFile, "");
+                        bool offDone = EngineSwitches.Set(EngineSwitches.Legacy, false) == null && !File.Exists(newFile) && !File.Exists(oldFile);
+                        Check(moved && offDone, "an old exact-timing-off becomes MV-Speech-OFF (legacy still on); switched off, neither file is left");
+                    }
+                    finally { EngineSwitches.Folder = realFolder; try { Directory.Delete(trial, true); } catch (Exception) { } }
                 }
                 int applyPage = ui.PageIndex;
                 bool[] applyShown = new bool[4];

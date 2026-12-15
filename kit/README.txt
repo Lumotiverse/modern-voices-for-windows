@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.24.4
+Modern Voices (for Windows) 0.24.5
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -385,7 +385,7 @@ Good to know
   at the top), "Detailed engine log" adds every call and every line spoken to the log (it makes a
   file named verbose in that folder), and "Use legacy voice generation" has sherpa-onnx run the
   voices instead of MV-Speech, the way they were run before 0.23 (each comma part said separately,
-  word highlighting estimated; it makes a file named exact-timing-off there). Programs already open
+  word highlighting estimated; it makes a file named MV-Speech-OFF there). Programs already open
   need restarting for that one.
 * The installer loads Config's fonts once before opening it ("Getting Modern Voices Config ready"):
   just after an install Windows can take a while over a program's first fonts, and that wait is taken
