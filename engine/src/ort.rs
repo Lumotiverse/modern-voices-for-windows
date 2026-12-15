@@ -153,9 +153,9 @@ impl<'a> Session<'a> {
         }
     }
 
-    /// Runs a Piper model on one sentence's ids. Returns the audio and, when the model has had the
-    /// `/Ceil_output_0` output appended, the frames per id (each frame is 256 samples).
-    pub fn piper(&self, ids: &[i64], sid: Option<i64>, noise: f32, length: f32, noise_w: f32, ceil: bool)
+    /// Runs a Piper model on one sentence's ids. Returns the audio and, when the model has had its Ceil
+    /// output appended (`ceil`: that output's name, `ceil_output_name`), the frames per id (each frame is 256 samples).
+    pub fn piper(&self, ids: &[i64], sid: Option<i64>, noise: f32, length: f32, noise_w: f32, ceil: Option<&CStr>)
         -> Result<(Vec<f32>, Vec<f32>), String> {
         unsafe {
             let mut ids = ids.to_vec();
@@ -172,7 +172,7 @@ impl<'a> Session<'a> {
                 inputs.push(self.tensor(&mut sid_v, &[1], ONNX_INT64)?);
                 names.push(c"sid".as_ptr());
             }
-            let outs = if ceil { vec![c"output".as_ptr(), c"/Ceil_output_0".as_ptr()] } else { vec![c"output".as_ptr()] };
+            let outs = match ceil { Some(name) => vec![c"output".as_ptr(), name.as_ptr()], None => vec![c"output".as_ptr()] };
             let mut results = vec![std::ptr::null_mut::<c_void>(); outs.len()];
             let r = self.api.check(f!(self.api, RUN, fn(*mut c_void, *const c_void, *const *const c_char, *const *mut c_void, usize,
                 *const *const c_char, usize, *mut *mut c_void) -> Status)(
@@ -180,7 +180,7 @@ impl<'a> Session<'a> {
             for v in inputs { f!(self.api, RELEASE_VALUE, fn(*mut c_void) -> ())(v); }
             r?;
             let audio = self.floats(results[0]);
-            let frames = if ceil { self.floats(results[1]) } else { Ok(Vec::new()) };
+            let frames = if ceil.is_some() { self.floats(results[1]) } else { Ok(Vec::new()) };
             for v in results { f!(self.api, RELEASE_VALUE, fn(*mut c_void) -> ())(v); }
             Ok((audio?, frames?))
         }
@@ -197,13 +197,95 @@ impl Drop for Session<'_> {
     }
 }
 
-/// The model's bytes with `/Ceil_output_0` added as a graph output: protobuf merges an appended
-/// ModelProto { graph (7) { output (12) { name (1): "/Ceil_output_0" } } }.
-pub fn with_ceil_output(mut model: Vec<u8>) -> Vec<u8> {
-    let name = b"/Ceil_output_0";
-    let vi = [&[0x0a, name.len() as u8][..], name].concat();
-    let graph = [&[0x62, vi.len() as u8][..], &vi].concat();
-    model.extend_from_slice(&[0x3a, graph.len() as u8]);
-    model.extend_from_slice(&graph);
+/// The model's bytes with `name` (its Ceil step's output, `ceil_output_name`) added as a graph output: protobuf
+/// merges an appended ModelProto { graph (7) { output (12) { name (1): name } } }.
+pub fn with_ceil_output(mut model: Vec<u8>, name: &str) -> Vec<u8> {
+    let field = |key: u8, body: &[u8]| -> Vec<u8> {
+        let mut out = vec![key];
+        let mut n = body.len();
+        loop {
+            let byte = (n & 0x7f) as u8;
+            n >>= 7;
+            if n == 0 { out.push(byte); break; }
+            out.push(byte | 0x80);
+        }
+        out.extend_from_slice(body);
+        out
+    };
+    model.extend_from_slice(&field(0x3a, &field(0x62, &field(0x0a, name.as_bytes()))));
     model
+}
+
+/// (0.23.10) The name of the output of a model's Ceil step (each phoneme's length in frames): "/Ceil_output_0" in
+/// most Piper voices, "w_ceil" in older exports (Ryan HQ, en_US-ryan-high: with the exact-timing switch on it
+/// wouldn't load: "Graph output (/Ceil_output_0) does not exist in the graph"). Read from the model itself:
+/// ModelProto graph (7) -> GraphProto node (1) -> NodeProto output (2), op_type (4). None: no Ceil step.
+pub fn ceil_output_name(model: &[u8]) -> Option<String> {
+    // Protobuf: (key varint, value) pairs; wire type 0 varint, 1 eight bytes, 2 length and bytes, 5 four bytes.
+    fn varint(b: &[u8], at: &mut usize) -> Option<u64> {
+        let mut v = 0u64;
+        for shift in (0..64).step_by(7) {
+            let byte = *b.get(*at)?;
+            *at += 1;
+            v |= ((byte & 0x7f) as u64) << shift;
+            if byte & 0x80 == 0 { return Some(v); }
+        }
+        None
+    }
+    // Each (field number, bytes) of a message's length-delimited fields.
+    fn fields(b: &[u8]) -> Vec<(u64, &[u8])> {
+        let mut out = Vec::new();
+        let mut at = 0;
+        while at < b.len() {
+            let Some(key) = varint(b, &mut at) else { break };
+            match key & 7 {
+                0 => { if varint(b, &mut at).is_none() { break; } }
+                1 => at += 8,
+                5 => at += 4,
+                2 => {
+                    let Some(len) = varint(b, &mut at) else { break };
+                    let end = at.saturating_add(len as usize);
+                    if end > b.len() { break; }
+                    out.push((key >> 3, &b[at..end]));
+                    at = end;
+                }
+                _ => break,
+            }
+        }
+        out
+    }
+    for (_, graph) in fields(model).into_iter().filter(|f| f.0 == 7) {
+        for (_, node) in fields(graph).into_iter().filter(|f| f.0 == 1) {
+            let node = fields(node);
+            if node.iter().any(|&(n, v)| n == 4 && v == b"Ceil") {
+                if let Some(&(_, out)) = node.iter().find(|f| f.0 == 2) {
+                    return std::str::from_utf8(out).ok().map(str::to_string);
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ceil_output_found_and_added() {
+        // A ModelProto: ir_version (1, varint), graph (7) { node (1) { input (1) "x", output (2) "w_ceil",
+        // op_type (4) "Ceil" }, an initializer-like field (5) skipped }.
+        let s = |key: u8, body: &[u8]| [&[key, body.len() as u8][..], body].concat();
+        let node = [s(0x0a, b"x"), s(0x12, b"w_ceil"), s(0x22, b"Ceil")].concat();
+        let other = [s(0x12, b"y"), s(0x22, b"Exp")].concat();
+        let graph = [s(0x0a, &other), s(0x2a, &[1, 2, 3]), s(0x0a, &node)].concat();
+        let model = [&[0x08, 8][..], &s(0x3a, &graph)].concat();
+        assert_eq!(ceil_output_name(&model).as_deref(), Some("w_ceil"));
+        // With the output added, the model still parses and has it.
+        let added = with_ceil_output(model.clone(), "w_ceil");
+        assert_eq!(ceil_output_name(&added).as_deref(), Some("w_ceil"));
+        assert!(added.ends_with(b"w_ceil"));
+        assert_eq!(ceil_output_name(&[0x08, 8]), None);
+        assert_eq!(ceil_output_name(&[0x3a, 200, 1]), None); // cut short: none, no panic
+    }
 }

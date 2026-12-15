@@ -34,6 +34,8 @@ pub struct Piper {
     has_sid: bool,
     noise_scale: f32,
     noise_w: f32,
+    /// (0.23.10) The model's Ceil output (`ort::ceil_output_name`): "/Ceil_output_0", or "w_ceil" in older exports.
+    ceil: std::ffi::CString,
 }
 
 /// A stretch of silence that ScaleSilence shortened: where it started and how long it was in the model's
@@ -99,7 +101,7 @@ pub struct Made {
 }
 
 impl Piper {
-    /// Loads `<model_dir>/model.onnx` (with /Ceil_output_0 added as an output), its tokens.txt and voice.json.
+    /// Loads `<model_dir>/model.onnx` (with its Ceil step's output added as an output), its tokens.txt and voice.json.
     /// The model's bytes are freed once the session is made (onnxruntime keeps its own copy).
     /// `noise_scale` and `noise_w` as the engine works them out for sherpa-onnx (voice.json's x Expression / Rhythm).
     pub fn load(model_dir: &str, noise_scale: f32, noise_w: f32, threads: i32) -> Result<Piper, String> {
@@ -111,15 +113,17 @@ impl Piper {
         if espeak::ids(&[], &tokens).is_none() {
             return Err("tokens.txt lacks _ ^ or $ (not a Piper voice)".into());
         }
-        let session = {
+        let (session, ceil) = {
             let model = std::fs::read(path("model.onnx")).map_err(|e| format!("model.onnx: {e}"))?;
-            ort::Session::new(api, &ort::with_ceil_output(model), threads)?
+            let ceil = ort::ceil_output_name(&model).ok_or("the model has no Ceil step (no phoneme lengths)")?;
+            let session = ort::Session::new(api, &ort::with_ceil_output(model, &ceil), threads)?;
+            (session, std::ffi::CString::new(ceil).map_err(|_| "the model's Ceil output name")?)
         };
         let inputs = session.input_names()?;
         let has_sid = inputs.get(3).is_some_and(|n| n == "sid");
         let sample_rate = whole(&info, "sample_rate").filter(|&r| r > 0).unwrap_or(22050) as u32;
         let speakers = whole(&info, "n_speakers").or_else(|| whole(&info, "num_speakers")).unwrap_or(1);
-        Ok(Piper { session, tokens, voice, sample_rate, speakers, has_sid, noise_scale, noise_w })
+        Ok(Piper { session, tokens, voice, sample_rate, speakers, has_sid, noise_scale, noise_w, ceil })
     }
 
     /// The model's speakers, at least 1.
@@ -206,7 +210,7 @@ impl Piper {
         for phonemes in sentences {
             let ids = espeak::ids(&phonemes, &self.tokens)?;
             let (audio, frames) = self.session
-                .piper(&ids, self.has_sid.then_some(sid), self.noise_scale, length_scale, self.noise_w, true)
+                .piper(&ids, self.has_sid.then_some(sid), self.noise_scale, length_scale, self.noise_w, Some(&self.ceil))
                 .map_err(|e| crate_log(&format!("own model run failed: {e}")))
                 .ok()?;
             let (audio_out, cuts) = scale_silence(&audio, self.sample_rate, silence_scale);
