@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.4.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.5.0")]
 
 namespace ModernVoicesConfig
 {
@@ -4866,7 +4866,7 @@ namespace ModernVoicesConfig
         // ---- (0.24.4) Settings: switches that had no place in the window. The engine's (files beside its
         // log), and the Reader's own options (its state.json; a running Reader takes them at once).
 
-        public CheckBox LegacyBox, VerboseBox, CloseToTrayBox, TrayNoticeBox, ScreenWarningBox, AutoReadBox, TidyBox, PreloadBox;
+        public CheckBox LegacyBox, VerboseBox, CloseToTrayBox, TrayNoticeBox, ScreenWarningBox, AutoReadBox, TidyBox, PreloadBox, ScriptNamesBox, ScriptNicknamesBox;
         public ComboBox SaveTextBox;
         public Button ResetNoticesButton, LogFolderButton;
         public Label SettingsTitle;
@@ -4921,6 +4921,12 @@ namespace ModernVoicesConfig
             TrayNoticeBox = SettingBox(reader, "Show a message when the Reader closes to the tray", null);
             AutoReadBox = SettingBox(reader, "Instantly read on copy", "Reads whatever you copy, in any program, as soon as you copy it.");
             TidyBox = SettingBox(reader, "Don't read links", "Leaves out links, code and the symbols of formatted text.");
+            // (0.26.5, voice tags stage 5) Script lines, each switchable (both on); voice tags in { } are always on.
+            ScriptNamesBox = SettingBox(reader, "Script lines with voice names",
+                "A line starting with a voice's name and a colon, such as \"Alba: Hello there.\", is read in that voice, " +
+                "and the name isn't read out. Turn it off if your texts start lines with names that should be read.");
+            ScriptNicknamesBox = SettingBox(reader, "Script lines with nicknames",
+                "The same for a line starting with a voice's nickname and a colon.");
             // (0.26.2, his ask) The Reader's loading ahead can be switched off. (0.26.3, his wording.)
             PreloadBox = SettingBox(reader, "Preload voices into reader buffer",
                 "When a text changes voices, gets the next voices ready in the background so each starts without a wait. " +
@@ -4965,6 +4971,8 @@ namespace ModernVoicesConfig
             ReaderFlag(AutoReadBox, "AutoRead", false);
             ReaderFlag(TidyBox, "Tidy", false);
             ReaderFlag(PreloadBox, "Preload", false);
+            ReaderFlag(ScriptNamesBox, "ScriptNames", false);
+            ReaderFlag(ScriptNicknamesBox, "ScriptNicknames", false);
             ReaderFlag(ScreenWarningBox, "ScreenWarningOff", true);
             SaveTextBox.SelectedIndexChanged += delegate
             {
@@ -5014,6 +5022,8 @@ namespace ModernVoicesConfig
                 AutoReadBox.Checked = ReaderSettings.Flag("AutoRead", false);
                 TidyBox.Checked = ReaderSettings.Flag("Tidy", true);
                 PreloadBox.Checked = ReaderSettings.Flag("Preload", true);
+                ScriptNamesBox.Checked = ReaderSettings.Flag("ScriptNames", true);
+                ScriptNicknamesBox.Checked = ReaderSettings.Flag("ScriptNicknames", true);
                 ScreenWarningBox.Checked = !ReaderSettings.Flag("ScreenWarningOff", false);
                 SaveTextBox.SelectedIndex = Array.IndexOf(ReaderSettings.SaveModes, ReaderSettings.SaveMode);
             }
@@ -8072,7 +8082,8 @@ namespace ModernVoicesConfig
                     foreach (Button tabButton in ui.TabButtons) { if (tabButton.Font.Bold) { noTabLit = false; } }
                     bool filled = ui.LegacyBox.Checked == EngineSwitches.IsOn(EngineSwitches.Legacy) && ui.VerboseBox.Checked == EngineSwitches.IsOn(EngineSwitches.Verbose) &&
                         ui.CloseToTrayBox.Checked == ReaderSettings.Flag("CloseToTray", true) && ui.SaveTextBox.SelectedIndex >= 0 &&
-                        ui.PreloadBox.Checked == ReaderSettings.Flag("Preload", true);
+                        ui.PreloadBox.Checked == ReaderSettings.Flag("Preload", true) &&
+                        ui.ScriptNamesBox.Checked == ReaderSettings.Flag("ScriptNames", true) && ui.ScriptNicknamesBox.Checked == ReaderSettings.Flag("ScriptNicknames", true);
                     ui.SettingsButton.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(ui.SettingsButton, new object[] { EventArgs.Empty });
                     Settle(50);
                     Check(opened && noTabLit && filled && ui.PageIndex == settingsFrom, "the cog opens Settings (no tab lit, its values read from the files) and goes back to the tab that was open");

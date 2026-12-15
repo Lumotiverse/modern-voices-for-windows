@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.26.4
+Modern Voices (for Windows) 0.26.5
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -329,9 +329,30 @@ Modern Voices: Reader (Start menu > Modern Voices > Modern Voices Reader) reads 
     recognition reads it into the box and starts reading. Recognition is not perfect, small or fancy print least of all. It works
     for the languages Windows has text recognition for (Settings > Time & language > Language).
   * Save as audio: the text as an MP3 or a WAV file (choose which under "Save as type"; the Reader
-    offers the one you chose last time), in the voice and at the speed chosen, made as fast as the
-    voice can (not played). An MP3 is about half a megabyte a minute, a WAV about 2.6 MB. For an MP3
+    offers the one you chose last time), in the voice and at the speed chosen (or the voices that
+    voice tags and script lines set, below), made as fast as the voice can (not played). An MP3 is about half a megabyte a minute, a WAV about 2.6 MB. For an MP3
     the voice's sound is made first and then packed: "making the MP3" shows while it is.
+  * Voice tags and script lines: write a conversation and have each part read by its own voice.
+    A voice's name in curly brackets switches to that voice: {alba} or {aru 05}, written as the
+    Voice list shows the name, without the accent in brackets (capitals don't matter), or a
+    nickname. Settings can go in the same tag, in any order: {alba speed 120 pitch -2 volume 80}.
+      speed   25 to 200    (percent of normal speed; the Reader's Speed is applied on top)
+      pitch   -6 to 6      (semitones up or down from the voice's normal pitch)
+      volume  1 to 100     (percent; it can only make the voice quieter, never louder)
+    A value outside its range is taken as the nearest end of it. A tag with settings only, such as
+    {pitch 2}, changes the voice already speaking. A voice switched to starts at its normal speed,
+    pitch and volume; {alba} on its own puts Alba back to normal.
+    A line starting with a voice's name or nickname and a colon is read in that voice:
+      Alba: Hello there.
+      Aru 05: Hi, Alba.
+    The tags and the names before the colons aren't read out. Anything in curly brackets that isn't
+    a voice or a setting (and any "Note:" that isn't a voice's name) is read as ordinary text.
+    A voice set this way stays until another tag or script line changes it, or until you choose a
+    voice in the Voice list (choosing the one already shown counts too): that voice then reads
+    until the next tag. Reading from part-way through uses the last tag before that point. Where
+    one voice hands over to another there is a sentence's pause. Text copied with "Instantly read on
+    copy" is never looked at for tags. Script lines by name and by nickname can each be turned off
+    in Modern Voices Config (the cog, then Reader); tags are always on.
   * Undo (Ctrl+Z) and redo (Ctrl+Y), or the two arrow buttons beside Clear, take back and put
     back the last ten changes to the text: typing, a paste, a file opened, Clear.
   * Closed with text in the box, the Reader asks "Save text for next time?": Yes and the text is

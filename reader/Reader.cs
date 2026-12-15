@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.4.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.5.0")]
 
 namespace ModernVoicesReader
 {
@@ -1344,6 +1344,21 @@ namespace ModernVoicesReader
         public bool CloseToTray = true;      // (0.21.0) the window's X leaves the Reader running by the clock (the icon's menu)
         public bool TrayNoticeOff;           // "Don't show this again" was ticked on the message that says so
         public bool Preload = true;          // (0.26.2) voices a text's tags name are loaded in the background before they speak
+        public bool ScriptNames = true;      // (0.26.5) "alba: text" (a voice's name and a colon) reads the line in that voice
+        public bool ScriptNicknames = true;  // (0.26.5) the same with a nickname
+    }
+
+    // (0.26.5) The voice list: also says when a name in it was chosen though it was already the one chosen (Windows sends
+    // CBN_SELENDOK for every choice made in the list, reflected back to it by WinForms; SelectedIndexChanged only for a change).
+    public class PickBox : ComboBox
+    {
+        public const int ReflectedCommand = 0x2000 + 0x0111, SelEndOk = 9;
+        public event EventHandler Picked;
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == ReflectedCommand && ((m.WParam.ToInt64() >> 16) & 0xFFFF) == SelEndOk && Picked != null) { Picked(this, EventArgs.Empty); }
+            base.WndProc(ref m);
+        }
     }
 
     public class Store
@@ -1618,7 +1633,8 @@ namespace ModernVoicesReader
         Timer dotTimer;                  // watches the pointer while the list is down
         IntPtr voiceList;                // the dropped-down list's own window
         int voiceIndex = -1;             // the voice read with (the list's row)
-        DateTime listClosedAt = DateTime.MinValue, voiceKeyAt = DateTime.MinValue;
+        DateTime listClosedAt = DateTime.MinValue, voiceKeyAt = DateTime.MinValue, voiceChosenAt = DateTime.MinValue;
+        public int PickedAgain;          // (0.26.5, for the build's test) the voice already chosen, chosen again
         string voicesSeen = "";          // Windows' voices and their names, as last listed
         [DllImport("user32.dll")]
         static extern bool GetWindowRect(IntPtr hwnd, out DotList.DotRect r);
@@ -2099,7 +2115,26 @@ namespace ModernVoicesReader
             }
             voiceIndex = row;
             dropdownChosen = true;      // (0.26.1) chosen in the list: over a voice tag's, until the next tag
+            voiceChosenAt = DateTime.UtcNow;
             VoiceChanged();
+        }
+
+        // (0.26.5, his find) A name in the list clicked (or Enter pressed on it) when it is the voice already chosen: Windows
+        // reports no change, so VoiceChosen never ran and a voice tag could not be overruled by the voice shown. Now it counts
+        // as choosing it: it reads in place of a tag's voice until the next tag (while reading: from the sentence being read).
+        // Not for a click on a row's dot, nor a choice that did change the voice (VoiceChosen has seen to that).
+        void VoicePicked()
+        {
+            int before = voiceBox.SelectedIndex;
+            bool onDot = voiceBox.DroppedDown && DotUnderPointer() >= 0;
+            BeginInvoke((MethodInvoker)delegate
+            {
+                if (loading || onDot || before < 0 || voiceBox.SelectedIndex != before || before != voiceIndex) { return; }
+                if ((DateTime.UtcNow - voiceChosenAt).TotalMilliseconds < 500) { return; }
+                dropdownChosen = true;
+                PickedAgain++;
+                if (mode != Mode.Stopped) { Restart(); }
+            });
         }
 
         // A voice's name as Windows has it now.
@@ -2516,7 +2551,9 @@ namespace ModernVoicesReader
             // The voice (left, after the triangles that go back and forward through the list) and the speed (right).
             TableLayoutPanel top = NewLine(false, false, false, false, false, false, false, false, true, false, false, false);
             topLine = top;
-            voiceBox = new ComboBox();
+            PickBox picker = new PickBox();
+            picker.Picked += delegate { VoicePicked(); };
+            voiceBox = picker;
             voiceBox.DropDownStyle = ComboBoxStyle.DropDownList; voiceBox.Width = Px(260); voiceBox.Anchor = AnchorStyles.Left;
             voiceBox.SelectedIndexChanged += delegate { if (!loading) { VoiceChosen(); } };
             voiceBox.KeyDown += delegate { voiceKeyAt = DateTime.UtcNow; };
@@ -3239,7 +3276,7 @@ namespace ModernVoicesReader
         ScriptText ScriptOf(string text)
         {
             if (copiedText != null && text == copiedText) { return new ScriptText(); }
-            return Script.Parse(text, scriptNames, true, true);
+            return Script.Parse(text, scriptNames, store.State.ScriptNames, store.State.ScriptNicknames);
         }
 
         void StartAt(int from, bool atWord = false)
@@ -3876,6 +3913,7 @@ namespace ModernVoicesReader
             State s = store.State;
             s.CloseToTray = now.CloseToTray; s.TrayNoticeOff = now.TrayNoticeOff; s.ScreenWarningOff = now.ScreenWarningOff;
             s.AutoRead = now.AutoRead; s.Tidy = now.Tidy; s.Preload = now.Preload;
+            s.ScriptNames = now.ScriptNames; s.ScriptNicknames = now.ScriptNicknames;
             s.SaveText = Array.IndexOf(SaveTextModes, now.SaveText) >= 0 ? now.SaveText : "Ask";
             bool was = loading;
             loading = true;
@@ -4033,7 +4071,10 @@ namespace ModernVoicesReader
         public void TestCopied(string text) { LoadText(text, 0, ""); copiedText = box.Text; }
         // (0.26.1) The i-th voice in the list chosen as a person would; its tag name; what each piece was read with.
         public void TestPickVoice(int i) { voiceBox.SelectedIndex = i; }
+        // (0.26.5) As Windows tells the list a name in it was clicked (CBN_SELENDOK, reflected to the list).
+        public void TestPickSameAgain() { SendMessage(voiceBox.Handle, PickBox.ReflectedCommand, (IntPtr)(PickBox.SelEndOk << 16), voiceBox.Handle); Application.DoEvents(); }
         public void TestPreload(bool on) { store.State.Preload = on; }
+        public void TestScriptLines(bool byName, bool byNickname) { store.State.ScriptNames = byName; store.State.ScriptNicknames = byNickname; }
         public int PreloadedCount { get { lock (Preloaded) { return Preloaded.Count; } } }
         public string TestPreloaded() { lock (Preloaded) { string all = string.Join(" | ", Preloaded.ToArray()); Preloaded.Clear(); return all; } }
         public string TestVoiceName(int i) { return ((VoiceChoice)voiceBox.Items[i]).Name; }
@@ -5006,6 +5047,28 @@ namespace ModernVoicesReader
                         Check(firstSaved && firstSeconds > 0.5 && turnsSeconds > firstSeconds + 2 && form.StatusText.StartsWith("Saved first.wav", StringComparison.Ordinal),
                             "all the pieces go into the one file (" + turnsSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s; the first line alone " + firstSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s)");
                         form.TestHeard();
+
+                        // (0.26.5, his find) The voice already shown in the list, chosen again: it reads in place of the tag's
+                        // voice (as choosing another voice does), until the next tag. (The first voice, which the next tag also
+                        // names: one piece.)
+                        form.TestLoad(turns, turns.IndexOf("second voice", StringComparison.Ordinal));
+                        WaitWhile(delegate { return true; }, 1);
+                        int pickedBefore = form.PickedAgain;
+                        form.TestPickSameAgain();
+                        Application.DoEvents();
+                        form.Play();
+                        WaitWhile(delegate { return form.Reading; }, 120);
+                        string again = form.TestHeard();
+                        Check(form.PickedAgain == pickedBefore + 1 && again == form.TestVoiceName(0),
+                            "the voice already chosen, chosen again in the list: it reads in place of the tag's voice (" + again + ")");
+                        // (0.26.5) Script lines switched off in Settings: "name: " is read as text; tags still work.
+                        form.TestScriptLines(false, false);
+                        form.TestLoad(a + ": Hello.", 0);
+                        string plainLine = form.TestPrepared(0);
+                        form.TestScriptLines(true, true);
+                        form.TestLoad(a + ": Hello.", 0);
+                        string scriptLine = form.TestPrepared(0);
+                        Check(plainLine == a + ": Hello." && scriptLine == "Hello.", "script lines switched off: the name is read as text ('" + plainLine + "'); on: not read ('" + scriptLine + "')");
                     }
                     else { log.AppendLine("(fewer than two Modern Voices: two voices taking turns not checked)"); }
 
