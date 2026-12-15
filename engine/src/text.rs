@@ -575,6 +575,10 @@ pub const ONE_GO_KEEP_MS: u32 = 40;
 /// the comma's "t" is a silence and then a burst, so it passed as a clean pause and the burst was kept before the
 /// next word ("sir ... 't"; his report on 0.23.8); in parts, `comma_cut` takes it out. Not when the next word starts
 /// with a hissing sound (its own start). Err: why (for the log).
+/// (0.24.1, his choice) When the next word starts with a voiceless hiss (`is_voiceless_hiss`: f, s, sh, th, h), the
+/// sentence is said in parts: its hiss can't be told from the comma's "t", so 0.23.9 skipped the check there and
+/// let the "t" through ("chicks on fox, fox": "fox ... 't fox", his report on 0.24.0). In parts, `comma_cut` takes it
+/// out. A voiced one (the, v, z) gets the "t" check as any other word (measured: it rarely trips on its own sound).
 pub fn one_go_cuts(audio: &[f32], regions: &[(usize, usize, bool)], sample_rate: u32) -> Result<Vec<(usize, usize)>, &'static str> {
     let n = (sample_rate * ONE_GO_FRAME_MS / 1000) as usize;
     let rms = frame_rms(audio, n);
@@ -583,11 +587,12 @@ pub fn one_go_cuts(audio: &[f32], regions: &[(usize, usize, bool)], sample_rate:
     let keep = (sample_rate * ONE_GO_KEEP_MS / 1000) as usize;
     let mut cuts = Vec::with_capacity(regions.len());
     for &(a, b, hissing_next) in regions {
+        if hissing_next { return Err("the next word starts with a hiss at a break"); }
         let (fa, fb) = (a / n, (b / n).max(a / n + 1));
         let (qa, qb) = longest_quiet(&rms, fa, fb, loudest / 50.0).ok_or("no clean pause at a break")?;
         if (qb - qa) * (ONE_GO_FRAME_MS as usize) < ONE_GO_QUIET_MS as usize { return Err("no clean pause at a break"); }
         // The next word's own first 15 ms (an onset can start a frame or two early) aren't looked at.
-        if !hissing_next && (qb..fb.saturating_sub(ONE_GO_ONSET_FRAMES).min(rms.len())).any(|f| {
+        if (qb..fb.saturating_sub(ONE_GO_ONSET_FRAMES).min(rms.len())).any(|f| {
             let (r, z) = frame_sound(&audio[f * n..(f * n + n).min(audio.len())]);
             r > loudest / 30.0 && z > 0.35
         }) {
@@ -607,6 +612,12 @@ pub const ONE_GO_ONSET_FRAMES: usize = 3;
 /// doesn't take a word's start with one for the comma's burst.
 pub fn is_hissing(c: char) -> bool {
     "f\u{3b8}s\u{283}hx\u{e7}v\u{f0}z\u{292}".contains(c)
+}
+
+/// (0.24.1) The voiceless ones of those (f, th as in "think", s, sh, h...): a word starting with one, after a comma,
+/// sends the sentence to parts (`one_go_cuts`).
+pub fn is_voiceless_hiss(c: char) -> bool {
+    "f\u{3b8}s\u{283}hx\u{e7}".contains(c)
 }
 
 // --- (0.23.7, stage 6c) Exact word events: each word's event where the model starts saying it ---
@@ -1860,12 +1871,16 @@ mod tests {
         assert!(one_go_cuts(&audio, &[(ms(290), ms(320), false)], sr).is_err());
         // silence: None (nothing to measure against).
         assert!(one_go_cuts(&vec![0.0; ms(500)], &[(ms(100), ms(200), false)], sr).is_err());
-        // (0.23.9) The comma's "t": a clean pause, then a burst before the next word: in parts. Unless the next word
-        // starts with a hiss (its own), or the burst is in the next word's first 15 ms (its onset).
+        // (0.23.9) The comma's "t": a clean pause, then a burst before the next word: in parts. Unless the burst is in
+        // the next word's first 15 ms (its onset). (0.24.1) A next word starting with a voiceless hiss: in parts, always.
         let burst: Vec<f32> = (0..ms(20)).map(|i| if i % 2 == 0 { 0.2 } else { -0.2 }).collect();
         let audio = [tone(300), quiet(100), burst.clone(), quiet(60), tone(300)].concat();
         assert_eq!(one_go_cuts(&audio, &[(ms(300), ms(480), false)], sr), Err("a \"t\" after the pause at a break"));
-        assert!(one_go_cuts(&audio, &[(ms(300), ms(480), true)], sr).is_ok());
+        assert_eq!(one_go_cuts(&audio, &[(ms(300), ms(480), true)], sr), Err("the next word starts with a hiss at a break"));
+        let clean = [tone(300), quiet(160), tone(300)].concat();
+        assert_eq!(one_go_cuts(&clean, &[(ms(300), ms(460), true)], sr), Err("the next word starts with a hiss at a break"));
+        assert!(one_go_cuts(&clean, &[(ms(300), ms(460), false)], sr).is_ok());
+        assert!(is_voiceless_hiss('f') && is_voiceless_hiss('\u{283}') && !is_voiceless_hiss('\u{f0}') && !is_voiceless_hiss('z'));
         let audio = [tone(300), quiet(100), burst[..ms(10)].to_vec(), tone(300)].concat();
         assert!(one_go_cuts(&audio, &[(ms(300), ms(410), false)], sr).is_ok());
     }

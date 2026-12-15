@@ -138,7 +138,7 @@ impl Piper {
     /// (0.23.6, stage 6b) Each , ; or : that espeak put in a sentence, but its last thing: where the mark's
     /// sound starts and where the next word's first sound starts, in `Made::samples` (through ScaleSilence's
     /// cuts). A mark whose phoneme isn't in tokens.txt is passed over (the caller's count then differs).
-    /// (0.23.9) And whether that word starts with a hissing sound (`text::is_hissing`).
+    /// (0.23.9) And whether that word starts with a hissing sound; (0.24.1) a voiceless one (`text::is_voiceless_hiss`).
     pub fn breaks(&self, s: &Sentence) -> Vec<(usize, usize, bool)> {
         let starts = s.id_starts();
         let id_of = self.id_of(&s.phonemes);
@@ -150,7 +150,7 @@ impl Piper {
             if let Some((q, id)) = next.and_then(|q| id_of[q].map(|id| (q, id))) {
                 // (0.23.9) The word's first sound (past any stress mark).
                 let hissing = s.phonemes[q..].iter().find(|c| !matches!(c, '\u{2c8}' | '\u{2cc}'))
-                    .is_some_and(|&c| crate::text::is_hissing(c));
+                    .is_some_and(|&c| crate::text::is_voiceless_hiss(c));
                 if let (Some(&a), Some(&b)) = (starts.get(mark), starts.get(id)) { found.push((a, b, hissing)); }
             }
         }

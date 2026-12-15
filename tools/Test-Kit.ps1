@@ -389,6 +389,9 @@ $dotsLong = Measure-Speech $albaName 'Wait... what happened to the car'
 $dotsAdded = ($dotsLong.Seconds - $dotsShort.Seconds) * 1000
 # (0.23.7) Said in one go (Alba pauses cleanly there): the word events as above.
 Check-WordEvents "'Wait... what happened to the car' (in one go, 600 ms ellipsis gap)" $dotsLong 6 | Out-Null
+# (0.24.1) A comma before a word starting with a voiceless hiss (f, s, sh, th, h): said in parts (checked in the log below).
+$hissNext = Measure-Speech $albaName 'Look at the fox, she said.'
+Check-WordEvents "'Look at the fox, she said.' (in parts: 'she' starts with a hiss)" $hissNext 6 | Out-Null
 Check ([math]::Abs($dotsAdded - 300) -lt 40) ("an ellipsis pauses three times the comma pause: 100 ms more comma pause, {0:N0} ms longer (300 wanted)" -f $dotsAdded)
 Set-GlobalNumber $settingsFile 'rhythm_percent' 65
 Set-GlobalNumber $settingsFile 'expression_percent' 60
@@ -703,7 +706,9 @@ Check ($allLog -notmatch 'own model run: |own model run failed') "exact timing (
 $allLog -split "`n" | Where-Object { $_ -match 'own model run' } | Select-Object -First 4 | ForEach-Object { Write-Host "  $_" }
 # (0.23.6, stage 6b) Sentences with breaks said in one go where the voice pauses cleanly at each, else in parts.
 $oneGo = @($allLog -split "`n" | Where-Object { $_ -match 'said in one go' })
-$inParts = @($allLog -split "`n" | Where-Object { $_ -match 'said in parts: (no clean pause|a "t" after the pause)' })
+$inParts = @($allLog -split "`n" | Where-Object { $_ -match 'said in parts: (no clean pause|a "t" after the pause|the next word starts with a hiss)' })
+$hissParts = @($allLog -split "`n" | Where-Object { $_ -match 'said in parts: the next word starts with a hiss at a break: "Look at the fox, she said\.' })
+Check ($hissParts.Count -gt 0) "(0.24.1) 'Look at the fox, she said.' said in parts: 'she' starts with a hiss ($($hissParts.Count) time(s) in the log)"
 $unmatched = @($allLog -split "`n" | Where-Object { $_ -match 'said in parts: \d+ breaks, the voice marked' })
 Check ($oneGo.Count -gt 0) ("exact gaps (stage 6b): sentences said in one go: {0}; in parts, no clean pause or a ""t"" after it (0.23.9): {1}; breaks and marks differing: {2}" -f $oneGo.Count, $inParts.Count, $unmatched.Count)
 $oneGo + $inParts + $unmatched | Select-Object -First 12 | ForEach-Object { Write-Host "  $_" }
