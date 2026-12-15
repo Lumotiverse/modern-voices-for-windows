@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.24.8.0")]
+[assembly: System.Reflection.AssemblyVersion("0.25.0.0")]
 
 namespace ModernVoicesConfig
 {
@@ -902,10 +902,10 @@ namespace ModernVoicesConfig
 
     // ---------------------------------------------------------------- the settings files
 
-    public class VoiceSettings { public double? Peak, Boost, LengthScale; }
+    public class VoiceSettings { public double? Peak, Boost, LengthScale, Pitch; }
     public class Pauses { public bool Own, Stored; public double Sentence, Comma, Paragraph; }
     // What a speaker's own block sets (null where it says nothing: as the voice has it); Stored: it has one.
-    public class SpeakerSettings { public bool Stored; public bool? Own; public double? Peak, Boost, LengthScale, Sentence, Comma, Paragraph, Expression, Rhythm; }
+    public class SpeakerSettings { public bool Stored; public bool? Own; public double? Peak, Boost, LengthScale, Pitch, Sentence, Comma, Paragraph, Expression, Rhythm; }
     // (0.24.8) Voices: the ids of the voices a rule is for, with commas between ("" or null: every voice).
     public class Rule { public bool On, Whole, Case; public string From, To, Voices; }
 
@@ -981,6 +981,7 @@ namespace ModernVoicesConfig
             string text = VoiceText(dir);
             VoiceSettings s = new VoiceSettings();
             s.Peak = Read(text, "peak"); s.Boost = Read(text, "boost"); s.LengthScale = Read(text, "length_scale");
+            s.Pitch = Read(text, "pitch_semitones");
             return s;
         }
 
@@ -998,11 +999,18 @@ namespace ModernVoicesConfig
             if (boost < 1 || boost > 5) { throw new ArgumentException("boost must be from 1 to 5 (it is " + Format(boost) + ")."); }
             if (lengthScale < 0.3 || lengthScale > 4) { throw new ArgumentException("length_scale must be from 0.3 to 4 (it is " + Format(lengthScale) + ")."); }
         }
+        // (0.25.0, his ask) A voice's own pitch: semitones up (or, below 0, down) on what a program asks for, its speed kept.
+        public const double PitchLimit = 6;
+        static void CheckPitch(double pitch)
+        {
+            if (Math.Abs(pitch) > PitchLimit) { throw new ArgumentException("pitch must be from -" + Format(PitchLimit) + " to +" + Format(PitchLimit) + " semitones (it is " + Format(pitch) + ")."); }
+        }
 
-        // Records a voice's loudness and speed in its own settings file.
-        public static void SetVoice(string dir, double peak, double boost, double lengthScale)
+        // Records a voice's loudness, speed and (0.25.0) pitch in its own settings file.
+        public static void SetVoice(string dir, double peak, double boost, double lengthScale, double pitch = 0)
         {
             CheckVoice(peak, boost, lengthScale);
+            CheckPitch(pitch);
             string path = App.VoiceFile(dir);
             string text = ToChange(path);
             string block = "\"loudness\": {\n    \"peak\": " + Format(peak) + ",\n    \"boost\": " + Format(boost) + "\n  }";
@@ -1015,6 +1023,13 @@ namespace ModernVoicesConfig
                 text = text.Substring(0, g.Index) + Format(lengthScale) + text.Substring(g.Index + g.Length);
             }
             else { text = WithBlock(text, "\"inference\": {\n    \"length_scale\": " + Format(lengthScale) + "\n  }"); }
+            Match tone = Regex.Match(text, "\"pitch_semitones\"\\s*:\\s*" + Number);
+            if (tone.Success)
+            {
+                Group g = tone.Groups[1];
+                text = text.Substring(0, g.Index) + Format(pitch) + text.Substring(g.Index + g.Length);
+            }
+            else { text = WithBlock(text, "\"pitch\": {\n    \"pitch_semitones\": " + Format(pitch) + "\n  }"); }
             Replace(path, text);
         }
 
@@ -1109,6 +1124,7 @@ namespace ModernVoicesConfig
             string text = block.Groups[1].Value;
             s.Stored = true;
             s.Peak = Read(text, "s_peak"); s.Boost = Read(text, "s_boost"); s.LengthScale = Read(text, "s_length_scale");
+            s.Pitch = Read(text, "s_pitch_semitones");
             double? own = Read(text, "s_own_pauses");
             if (own.HasValue) { s.Own = own.Value >= 1; }
             s.Sentence = Read(text, "s_sentence_add_ms"); s.Comma = Read(text, "s_comma_add_ms"); s.Paragraph = Read(text, "s_paragraph_add_ms");
@@ -1120,8 +1136,9 @@ namespace ModernVoicesConfig
         // Records everything a speaker has of its own: loudness, speed, and its pauses (own true: its own;
         // false: those for every voice apply, its values kept for next time).
         public static void SetSpeaker(string dir, int number, double peak, double boost, double lengthScale, bool own, double sentence, double comma, double paragraph,
-            double? expression = null, double? rhythm = null)
+            double? expression = null, double? rhythm = null, double pitch = 0)
         {
+            CheckPitch(pitch);
             foreach (double? amount in new double?[] { expression, rhythm })
             {
                 if (amount.HasValue && (amount.Value < 0 || amount.Value > VariationLimit)) { throw new ArgumentException("expression and rhythm must be 0 to " + VariationLimit + "% (got " + Format(amount.Value) + ")"); }
@@ -1132,7 +1149,7 @@ namespace ModernVoicesConfig
             string path = App.VoiceFile(dir);
             string text = ToChange(path);
             string block = "\"speaker_" + number + "\": { \"s_peak\": " + Format(peak) + ", \"s_boost\": " + Format(boost) + ", \"s_length_scale\": " + Format(lengthScale) +
-                ", \"s_own_pauses\": " + (own ? "1" : "0") + ", \"s_sentence_add_ms\": " + Format(sentence) + ", \"s_comma_add_ms\": " + Format(comma) +
+                ", \"s_pitch_semitones\": " + Format(pitch) + ", \"s_own_pauses\": " + (own ? "1" : "0") + ", \"s_sentence_add_ms\": " + Format(sentence) + ", \"s_comma_add_ms\": " + Format(comma) +
                 ", \"s_paragraph_add_ms\": " + Format(paragraph) +
                 (expression.HasValue ? ", \"s_own_expression_percent\": " + Format(expression.Value) : "") +
                 (rhythm.HasValue ? ", \"s_own_rhythm_percent\": " + Format(rhythm.Value) : "") + " }";
@@ -3545,7 +3562,7 @@ namespace ModernVoicesConfig
             NameInset = Math.Max(1, (int)Math.Round(Font.Height / 5.0));
             int sectionLeft = previewColumn - NameInset;
             labelColumn = 0;
-            foreach (string sliderName in new string[] { "Amplify", "Boost", "Dictation speed", "Sentence pause", "Comma pause", "Paragraph gap", "Expression", "Rhythm" })
+            foreach (string sliderName in new string[] { "Amplify", "Boost", "Dictation speed", "Pitch", "Sentence pause", "Comma pause", "Paragraph gap", "Expression", "Rhythm" })
             {
                 labelColumn = Math.Max(labelColumn, TextRenderer.MeasureText(sliderName, Font).Width);
             }
@@ -3624,12 +3641,16 @@ namespace ModernVoicesConfig
             // (Named Amplify since 0.18.9; still "Volume" in Sliders, and peak in the voice's file.)
             // (0.19.9, his order: Dictation speed, Boost, Amplify.)
             Sliders["Speed"] = AddSlider(soundGrid, "Dictation speed", 25, 200, 1, 5, 25, true);
+            // (0.25.0, his ask) Pitch, under Dictation speed: in half semitones (the bar's value is twice the semitones).
+            Sliders["Pitch"] = AddSlider(soundGrid, "Pitch", -(int)(Store.PitchLimit * 2), (int)(Store.PitchLimit * 2), 1, 2, 2, true);
             Sliders["Boost"] = AddSlider(soundGrid, "Boost", 10, (int)(App.MaxBoost * 10), 1, 5, 5, true);
             Sliders["Volume"] = AddSlider(soundGrid, "Amplify", 0, (int)(Store.MaxPeak * 100), 10, 10, 10, true);
             // (What each does is said when the pointer rests on the slider or its name.)
             Describe(Sliders["Volume"], "Makes this voice louder: its loudest moments are raised to this level (MAX: as loud as speech goes). Off leaves it as Piper made it.");
             Describe(Sliders["Boost"], "Makes the voice's quieter parts louder.");
             Describe(Sliders["Speed"], "Makes this voice faster or slower than the others.\r\nThe speed for all voices is on the Speed & Pauses tab.");
+            Describe(Sliders["Pitch"], "Makes this voice higher or lower, without changing its speed.\r\nEach step is half a semitone (a semitone is one note on a piano). " +
+                "Large changes can make a voice sound less natural.");
             SoundFrame = Frame();
             FrameSliders(SoundFrame, soundGrid, sectionLeft, 0);
             Row(SoundFrame, soundLine);
@@ -3906,8 +3927,8 @@ namespace ModernVoicesConfig
             WordList.MinimumSize = new Size(0, Px(390));
             WordList.Columns.Add("Word or phrase (ticked: in use)", Px(230));
             WordList.Columns.Add("Said as", Px(220));
+            WordList.Columns.Add("Applies to", Px(180));      // (0.24.8) all voices, or the ones chosen; (0.25.0) before Conditions
             WordList.Columns.Add("Conditions", Px(200));      // (named Matches until 0.19.5)
-            WordList.Columns.Add("Applies to", Px(180));      // (0.24.8) all voices, or the ones chosen
             // (0.19.5) More room above the list.
             WordList.Margin = new Padding(WordList.Margin.Left, Px(14), WordList.Margin.Right, WordList.Margin.Bottom);
             Row(page, WordList);
@@ -5414,6 +5435,13 @@ namespace ModernVoicesConfig
         {
             return percent + "%" + (percent == 100 ? " (unmodified)" : percent == 0 ? " (none)" : "");
         }
+        // (0.25.0) The Pitch slider's value (in half semitones): "no change", "+1.5 higher", "\u22122 lower".
+        public static string FormatPitch(int halves)
+        {
+            if (halves == 0) { return "no change"; }
+            string amount = (Math.Abs(halves) / 2.0).ToString("0.#", CultureInfo.InvariantCulture);
+            return (halves > 0 ? "+" + amount + " higher" : "\u2212" + amount + " lower");
+        }
         // (0.19.13) An override slider's value: "+20 ms", "\u221210 ms" (a minus sign), "no change".
         public static string FormatOffset(int ms)
         {
@@ -5429,6 +5457,7 @@ namespace ModernVoicesConfig
             double boost = Sliders["Boost"].Bar.Value / 10.0;
             Sliders["Boost"].Value.Text = boost <= 1.0 ? "none" : boost.ToString("0.0", CultureInfo.InvariantCulture) + "x";
             Sliders["Speed"].Value.Text = Sliders["Speed"].Bar.Value + "%";
+            Sliders["Pitch"].Value.Text = FormatPitch(Sliders["Pitch"].Bar.Value);
             foreach (string part in Store.Parts) { if (Sliders.ContainsKey(OwnKey(part))) { Sliders[OwnKey(part)].Value.Text = VariationWords(Sliders[OwnKey(part)].Bar.Value); } }
             double speed = SpeedBar.Value / 100.0;
             SpeedValue.Text = SpeedBar.Value + "%";
@@ -5701,9 +5730,10 @@ namespace ModernVoicesConfig
         string[] SettingsWords(InstalledRow row)
         {
             VoiceSettings settings = Store.GetVoice(row.Dir);
-            double peak = App.DefaultPeak, boost = App.DefaultBoost, lengthScale = 1.0;
+            double peak = App.DefaultPeak, boost = App.DefaultBoost, lengthScale = 1.0, pitch = 0;
             if (settings != null)
             {
+                if (settings.Pitch.HasValue) { pitch = settings.Pitch.Value; }
                 if (settings.Peak.HasValue) { peak = settings.Peak.Value; }
                 if (settings.Boost.HasValue) { boost = settings.Boost.Value; }
                 if (settings.LengthScale.HasValue && settings.LengthScale.Value > 0) { lengthScale = settings.LengthScale.Value; }
@@ -5719,6 +5749,7 @@ namespace ModernVoicesConfig
                 if (mine.Peak.HasValue) { peak = mine.Peak.Value; }
                 if (mine.Boost.HasValue) { boost = mine.Boost.Value; }
                 if (mine.LengthScale.HasValue && mine.LengthScale.Value > 0) { lengthScale = mine.LengthScale.Value; }
+                if (mine.Pitch.HasValue) { pitch = mine.Pitch.Value; }
                 if (mine.Own.HasValue) { own = mine.Own.Value; }
                 if (mine.Own.HasValue) { ownExpression = mine.Expression; ownRhythm = mine.Rhythm; }
                 if (mine.Sentence.HasValue) { shown.Sentence = mine.Sentence.Value; }
@@ -5728,7 +5759,8 @@ namespace ModernVoicesConfig
             int volume = Clamp(Math.Round(peak * 10, MidpointRounding.AwayFromZero) * 10, 0, (int)(Store.MaxPeak * 100));
             double boostShown = Clamp(Math.Round(boost * 10), 10, (int)(App.MaxBoost * 10)) / 10.0;
             int speed = Clamp(Math.Round(100 / lengthScale), 25, 200);
-            string sound = "Speed: " + speed + "%    Boost: " + (boostShown <= 1.0 ? "none" : boostShown.ToString("0.0", CultureInfo.InvariantCulture) + "x") +
+            int pitchHalves = Clamp(Math.Round(pitch * 2), -(int)(Store.PitchLimit * 2), (int)(Store.PitchLimit * 2));
+            string sound = "Speed: " + speed + "%" + (pitchHalves != 0 ? "    Pitch: " + FormatPitch(pitchHalves) : "") + "    Boost: " + (boostShown <= 1.0 ? "none" : boostShown.ToString("0.0", CultureInfo.InvariantCulture) + "x") +
                 "    Amplify: " + (volume == 0 ? "off" : volume >= 100 ? "MAX" : volume + "%");
             // (0.19.13: its offsets on the pauses for all voices. The file is UTF-8, so the minus sign is kept.)
             string pauses = own ? "Pauses: sentence " + FormatOffset(RoundedMs(Clamp(shown.Sentence, -Store.SentenceOffsetLimit, Store.SentenceOffsetLimit))) +
@@ -5763,7 +5795,7 @@ namespace ModernVoicesConfig
             CurrentInstalled = null;
             bool on = InstalledList.SelectedItems.Count > 0;
             if (!on && Sliders["Volume"].Bar.Enabled) { SoundBarsGreyedCount++; }
-            Sliders["Volume"].Bar.Enabled = on; Sliders["Boost"].Bar.Enabled = on; Sliders["Speed"].Bar.Enabled = on;
+            Sliders["Volume"].Bar.Enabled = on; Sliders["Boost"].Bar.Enabled = on; Sliders["Speed"].Bar.Enabled = on; Sliders["Pitch"].Bar.Enabled = on;
             OwnBox.Enabled = on;
             ShadeOwnPauses(false);
             ResetButton.Enabled = on;
@@ -5776,9 +5808,10 @@ namespace ModernVoicesConfig
                 if (PreviewBox.Text != inLanguage) { PreviewBox.Text = inLanguage; }
             }
             VoiceSettings settings = Store.GetVoice(row.Dir);
-            double peak = App.DefaultPeak, boost = App.DefaultBoost, lengthScale = 1.0;
+            double peak = App.DefaultPeak, boost = App.DefaultBoost, lengthScale = 1.0, pitch = 0;
             if (settings != null)
             {
+                if (settings.Pitch.HasValue) { pitch = settings.Pitch.Value; }
                 if (settings.Peak.HasValue) { peak = settings.Peak.Value; }
                 if (settings.Boost.HasValue) { boost = settings.Boost.Value; }
                 if (settings.LengthScale.HasValue && settings.LengthScale.Value > 0) { lengthScale = settings.LengthScale.Value; }
@@ -5796,6 +5829,7 @@ namespace ModernVoicesConfig
                 if (own.Peak.HasValue) { peak = own.Peak.Value; }
                 if (own.Boost.HasValue) { boost = own.Boost.Value; }
                 if (own.LengthScale.HasValue && own.LengthScale.Value > 0) { lengthScale = own.LengthScale.Value; }
+                if (own.Pitch.HasValue) { pitch = own.Pitch.Value; }
                 if (own.Own.HasValue) { voicePauses.Own = own.Own.Value; variationOwn["expression"] = own.Expression; variationOwn["rhythm"] = own.Rhythm; }
                 if (own.Sentence.HasValue) { shown.Sentence = own.Sentence.Value; }
                 if (own.Comma.HasValue) { shown.Comma = own.Comma.Value; }
@@ -5816,6 +5850,7 @@ namespace ModernVoicesConfig
                 Sliders["Volume"].Bar.Value = Clamp(Math.Round(peak * 10, MidpointRounding.AwayFromZero) * 10, 0, (int)(Store.MaxPeak * 100));
                 Sliders["Boost"].Bar.Value = Clamp(Math.Round(boost * 10), 10, (int)(App.MaxBoost * 10));
                 Sliders["Speed"].Bar.Value = Clamp(Math.Round(100 / lengthScale), 25, 200);
+                Sliders["Pitch"].Bar.Value = Clamp(Math.Round(pitch * 2), -(int)(Store.PitchLimit * 2), (int)(Store.PitchLimit * 2));
                 UpdateSliderLabels();
             }
             finally { Filling = false; }
@@ -5848,6 +5883,7 @@ namespace ModernVoicesConfig
             double peak = Sliders["Volume"].Bar.Value / 100.0;
             double boost = Sliders["Boost"].Bar.Value / 10.0;
             double lengthScale = Math.Round(100.0 / Sliders["Speed"].Bar.Value, 3);
+            double pitch = Sliders["Pitch"].Bar.Value / 2.0;
             double sentence = RoundedMs(Sliders["Sentence gap"].Bar.Value), comma = RoundedMs(Sliders["Comma gap"].Bar.Value),
                 paragraph = RoundedMs(Sliders["Paragraph gap"].Bar.Value);
             int number = SpeakerNumber(row);
@@ -5867,10 +5903,10 @@ namespace ModernVoicesConfig
             {
                 // A speaker of a voice of several has its own; the voice's are left as they are (they are
                 // what its other speakers have until they are changed).
-                if (number >= 0) { Store.SetSpeaker(row.Dir, number, peak, boost, lengthScale, OwnBox.Checked, sentence, comma, paragraph, amounts["expression"], amounts["rhythm"]); }
+                if (number >= 0) { Store.SetSpeaker(row.Dir, number, peak, boost, lengthScale, OwnBox.Checked, sentence, comma, paragraph, amounts["expression"], amounts["rhythm"], pitch); }
                 else
                 {
-                    Store.SetVoice(row.Dir, peak, boost, lengthScale);
+                    Store.SetVoice(row.Dir, peak, boost, lengthScale, pitch);
                     Store.SetVoicePauses(row.Dir, OwnBox.Checked, sentence, comma, paragraph);
                     foreach (string part in Store.Parts)
                     {
@@ -5917,6 +5953,7 @@ namespace ModernVoicesConfig
         {
             OnHandleDoubleClick(Sliders["Volume"].Bar, delegate { Sliders["Volume"].Bar.Value = (int)(App.DefaultPeak * 100); });
             OnHandleDoubleClick(Sliders["Boost"].Bar, delegate { Sliders["Boost"].Bar.Value = (int)(App.DefaultBoost * 10); });
+            OnHandleDoubleClick(Sliders["Pitch"].Bar, delegate { Sliders["Pitch"].Bar.Value = 0; });
             OnHandleDoubleClick(Sliders["Speed"].Bar, delegate
             {
                 if (CurrentInstalled != null) { Sliders["Speed"].Bar.Value = Clamp(Math.Round(100 / Store.MakerLengthScale(CurrentInstalled.Dir)), 25, 200); }
@@ -5954,6 +5991,7 @@ namespace ModernVoicesConfig
             Sliders["Boost"].Bar.Value = (int)(App.DefaultBoost * 10);
             // (0.19.10, his choice) The speed the voice's maker set, as a fresh install shows it (was 100% for all).
             Sliders["Speed"].Bar.Value = Clamp(Math.Round(100 / Store.MakerLengthScale(CurrentInstalled.Dir)), 25, 200);
+            Sliders["Pitch"].Bar.Value = 0;      // (0.25.0)
         }
 
         // The row of a voice (its id) selected again, after the list was made afresh or sorted: wherever it
@@ -6192,8 +6230,8 @@ namespace ModernVoicesConfig
         {
             ListViewItem item = new ListViewItem(rule.From);
             item.SubItems.Add(SaidAs(rule.To));
-            item.SubItems.Add(WordMatch(rule));
             item.SubItems.Add(AppliesTo(rule));
+            item.SubItems.Add(WordMatch(rule));
             item.Tag = rule;
             item.Checked = rule.On;
             WordList.Items.Add(item);
@@ -6289,7 +6327,7 @@ namespace ModernVoicesConfig
                     int at = wordRules.IndexOf(old);
                     if (at >= 0) { wordRules[at] = rule; } else { wordRules.Add(rule); }
                     target.Tag = rule;
-                    target.Text = from; target.SubItems[1].Text = SaidAs(to); target.SubItems[2].Text = WordMatch(rule); target.SubItems[3].Text = AppliesTo(rule);
+                    target.Text = from; target.SubItems[1].Text = SaidAs(to); target.SubItems[2].Text = AppliesTo(rule); target.SubItems[3].Text = WordMatch(rule);
                 }
                 else
                 {
@@ -8065,8 +8103,8 @@ namespace ModernVoicesConfig
                 int fromLabelLeft = ui.WordFromLabel.PointToScreen(Point.Empty).X, wholeLeft = ui.WordWhole.PointToScreen(Point.Empty).X;
                 int caseRight = ui.WordCase.PointToScreen(new Point(ui.WordCase.Width, 0)).X;
                 int pickerLeft = ui.WordVoices.PointToScreen(Point.Empty).X, pickerRight = ui.WordVoices.PointToScreen(new Point(ui.WordVoices.Width, 0)).X;
-                Check(ui.WordList.Columns[2].Text == "Conditions" && ui.WordList.Columns[3].Text == "Applies to" && Math.Abs(helpLeft - listLeft2) <= 3 && toolsGap >= 20,
-                    "Pronunciation: the columns end with Conditions and Applies to; the instructions start on the left (" + helpLeft + ", " + listLeft2 + "), " + toolsGap + " px under the buttons");
+                Check(ui.WordList.Columns[2].Text == "Applies to" && ui.WordList.Columns[3].Text == "Conditions" && Math.Abs(helpLeft - listLeft2) <= 3 && toolsGap >= 20,
+                    "Pronunciation: the columns end with Applies to and Conditions; the instructions start on the left (" + helpLeft + ", " + listLeft2 + "), " + toolsGap + " px under the buttons");
                 Check(Math.Abs(buttonsLeft - toLeft) <= 1 && Math.Abs(buttonsRight - toRight) <= 1 && widest - narrowest <= 1 && Math.Abs(toRight - listRight) <= 4,
                     "Pronunciation: the four buttons span the \"Say it as\" box (" + buttonsLeft + "-" + buttonsRight + ", box " + toLeft + "-" + toRight + "), each " +
                     narrowest + "-" + widest + " px wide");
@@ -8484,6 +8522,23 @@ namespace ModernVoicesConfig
                 VoiceSettings now = Store.GetVoice(dir);
                 Check(now.Peak == 0.6 && now.Boost == 2 && now.LengthScale == 1.25,
                     "sliders: " + ui.CurrentInstalled.Title + " -> peak " + now.Peak + ", boost " + now.Boost + ", length_scale " + now.LengthScale);
+                // (0.25.0) Pitch: under Dictation speed, half semitones, saved in the voice's file; Reset puts it back to no change.
+                ui.Sliders["Pitch"].Bar.Value = 3;
+                string pitchShown = ui.Sliders["Pitch"].Value.Text;
+                ui.SaveSettings(); ui.StopTimers();
+                double? pitchSaved = Store.GetVoice(dir).Pitch;
+                ui.Sliders["Pitch"].Bar.Value = -4;
+                string pitchLower = ui.Sliders["Pitch"].Value.Text;
+                ui.SaveSettings(); ui.StopTimers();
+                double? pitchDown = Store.GetVoice(dir).Pitch;
+                ui.UpdateInstalled();
+                int pitchReloaded = ui.Sliders["Pitch"].Bar.Value;
+                int pitchRowAt = 0, speedRowAt = 0;
+                TableLayoutPanel soundGridSeen = ui.Sliders["Pitch"].Name.Parent as TableLayoutPanel;
+                if (soundGridSeen != null) { pitchRowAt = soundGridSeen.GetRow(ui.Sliders["Pitch"].Name); speedRowAt = soundGridSeen.GetRow(ui.Sliders["Speed"].Name); }
+                Check(pitchShown == "+1.5 higher" && pitchSaved == 1.5 && pitchLower == "\u22122 lower" && pitchDown == -2 && pitchReloaded == -4 && pitchRowAt == speedRowAt + 1,
+                    "pitch: '" + pitchShown + "' saved as " + pitchSaved + ", '" + pitchLower + "' as " + pitchDown + ", shown again as " + pitchReloaded + "; its row " + pitchRowAt + " under Dictation speed's " + speedRowAt);
+                ui.Sliders["Pitch"].Bar.Value = 0; ui.SaveSettings(); ui.StopTimers();
                 Check(ui.Sliders["Volume"].Bar.Maximum == 100, "the Volume slider ends at " + ui.Sliders["Volume"].Bar.Maximum + "%");
                 // (Since 0.18.9: named Amplify, off is the default, 100% says MAX; Boost ends at 2.5x.)
                 ui.Sliders["Volume"].Bar.Value = 100; string atMax = ui.Sliders["Volume"].Value.Text;
@@ -8828,7 +8883,7 @@ namespace ModernVoicesConfig
                         ui.WordVoices.Toggle(pvOne);
                         ui.SaveWord();
                         List<Rule> pvThx = Rules("Zibbo");
-                        string pvShownFor = ui.WordList.SelectedItems.Count == 1 ? ui.WordList.SelectedItems[0].SubItems[3].Text : "(none selected)";
+                        string pvShownFor = ui.WordList.SelectedItems.Count == 1 ? ui.WordList.SelectedItems[0].SubItems[2].Text : "(none selected)";
                         bool pvFileHasIt = File.ReadAllText(App.DictionaryFile).Contains("\tZibbo\tcheers\t" + pvOne);
                         ui.WordList.SelectedItems[0].Selected = false;
                         Settle(20);

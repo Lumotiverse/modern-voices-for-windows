@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.24.8
+Modern Voices (for Windows) 0.25.0
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -97,6 +97,9 @@ In the Modern Voices Config window, on "Voice Modifier", select a voice:
 
   Dictation speed  adjusts this voice from the speed for every voice (Speed & Pauses): 100% = that
                    speed.
+  Pitch    makes this voice higher or lower, without changing its speed: up to 6 semitones either
+           way, in half steps ("no change" by default; a semitone is one note on a piano). A program's
+           own pitch (as in Balabolka) still works on top. Big changes can sound less natural.
   Boost    lifts the quieter parts more than the loud ones, so the voice sounds louder overall without
            clipping. None, 1.5x (the default), up to 2.5x; higher sounds more compressed, like radio.
   Amplify  makes the voice louder: 10% to MAX (the setting a voice starts with) raise its loudest

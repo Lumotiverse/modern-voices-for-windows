@@ -268,7 +268,7 @@ function Measure-Speech([string]$Voice, [string]$Text, [int]$Rate = 0) {
     Write-Host "    measured ($Voice, rate $Rate): $line" -ForegroundColor DarkGray
     $r = $line | ConvertFrom-Json
     $longest = if (@($r.gaps).Count) { (@($r.gaps) | Measure-Object -Maximum).Maximum } else { 0 }
-    return [pscustomobject]@{ Seconds = [double]$r.seconds; Longest = [double]$longest; Tail = [double]$r.tail; Gaps = @($r.gaps)
+    return [pscustomobject]@{ Seconds = [double]$r.seconds; Longest = [double]$longest; Tail = [double]$r.tail; Gaps = @($r.gaps); Crossings = [double]$r.crossings
         GapEnds = @($r.gap_ends); WordMs = @($r.word_ms); Pid = [int]$r.pid; Started = $started }
 }
 function Check-Added([string]$What, $Without, $With, [double]$Expected, [double]$Slack) {
@@ -337,6 +337,17 @@ $saved = @(Get-Dictionary $dictFile)
 Check ([math]::Abs($otherVoice.Seconds - $base.Seconds) -lt 0.05 -and $forAlba.Seconds -gt $base.Seconds + 1.5 -and $saved.Count -eq 1 -and $saved[0].Voices -eq $troll.Voices) `
     ("pronunciation rule for chosen voices: another voice's leaves Alba as before ({0:N2} s); one naming Alba changes her ({1:N2} s); kept in the file" -f $otherVoice.Seconds, $forAlba.Seconds)
 Remove-Item $dictFile -ErrorAction SilentlyContinue
+# (0.25.0) A voice's own pitch: higher or lower (its sound crosses zero more or less often), its length kept.
+Set-VoiceSettings $albaDir 1 1.5 1 6
+$higher = Measure-Speech $albaName $two
+Set-VoiceSettings $albaDir 1 1.5 1 -6
+$lower = Measure-Speech $albaName $two
+Set-VoiceSettings $albaDir 1 1.5 1 0
+$level = Measure-Speech $albaName $two
+$upBy = $higher.Crossings / [math]::Max(1, $level.Crossings); $downBy = $lower.Crossings / [math]::Max(1, $level.Crossings)
+$upLong = $higher.Seconds / $level.Seconds; $downLong = $lower.Seconds / $level.Seconds
+Check ($upBy -gt 1.15 -and $downBy -lt 0.87 -and [math]::Abs($upLong - 1) -lt 0.12 -and [math]::Abs($downLong - 1) -lt 0.12) `
+    ("pitch +6 / -6: Alba's sound crosses zero {0:N2}x / {1:N2}x as often, as long as before ({2:N2}x / {3:N2}x)" -f $upBy, $downBy, $upLong, $downLong)
 $basePara = Measure-Speech $albaName $para
 $baseComma = Measure-Speech $albaName $comma
 $baseOne = Measure-Speech $albaName $one

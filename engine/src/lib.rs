@@ -240,6 +240,9 @@ struct Settings {
     peak: f32,
     boost: f32,
     length_scale: f32,
+    /// (0.25.0, his ask) How much higher (or, below 0, lower) the voice is set, in semitones (`pitch_semitones`,
+    /// -6 to 6; a speaker's `s_pitch_semitones`), on top of a program's own pitch. Its speed is kept.
+    pitch: f32,
     /// The voice's own pause offsets (`"own_pauses": 1` in its settings): + or - ms on the pauses for
     /// every voice (since 0.19.13); None: the pauses for every voice as they are.
     own_pauses: Option<Pauses>,
@@ -252,6 +255,7 @@ impl Settings {
             peak: number(info, "peak", 0.0).min(1.0),
             boost: number(info, "boost", 1.0).clamp(1.0, 5.0),
             length_scale: number(info, "length_scale", 1.0).clamp(0.3, 4.0),
+            pitch: signed(info, "pitch_semitones", 0.0).clamp(-PITCH_LIMIT, PITCH_LIMIT),
             own_pauses: (number(info, "own_pauses", 0.0) >= 1.0).then(|| Pauses::offsets(info)),
         }
     }
@@ -269,10 +273,14 @@ impl Settings {
             peak: number(own, "s_peak", voice.peak).min(1.0),
             boost: number(own, "s_boost", voice.boost).clamp(1.0, 5.0),
             length_scale: number(own, "s_length_scale", voice.length_scale).clamp(0.3, 4.0),
+            pitch: signed(own, "s_pitch_semitones", voice.pitch).clamp(-PITCH_LIMIT, PITCH_LIMIT),
             own_pauses: speaker_pauses(own, Pauses::offsets(info)).unwrap_or(voice.own_pauses),
         }
     }
 }
+
+/// (0.25.0) The most a voice's own pitch moves it, in semitones, either way.
+const PITCH_LIMIT: f32 = 6.0;
 
 /// What the program's settings file sets for every voice: the pauses (for a voice without its own),
 /// the speed every voice speaks at before the program's own rate, and how loud everything comes out
@@ -915,10 +923,12 @@ impl Engine_Impl {
         // SAPI's rate is -10 to 10, a third to three times as fast; its pitch is taken as
         // semitones, a few at most, by which the speech is shifted.
         let rate = (base_rate + run.rate).clamp(-10, 10) as f32;
-        let semitones = run.pitch.clamp(-6, 6) as f32;
-        let shift = 2f32.powf(semitones / 12.0);
         let gain = base_volume * (run.volume.min(100) as f32 / 100.0);
         let settings = voice.model.settings(voice.settings_file.as_deref(), voice.speaker);
+        // (0.25.0) The voice's own pitch on top of the program's: made slower or faster by as much as the
+        // pitch moves, then resampled back to its length (so its speed stays as set). Twelve either way at most.
+        let semitones = (run.pitch.clamp(-6, 6) as f32 + settings.pitch).clamp(-12.0, 12.0);
+        let shift = 2f32.powf(semitones / 12.0);
         let global = global_settings(voice.settings_file.as_deref());
         let pauses = settings.own_pauses.map_or(global.pauses, |offsets| global.pauses.plus(offsets));
         // (0.24.8) Only the rules for every voice and those for this one.
@@ -1372,22 +1382,25 @@ mod tests {
     fn settings_from_voice_json() {
         let set = r#"{ "inference": { "noise_scale": 0.667, "length_scale": 1.2, "noise_w": 0.8 },
             "loudness": { "peak": 0.9, "boost": 2 } }"#;
-        assert_eq!(Settings::from(set), Settings { peak: 0.9, boost: 2.0, length_scale: 1.2, own_pauses: None });
+        assert_eq!(Settings::from(set), Settings { peak: 0.9, boost: 2.0, length_scale: 1.2, pitch: 0.0, own_pauses: None });
         let own = r#"{ "pauses": { "own_pauses": 1, "sentence_add_ms": 300, "comma_add_ms": -20, "paragraph_add_ms": 900 } }"#;
         assert_eq!(Settings::from(own).own_pauses, Some(Pauses { sentence_ms: 300.0, comma_ms: -20.0, paragraph_ms: 900.0 }));
-        assert_eq!(Settings::from(""), Settings { peak: 0.0, boost: 1.0, length_scale: 1.0, own_pauses: None });
+        assert_eq!(Settings::from(""), Settings { peak: 0.0, boost: 1.0, length_scale: 1.0, pitch: 0.0, own_pauses: None });
         assert_eq!(Settings::from(r#"{ "loudness": { "peak": 1.7, "boost": 1 } }"#).peak, 1.0);
         // A speaker's own: what its block sets, the voice's for the rest; a speaker without one, the voice's.
         let several = r#"{ "loudness": { "peak": 0.9, "boost": 2 }, "inference": { "length_scale": 1.2 },
-            "pauses": { "own_pauses": 1, "sentence_add_ms": 300, "comma_add_ms": 0, "paragraph_add_ms": -900 },
-            "speaker_4": { "s_peak": 0.5, "s_boost": 1, "s_length_scale": 0.8, "s_own_pauses": 0, "s_sentence_add_ms": 100 },
+            "pauses": { "own_pauses": 1, "sentence_add_ms": 300, "comma_add_ms": 0, "paragraph_add_ms": -900 }, "pitch": { "pitch_semitones": 1.5 },
+            "speaker_4": { "s_peak": 0.5, "s_boost": 1, "s_length_scale": 0.8, "s_pitch_semitones": -2.5, "s_own_pauses": 0, "s_sentence_add_ms": 100 },
             "speaker_5": { "s_boost": 9, "s_own_pauses": 1, "s_comma_add_ms": -40 } }"#;
         let voice = Settings::from(several);
         assert_eq!(Settings::of(several, 0), voice);
-        assert_eq!(Settings::of(several, 4), Settings { peak: 0.5, boost: 1.0, length_scale: 0.8, own_pauses: None });
-        assert_eq!(Settings::of(several, 5), Settings { peak: 0.9, boost: 5.0, length_scale: 1.2,
+        assert_eq!(Settings::of(several, 4), Settings { peak: 0.5, boost: 1.0, length_scale: 0.8, pitch: -2.5, own_pauses: None });
+        assert_eq!(Settings::of(several, 5), Settings { peak: 0.9, boost: 5.0, length_scale: 1.2, pitch: 1.5,
             own_pauses: Some(Pauses { sentence_ms: 300.0, comma_ms: -40.0, paragraph_ms: -900.0 }) });
         assert_eq!(Settings::of("", 3), Settings::from(""));
+        // (0.25.0) Pitch: up to 6 semitones either way; a speaker's own is not the voice's.
+        assert_eq!(Settings::from(r#"{ "pitch": { "pitch_semitones": -9 } }"#).pitch, -6.0);
+        assert_eq!(Settings::from(r#"{ "speaker_2": { "s_pitch_semitones": 3 } }"#).pitch, 0.0);
         assert_eq!(own_file(r"C:\ProgramData\Modern Voices for Windows\settings.json", r"C:\Program Files\Modern Voices for Windows\voices\en_GB-alba-medium"),
             std::path::PathBuf::from(r"C:\ProgramData\Modern Voices for Windows\voices\en_GB-alba-medium.json"));
         assert_eq!(Global::from(r#"{ "output_percent": 25 }"#).output, 0.25);

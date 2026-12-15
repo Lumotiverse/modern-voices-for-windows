@@ -10,6 +10,8 @@
 #     boost: above 1, the quieter parts are lifted more than the loud ones (a soft limiter, tanh), so
 #            the voice is louder overall without its peaks clipping. 1 = none, 1.5 mild, 2-3 strong.
 #   "inference": { "length_scale": 1 }   speed: higher is slower
+#   "pitch": { "pitch_semitones": 0 }     (0.25.0) higher (or, below 0, lower) by that many semitones, -6 to 6;
+#                                        the speed kept (a speaker's own: s_pitch_semitones)
 #   "pauses": { "own_pauses": 1, "sentence_add_ms": 20, "comma_add_ms": -10, "paragraph_add_ms": 0 }
 #     (in the voice's own settings file; since 0.19.13) with own_pauses 1, + or - ms on the pauses for
 #     every voice (the program's settings.json: "pauses": { "sentence_ms", "comma_ms", "paragraph_ms" },
@@ -192,12 +194,14 @@ function Get-VoiceSettings([string]$Dir) {
         $m = [regex]::Match($text, '"' + $key + '"\s*:\s*' + $script:PevNumber)
         if ($m.Success) { [double]::Parse($m.Groups[1].Value, $c) } else { $null }
     }
-    return [pscustomobject]@{ Peak = (& $read 'peak'); Boost = (& $read 'boost'); LengthScale = (& $read 'length_scale') }
+    return [pscustomobject]@{ Peak = (& $read 'peak'); Boost = (& $read 'boost'); LengthScale = (& $read 'length_scale'); Pitch = (& $read 'pitch_semitones') }
 }
 
 # Records a voice's loudness and speed in its own settings file, for the engine.
-function Set-VoiceSettings([string]$Dir, [double]$Peak, [double]$Boost, [double]$LengthScale) {
+# (0.25.0) $Pitch: semitones, -6 to 6 (Config's Pitch slider); left out, the voice's pitch is left as it is.
+function Set-VoiceSettings([string]$Dir, [double]$Peak, [double]$Boost, [double]$LengthScale, $Pitch = $null) {
     Test-VoiceSettings $Peak $Boost $LengthScale
+    if ($null -ne $Pitch -and [math]::Abs([double]$Pitch) -gt 6) { throw "pitch must be from -6 to +6 semitones (it is $Pitch)." }
     $path = Get-VoiceFile $Dir
     $text = Get-SettingsText $path
     $block = "`"loudness`": {`n    `"peak`": $(Format-Number $Peak),`n    `"boost`": $(Format-Number $Boost)`n  }"
@@ -213,6 +217,15 @@ function Set-VoiceSettings([string]$Dir, [double]$Peak, [double]$Boost, [double]
         $text = $text.Substring(0, $g.Index) + (Format-Number $LengthScale) + $text.Substring($g.Index + $g.Length)
     } else {
         $text = Add-SettingsBlock $text "`"inference`": {`n    `"length_scale`": $(Format-Number $LengthScale)`n  }"
+    }
+    if ($null -ne $Pitch) {
+        $tone = [regex]::Match($text, '"pitch_semitones"\s*:\s*' + $script:PevNumber)
+        if ($tone.Success) {
+            $g = $tone.Groups[1]
+            $text = $text.Substring(0, $g.Index) + (Format-Number ([double]$Pitch)) + $text.Substring($g.Index + $g.Length)
+        } else {
+            $text = Add-SettingsBlock $text "`"pitch`": {`n    `"pitch_semitones`": $(Format-Number ([double]$Pitch))`n  }"
+        }
     }
     Set-SettingsText $path $text
 }
@@ -400,7 +413,7 @@ function Get-SpeakerSettings([string]$Dir, [int]$Number) {
         if ($m.Success) { [double]::Parse($m.Groups[1].Value, $c) } else { $null }
     }
     $ownPauses = & $read 's_own_pauses'
-    return [pscustomobject]@{ Stored = $block.Success; Peak = (& $read 's_peak'); Boost = (& $read 's_boost'); LengthScale = (& $read 's_length_scale')
+    return [pscustomobject]@{ Stored = $block.Success; Peak = (& $read 's_peak'); Boost = (& $read 's_boost'); LengthScale = (& $read 's_length_scale'); Pitch = (& $read 's_pitch_semitones')
         Own = $(if ($null -ne $ownPauses) { $ownPauses -ge 1 } else { $null })
         Sentence = (& $read 's_sentence_add_ms'); Comma = (& $read 's_comma_add_ms'); Paragraph = (& $read 's_paragraph_add_ms')
         Expression = $(if ($null -ne (& $read 's_own_expression_percent')) { & $read 's_own_expression_percent' } else { & $read 's_own_variation_percent' })

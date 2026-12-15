@@ -132,6 +132,22 @@ function Get-WavTail([string]$Path, [int]$SampleRate) {
     return [math]::Round(($count - 1 - $last) * 1000.0 / $SampleRate)
 }
 
+# (0.25.0) How often a 16-bit mono WAV's sound crosses zero (with a little hysteresis, so quiet noise isn't
+# counted): higher speech crosses more often, so the build's test can hear a voice's pitch move.
+function Get-WavCrossings([string]$Path) {
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    $count = [int](($bytes.Length - 44) / 2)
+    if ($count -le 0) { return 0 }
+    $samples = New-Object 'int16[]' $count
+    [Buffer]::BlockCopy($bytes, 44, $samples, 0, $count * 2)
+    $side = 0; $crossings = 0
+    foreach ($v in $samples) {
+        if ($v -gt 300) { if ($side -lt 0) { $crossings++ }; $side = 1 }
+        elseif ($v -lt -300) { if ($side -gt 0) { $crossings++ }; $side = -1 }
+    }
+    return $crossings
+}
+
 if ($Measure) {
     $text = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($TextBase64))
     $synth.SelectVoice($Measure)
@@ -153,10 +169,11 @@ if ($Measure) {
     $gaps = Get-WavGaps $wav 22050
     $gapEnds = Get-WavGapEnds $wav 22050
     $tail = Get-WavTail $wav 22050
+    $crossings = Get-WavCrossings $wav
     $seconds = [math]::Round(((Get-Item $wav).Length - 44) / 44100.0, 3)
     Remove-Item $wav -ErrorAction SilentlyContinue
     ('{"seconds":' + $seconds.ToString([Globalization.CultureInfo]::InvariantCulture) + ',"tail":' + $tail + ',"gaps":[' + ($gaps -join ',') +
-        '],"gap_ends":[' + ($gapEnds -join ',') + '],"word_ms":[' + ($wordMs -join ',') + '],"pid":' + $PID + '}')
+        '],"gap_ends":[' + ($gapEnds -join ',') + '],"word_ms":[' + ($wordMs -join ',') + '],"crossings":' + $crossings + ',"pid":' + $PID + '}')
     exit 0
 }
 
