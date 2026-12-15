@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.24.3.0")]
+[assembly: System.Reflection.AssemblyVersion("0.24.4.0")]
 
 namespace ModernVoicesConfig
 {
@@ -110,6 +110,118 @@ namespace ModernVoicesConfig
                 if (i == column) { item.fmt |= down ? HDF_SORTDOWN : HDF_SORTUP; }
                 SendHeaderItem(header, HDM_SETITEMW, new IntPtr(i), ref item);
             }
+        }
+
+        // (0.24.4) The Reader is told that its settings file was changed here (sent to every window: a hidden
+        // Reader gets it too).
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern uint RegisterWindowMessage(string name);
+        [DllImport("user32.dll")]
+        public static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr w, IntPtr l);
+    }
+
+    // ---------------------------------------------------------------- the Settings page's switches (0.24.4)
+
+    // The engine's switches: files beside its log (%LOCALAPPDATA%\ModernVoices, where log.rs puts it): "verbose"
+    // logs every spoken line; "exact-timing-off" has voices made by sherpa-onnx (legacy voice generation), not
+    // MV-Speech. The engine looks for "verbose" at each line, for "exact-timing-off" once per program.
+    public static class EngineSwitches
+    {
+        public const string Verbose = "verbose";
+        public const string Legacy = "exact-timing-off";
+        public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModernVoices");
+
+        public static bool IsOn(string name)
+        {
+            try { return File.Exists(Path.Combine(Folder, name)); } catch (Exception) { return false; }
+        }
+
+        // Turns a switch on or off; null when done, else what went wrong.
+        public static string Set(string name, bool on)
+        {
+            try
+            {
+                string file = Path.Combine(Folder, name);
+                if (on)
+                {
+                    Directory.CreateDirectory(Folder);
+                    if (!File.Exists(file)) { File.WriteAllText(file, "Made by Modern Voices Config's Settings page.\r\n"); }
+                }
+                else if (File.Exists(file)) { File.Delete(file); }
+                return null;
+            }
+            catch (Exception e) { return e.Message; }
+        }
+    }
+
+    // The Reader's settings (its state.json, %APPDATA%\Modern Voices Reader), read and changed here. Only the
+    // values changed are written; the rest of the file is kept as it is. A Reader that is running is told
+    // (ModernVoicesReader.Settings) and takes the new values from the file, so that it doesn't save its old
+    // ones over them. Defaults: as the Reader's State class has them.
+    public static class ReaderSettings
+    {
+        public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Modern Voices Reader");
+        public static string StateFile { get { return Path.Combine(Folder, "state.json"); } }
+        public static readonly string[] SaveModes = { "Ask", "Always", "Never" };
+        public static readonly string[] SaveWords = { "Ask to save text", "Always save text", "Never save text" };      // (the Reader's own words)
+        static readonly uint changedMessage = Native.RegisterWindowMessage("ModernVoicesReader.Settings");
+
+        static Dictionary<string, object> Load()
+        {
+            try
+            {
+                if (File.Exists(StateFile))
+                {
+                    Dictionary<string, object> read = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(StateFile, Encoding.UTF8)) as Dictionary<string, object>;
+                    if (read != null) { return read; }
+                }
+            }
+            catch (Exception) { }
+            return new Dictionary<string, object>();
+        }
+
+        public static bool Flag(string name, bool otherwise)
+        {
+            object value;
+            return Load().TryGetValue(name, out value) && value is bool ? (bool)value : otherwise;
+        }
+
+        // "Ask", "Always" or "Never" (a file from before 0.18.12 has only SaveOnClose: true was Ask, false Never).
+        public static string SaveMode
+        {
+            get
+            {
+                Dictionary<string, object> all = Load();
+                object value;
+                string mode = all.TryGetValue("SaveText", out value) ? value as string : null;
+                if (Array.IndexOf(SaveModes, mode) >= 0) { return mode; }
+                return all.TryGetValue("SaveOnClose", out value) && value is bool && !(bool)value ? "Never" : "Ask";
+            }
+        }
+
+        // Writes these values into the file (made if there is none), then tells a running Reader. Null when
+        // done, else what went wrong.
+        public static string Set(Dictionary<string, object> values)
+        {
+            try
+            {
+                Dictionary<string, object> all = Load();
+                foreach (KeyValuePair<string, object> pair in values) { all[pair.Key] = pair.Value; }
+                Directory.CreateDirectory(Folder);
+                File.WriteAllText(StateFile + ".writing", new JavaScriptSerializer().Serialize(all), Encoding.UTF8);
+                if (File.Exists(StateFile)) { File.Delete(StateFile); }
+                File.Move(StateFile + ".writing", StateFile);
+            }
+            catch (Exception e) { return e.Message; }
+            if (changedMessage != 0) { try { Native.PostMessage((IntPtr)0xFFFF, changedMessage, IntPtr.Zero, IntPtr.Zero); } catch (Exception) { } }
+            return null;
+        }
+
+        public static string Set(string name, object value)
+        {
+            Dictionary<string, object> one = new Dictionary<string, object>();
+            one[name] = value;
+            return Set(one);
         }
     }
 
@@ -1564,7 +1676,7 @@ namespace ModernVoicesConfig
             new Credit("Spoken Players Engine", "f-rolf", "The Windows speech engine this program's engine is based on.", "https://github.com/f-rolf/spoken-players-voicepack"),
             new Credit("Piper (Neural Voices)", "Michael Hansen and contributors", "The voices, and the way of making them, which the engine follows to run them.", "https://github.com/rhasspy/piper"),
             new Credit("eSpeak NG", "Jonathan Duddington, Reece H. Dunn and contributors", "Works out how words are pronounced.", "https://github.com/espeak-ng/espeak-ng"),
-            new Credit("sherpa-onnx", "Xiaomi Corporation and the k2-fsa contributors", "Supplies ONNX Runtime and eSpeak NG ready built for Windows, and runs the voices when exact timing is switched off.", "https://github.com/k2-fsa/sherpa-onnx"),
+            new Credit("sherpa-onnx", "Xiaomi Corporation and the k2-fsa contributors", "Supplies ONNX Runtime and eSpeak NG ready built for Windows, and runs the voices when legacy voice generation is chosen in Settings.", "https://github.com/k2-fsa/sherpa-onnx"),
             new Credit("ONNX Runtime", "Microsoft Corporation", "Runs the voices' models.", "https://github.com/microsoft/onnxruntime"),
             new Credit("PdfPig", "UglyToad and contributors", "Reads the text of PDFs in the Reader.", "https://github.com/UglyToad/PdfPig"),
             new Credit("LAME", "The LAME Project", "Makes the Reader's MP3 files.", "https://lame.sourceforge.io") };
@@ -2010,6 +2122,9 @@ namespace ModernVoicesConfig
         Panel headerLine;
         public Button ReaderButton, PlayButton;
         public Label MuteIcon, AboutButton, SpeechButton, DefaultCaption;
+        public Label SettingsButton;                        // (0.24.4) the cog in the header
+        public const int SettingsPage = 4;                  // (0.24.4) Pages[4]: Settings, with no tab of its own
+        int lastTab;                                        // the tab open before Settings (the cog goes back to it)
         public Label SavedNote;
         public FlowLayoutPanel DefaultBox;
         public Label PreviewLabel;
@@ -2538,7 +2653,7 @@ namespace ModernVoicesConfig
             headerLine = new Panel();
             headerLine.Dock = DockStyle.Top; headerLine.Height = Math.Max(1, Px(1));     // (no longer drawn: it keeps the header's spacing)
             Controls.Add(headerLine);
-            tabStrip = Line("auto", "fill", "auto", "auto", "auto", "auto");       // tabs, a stretch, Open Reader (0.19.7), Windows speech settings, About, the moon
+            tabStrip = Line("auto", "fill", "auto", "auto", "auto", "auto", "auto");       // tabs, a stretch, Open Reader (0.19.7), Settings (0.24.4), Windows speech settings, About, the moon
             tabStrip.Dock = DockStyle.Top;
             tabStrip.Padding = new Padding(0, 0, 0, HeaderGap - headerLine.Height);
             Controls.Add(tabStrip);
@@ -2560,6 +2675,13 @@ namespace ModernVoicesConfig
                 tabButton.Click += delegate { ShowPage(index); };
                 tabFlow.Controls.Add(tabButton);
                 TabButtons.Add(tabButton);
+            }
+            // (0.24.4) Settings: a page of its own with no tab, opened by the cog in the header.
+            {
+                Panel settingsTab = new Panel();
+                settingsTab.Dock = DockStyle.Fill; settingsTab.AutoScroll = true; settingsTab.Tag = "page"; settingsTab.Visible = false;
+                pageHost.Controls.Add(settingsTab);
+                Pages.Add(settingsTab);
             }
 
             // A moon to click (no button around it), in grey at the right of the strip, its right edge over the
@@ -2587,9 +2709,20 @@ namespace ModernVoicesConfig
                 try { Process.Start(Path.Combine(Environment.SystemDirectory, @"Speech\SpeechUX\sapi.cpl")); }
                 catch (Exception e) { StatusLabel.Text = "Windows' speech settings did not open: " + e.Message; }
             };
-            tabStrip.Controls.Add(ThemeButton, 5, 0);
-            tabStrip.Controls.Add(AboutButton, 4, 0);
-            tabStrip.Controls.Add(SpeechButton, 3, 0);
+            // (0.24.4, his ask) Settings: a cog as the Reader's (Windows' own symbol, the moon's size and grey),
+            // left of Windows' speech settings, Open Reader moved left to make room. It opens the Settings
+            // page; clicked there, back to the tab that was open.
+            SettingsButton = Words("Settings", true);
+            SettingsButton.Dock = DockStyle.None; SettingsButton.Anchor = AnchorStyles.Right; SettingsButton.Cursor = Cursors.Hand;
+            SettingsButton.Margin = new Padding(Px(4), 0, Px(6), 0);
+            Font cogFont = new Font("Segoe MDL2 Assets", 15f);
+            if (cogFont.Name == "Segoe MDL2 Assets") { SettingsButton.Font = cogFont; SettingsButton.Text = ""; }
+            tips.SetToolTip(SettingsButton, "Settings: the voice engine, and the Reader's options");
+            SettingsButton.Click += delegate { ShowPage(PageIndex == SettingsPage ? lastTab : SettingsPage); };
+            tabStrip.Controls.Add(ThemeButton, 6, 0);
+            tabStrip.Controls.Add(AboutButton, 5, 0);
+            tabStrip.Controls.Add(SpeechButton, 4, 0);
+            tabStrip.Controls.Add(SettingsButton, 3, 0);
             // (0.19.7) Open Reader: up here, left of Windows' speech settings, a gap after the tabs (it was at
             // the bottom, beside Close, which has gone: the window's own X closes it, and Esc).
             ReaderButton = Btn("Open Reader");
@@ -2609,6 +2742,7 @@ namespace ModernVoicesConfig
                 tabButton.Font = plain;
             }
             headerNeeds += SpeechButton.Width + SpeechButton.Margin.Horizontal + ReaderButton.PreferredSize.Width + ReaderButton.Margin.Horizontal;
+            headerNeeds += SettingsButton.PreferredSize.Width + SettingsButton.Margin.Horizontal;
             headerNeeds += Padding.Horizontal + (Width - ClientSize.Width) + Px(4);
             MinimumSize = new Size(Math.Min(Math.Max(MinimumSize.Width, headerNeeds), area.Width), MinimumSize.Height);
 
@@ -2659,6 +2793,7 @@ namespace ModernVoicesConfig
             BuildSpeedAndPauses(Pages[1]);
             BuildPronunciation(Pages[2]);
             BuildAddOrRemove(Pages[3]);
+            BuildSettings(Pages[SettingsPage]);
 
             saveTimer = new Timer();
             saveTimer.Interval = 350;
@@ -2729,7 +2864,8 @@ namespace ModernVoicesConfig
             // (0.20.9, his report) Nicknames given in the Reader while this window is open: looked for when it
             // comes to the front (0.20.10, his design: once, then, in place of every second), and the Voice
             // manager's list redrawn when they have changed.
-            Activated += delegate { UpdateWindowsRate(); UpdateOutput(); ApplyTheme(); CheckNicknames(); };
+            // (0.24.4) The Settings page's values too, if it is open: the Reader may have changed its own.
+            Activated += delegate { UpdateWindowsRate(); UpdateOutput(); ApplyTheme(); CheckNicknames(); if (PageIndex == SettingsPage) { UpdateSettings(); } };
             ShowPage(InstalledList.Items.Count == 0 ? 3 : 0);
         }
 
@@ -4514,14 +4650,171 @@ namespace ModernVoicesConfig
         }
 
         // Shows one of the tabs' pages; its button stands out.
+        // ---- (0.24.4) Settings: switches that had no place in the window. The engine's (files beside its
+        // log), and the Reader's own options (its state.json; a running Reader takes them at once).
+
+        public CheckBox LegacyBox, VerboseBox, CloseToTrayBox, TrayNoticeBox, ScreenWarningBox, AutoReadBox, TidyBox;
+        public ComboBox SaveTextBox;
+        public Button ResetNoticesButton, LogFolderButton;
+        public Label SettingsTitle;
+        bool settingsReady, settingsFilling;
+
+        CheckBox SettingBox(TableLayoutPanel frame, string text, string note)
+        {
+            CheckBox box = new CheckBox();
+            box.Text = text; box.AutoSize = true; box.Anchor = AnchorStyles.Left;
+            box.Margin = new Padding(3, Px(8), 3, 0);
+            Row(frame, box);
+            if (note != null) { SettingNote(frame, note); }
+            return box;
+        }
+        // A grey note under a setting, its words starting where the setting's own words do.
+        void SettingNote(TableLayoutPanel frame, string note)
+        {
+            Label words = Words(note, true);
+            words.Margin = new Padding(Px(20), 0, 3, Px(2));
+            Row(frame, words);
+        }
+        TableLayoutPanel SettingsSection(TableLayoutPanel page, string title)
+        {
+            TableLayoutPanel frame = Frame();
+            frame.Margin = new Padding(frame.Margin.Left, Px(10), frame.Margin.Right, frame.Margin.Bottom);
+            Label heading = Words(title, false, true);
+            Row(frame, heading);
+            Row(page, frame);
+            return frame;
+        }
+
+        void BuildSettings(Panel tab)
+        {
+            TableLayoutPanel page = Rows(tab);
+            SettingsTitle = Words("Settings", false, true);
+            SettingsTitle.Font = HeadingFont;
+            Row(page, SettingsTitle);
+
+            TableLayoutPanel voices = SettingsSection(page, "Voices");
+            LegacyBox = SettingBox(voices, "Use legacy voice generation",
+                "Use sherpa-onnx if voices sound strange or won't speak with MV-Speech. Programs that are already open, this one " +
+                "included, change over when they are next started.");
+            VerboseBox = SettingBox(voices, "Detailed engine log",
+                "Writes every line spoken into the engine's log, to help track down a problem. Leave it off normally: the log grows quickly.");
+            LogFolderButton = Btn("Open log folder");
+            LogFolderButton.Margin = new Padding(Px(20), Px(6), 3, Px(2));
+            Row(voices, LogFolderButton);
+
+            TableLayoutPanel reader = SettingsSection(page, "Reader");
+            CloseToTrayBox = SettingBox(reader, "Close to tray",
+                "The Reader's X keeps it running in the notification area, by the clock. Exit it from its icon there.");
+            TrayNoticeBox = SettingBox(reader, "Show a message when the Reader closes to the tray", null);
+            AutoReadBox = SettingBox(reader, "Instantly read on copy", "Reads whatever you copy, in any program, as soon as you copy it.");
+            TidyBox = SettingBox(reader, "Don't read links", "Leaves out links, code and the symbols of formatted text.");
+            ScreenWarningBox = SettingBox(reader, "Show the warning before Read screen", null);
+            TableLayoutPanel saveLine = Line("auto", "auto", "fill");
+            saveLine.Margin = new Padding(0, Px(10), 0, 0);
+            SaveTextBox = new ComboBox();
+            SaveTextBox.DropDownStyle = ComboBoxStyle.DropDownList; SaveTextBox.Anchor = AnchorStyles.Left;
+            SaveTextBox.Items.AddRange(ReaderSettings.SaveWords);
+            int widest = 0;
+            foreach (string words in ReaderSettings.SaveWords) { widest = Math.Max(widest, TextRenderer.MeasureText(words, Font).Width); }
+            SaveTextBox.Width = widest + SystemInformation.VerticalScrollBarWidth + Px(14);
+            saveLine.Controls.Add(Beside("When the Reader closes with text in it"), 0, 0); saveLine.Controls.Add(SaveTextBox, 1, 0);
+            Row(reader, saveLine);
+            SettingNote(reader, "Ask: asks whether to keep the text for next time. Always: keeps it without asking. Never: doesn't keep it.");
+            ResetNoticesButton = Btn("Reset all notifications");
+            ResetNoticesButton.Margin = new Padding(3, Px(12), 3, 0);
+            Row(reader, ResetNoticesButton);
+            SettingNote(reader, "Shows again every message you chose not to see again (\"Don't show this again\").");
+
+            LegacyBox.CheckedChanged += delegate
+            {
+                if (settingsFilling) { return; }
+                string failed = EngineSwitches.Set(EngineSwitches.Legacy, LegacyBox.Checked);
+                SettingSaved(failed, LegacyBox.Checked ? "Legacy voice generation (sherpa-onnx) is on: programs use it once they are restarted."
+                    : "MV-Speech is on again: programs use it once they are restarted.");
+            };
+            VerboseBox.CheckedChanged += delegate
+            {
+                if (settingsFilling) { return; }
+                string failed = EngineSwitches.Set(EngineSwitches.Verbose, VerboseBox.Checked);
+                SettingSaved(failed, VerboseBox.Checked ? "The engine's log now has every line spoken." : "The engine's log is back to its short form.");
+            };
+            LogFolderButton.Click += delegate
+            {
+                try { Directory.CreateDirectory(EngineSwitches.Folder); Process.Start("explorer.exe", "\"" + EngineSwitches.Folder + "\""); }
+                catch (Exception e) { StatusLabel.Text = "The log folder did not open: " + e.Message; }
+            };
+            ReaderFlag(CloseToTrayBox, "CloseToTray", false);
+            ReaderFlag(TrayNoticeBox, "TrayNoticeOff", true);
+            ReaderFlag(AutoReadBox, "AutoRead", false);
+            ReaderFlag(TidyBox, "Tidy", false);
+            ReaderFlag(ScreenWarningBox, "ScreenWarningOff", true);
+            SaveTextBox.SelectedIndexChanged += delegate
+            {
+                if (settingsFilling || SaveTextBox.SelectedIndex < 0) { return; }
+                SettingSaved(ReaderSettings.Set("SaveText", ReaderSettings.SaveModes[SaveTextBox.SelectedIndex]), null);
+            };
+            ResetNoticesButton.Click += delegate
+            {
+                Dictionary<string, object> back = new Dictionary<string, object>();
+                back["TrayNoticeOff"] = false; back["ScreenWarningOff"] = false;
+                string failed = ReaderSettings.Set(back);
+                UpdateSettings();
+                SettingSaved(failed, "Every message you had turned off will show again.");
+            };
+            settingsReady = true;
+            UpdateSettings();
+        }
+
+        // A tick box for one of the Reader's true/false settings (turnedOff: ticked means the setting is false,
+        // as "Show the message" is TrayNoticeOff false).
+        void ReaderFlag(CheckBox box, string name, bool turnedOff)
+        {
+            box.CheckedChanged += delegate
+            {
+                if (settingsFilling) { return; }
+                SettingSaved(ReaderSettings.Set(name, turnedOff ? !box.Checked : box.Checked), null);
+            };
+        }
+
+        void SettingSaved(string failed, string done)
+        {
+            if (failed != null) { StatusLabel.Text = "The setting was not saved: " + failed; UpdateSettings(); }
+            else if (done != null) { StatusLabel.Text = done; }
+        }
+
+        // The Settings page's values, as the files have them now.
+        public void UpdateSettings()
+        {
+            if (!settingsReady) { return; }
+            settingsFilling = true;
+            try
+            {
+                LegacyBox.Checked = EngineSwitches.IsOn(EngineSwitches.Legacy);
+                VerboseBox.Checked = EngineSwitches.IsOn(EngineSwitches.Verbose);
+                CloseToTrayBox.Checked = ReaderSettings.Flag("CloseToTray", true);
+                TrayNoticeBox.Checked = !ReaderSettings.Flag("TrayNoticeOff", false);
+                AutoReadBox.Checked = ReaderSettings.Flag("AutoRead", false);
+                TidyBox.Checked = ReaderSettings.Flag("Tidy", true);
+                ScreenWarningBox.Checked = !ReaderSettings.Flag("ScreenWarningOff", false);
+                SaveTextBox.SelectedIndex = Array.IndexOf(ReaderSettings.SaveModes, ReaderSettings.SaveMode);
+            }
+            finally { settingsFilling = false; }
+        }
+
         public void ShowPage(int index)
         {
             PageIndex = index;
+            if (index < TabButtons.Count) { lastTab = index; }
             // Apply changes and Done are for Add or remove voices: nothing else needs applying.
             if (DoneButton != null) { DoneButton.Visible = index == 3; ApplyButton.Visible = index == 3; }
+            // (0.24.4) The cog in the text's colour while Settings is open, else the header's grey; the page's
+            // values read again each time it opens (the Reader may have changed its own).
+            if (SettingsButton != null && palette != null) { SettingsButton.ForeColor = index == SettingsPage ? palette.Text : palette.Muted; }
+            if (index == SettingsPage && settingsReady) { UpdateSettings(); }
             for (int i = 0; i < Pages.Count; i++)
             {
                 Pages[i].Visible = i == index;
+                if (i >= TabButtons.Count) { continue; }
                 Button b = TabButtons[i];
                 b.Font = i == index ? boldFont : Font;
                 if (palette != null)
@@ -7318,8 +7611,27 @@ namespace ModernVoicesConfig
                 int readerRight = ui.ReaderButton.PointToScreen(new Point(ui.ReaderButton.Width, 0)).X, readerLeft = ui.ReaderButton.PointToScreen(Point.Empty).X;
                 int speechLeft = ui.SpeechButton.PointToScreen(Point.Empty).X, tabsEnd = ui.TabButtons[3].PointToScreen(new Point(ui.TabButtons[3].Width, 0)).X;
                 bool readerOnTop = ui.ReaderButton.Parent == ui.SpeechButton.Parent;
-                Check(ui.ReaderButton.Visible && readerOnTop && readerRight <= speechLeft && speechLeft - readerRight < 30 && readerLeft - tabsEnd >= 10 && ui.CloseButton.Parent == null,
-                    "Open Reader is at the top, just left of Windows' speech settings (" + (speechLeft - readerRight) + " px), " + (readerLeft - tabsEnd) + " px after the tabs; no Close button");
+                // (0.24.4) The Settings cog between them: Open Reader, the cog, Windows' speech settings.
+                int cogLeft = ui.SettingsButton.PointToScreen(Point.Empty).X, cogRight = ui.SettingsButton.PointToScreen(new Point(ui.SettingsButton.Width, 0)).X;
+                bool cogBetween = ui.SettingsButton.Visible && ui.SettingsButton.Parent == ui.SpeechButton.Parent && readerRight <= cogLeft && cogLeft - readerRight < 30 &&
+                    cogRight <= speechLeft && speechLeft - cogRight < 30;
+                Check(ui.ReaderButton.Visible && readerOnTop && cogBetween && readerLeft - tabsEnd >= 10 && ui.CloseButton.Parent == null,
+                    "Open Reader is at the top, then the Settings cog (" + (cogLeft - readerRight) + " px), then Windows' speech settings (" + (speechLeft - cogRight) + " px), " +
+                    (readerLeft - tabsEnd) + " px after the tabs; no Close button");
+                // (0.24.4) The cog opens Settings (no tab lit), and clicked again goes back to the tab that was open.
+                {
+                    int settingsFrom = ui.PageIndex;
+                    ui.SettingsButton.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(ui.SettingsButton, new object[] { EventArgs.Empty });
+                    Settle(50);
+                    bool opened = ui.PageIndex == ConfigForm.SettingsPage && ui.Pages[ConfigForm.SettingsPage].Visible && !ui.Pages[settingsFrom].Visible;
+                    bool noTabLit = true;
+                    foreach (Button tabButton in ui.TabButtons) { if (tabButton.Font.Bold) { noTabLit = false; } }
+                    bool filled = ui.LegacyBox.Checked == EngineSwitches.IsOn(EngineSwitches.Legacy) && ui.VerboseBox.Checked == EngineSwitches.IsOn(EngineSwitches.Verbose) &&
+                        ui.CloseToTrayBox.Checked == ReaderSettings.Flag("CloseToTray", true) && ui.SaveTextBox.SelectedIndex >= 0;
+                    ui.SettingsButton.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(ui.SettingsButton, new object[] { EventArgs.Empty });
+                    Settle(50);
+                    Check(opened && noTabLit && filled && ui.PageIndex == settingsFrom, "the cog opens Settings (no tab lit, its values read from the files) and goes back to the tab that was open");
+                }
                 int applyPage = ui.PageIndex;
                 bool[] applyShown = new bool[4];
                 for (int applyTab = 0; applyTab < 4; applyTab++) { ui.ShowPage(applyTab); Settle(20); applyShown[applyTab] = ui.ApplyButton.Visible; }

@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.24.3
+Modern Voices (for Windows) 0.24.4
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -381,10 +381,12 @@ Good to know
   programs that only load signed speech engines need that. It can sign nothing
   else: its private key was deleted straight after signing. Uninstall removes the trust.
 * Memory: each voice in use takes about 110 MB in the program using it, loaded on its first line.
-* Something not working: %LOCALAPPDATA%\ModernVoices\engine.log. With a file named verbose in
-  that folder, the log has every call and every line spoken too. With a file named exact-timing-off
-  there, voices are run the way they were before 0.23 (each comma part said separately, word
-  highlighting estimated); programs already open need restarting.
+* Something not working: %LOCALAPPDATA%\ModernVoices\engine.log. In Config's Settings (the cog
+  at the top), "Detailed engine log" adds every call and every line spoken to the log (it makes a
+  file named verbose in that folder), and "Use legacy voice generation" has sherpa-onnx run the
+  voices instead of MV-Speech, the way they were run before 0.23 (each comma part said separately,
+  word highlighting estimated; it makes a file named exact-timing-off there). Programs already open
+  need restarting for that one.
 * The installer loads Config's fonts once before opening it ("Getting Modern Voices Config ready"):
   just after an install Windows can take a while over a program's first fonts, and that wait is taken
   there. Uninstall removes the engine's log.

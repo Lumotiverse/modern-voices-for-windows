@@ -688,7 +688,7 @@ New-Item $offSwitch -ItemType File -Force | Out-Null
 $sherpaSaid = Measure-Speech $germanName $germanText
 Remove-Item $offSwitch -Force
 $offLog = (Get-ChildItem $logFolder -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
-Check ($sherpaSaid.Seconds -gt 0.5 -and $offLog -match 'exact timing: switched off') ("the file exact-timing-off switches the own run off: said by sherpa-onnx ({0:N2} s)" -f $sherpaSaid.Seconds)
+Check ($sherpaSaid.Seconds -gt 0.5 -and $offLog -match 'MV-Speech: switched off') ("the file exact-timing-off switches the own run off: said by sherpa-onnx ({0:N2} s)" -f $sherpaSaid.Seconds)
 
 Step 'Change voices: Alba only'
 $code = Invoke-Install @('-Voices', 'en_GB-alba-medium', '-Unattended', '-NoPause')

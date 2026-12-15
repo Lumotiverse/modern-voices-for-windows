@@ -545,7 +545,7 @@ fn exact_timing_on() -> bool {
     *ON.get_or_init(|| {
         let off = log::folder().is_some_and(|folder| folder.join("exact-timing-off").exists());
         if off {
-            log::write("exact timing: switched off (the file exact-timing-off beside this log): voices said by sherpa-onnx");
+            log::write("MV-Speech: switched off (the file exact-timing-off beside this log: Settings, legacy voice generation): voices said by sherpa-onnx");
         }
         !off
     })
@@ -555,15 +555,15 @@ fn exact_timing_on() -> bool {
 /// engine reaches the onnxruntime and espeak-ng inside the static sherpa-onnx libraries. (0.23.4, 4c) With the
 /// switch on, that voice (said with the own run) says "Hello, world." too, and the log shows its phoneme frames.
 fn exact_timing_check(info: &str, model_dir: &str, model: &Model) {
-    log::write("exact timing check: onnxruntime ...");
+    log::write("MV-Speech check: onnxruntime ...");
     let ort = match ort::Api::get() { Some(_) => format!("onnxruntime {} (C API ok)", ort::Api::version()), None => "onnxruntime: no C API".into() };
-    log::write(&format!("exact timing check: {ort}; espeak ..."));
+    log::write(&format!("MV-Speech check: {ort}; espeak ..."));
     let voice = espeak::voice_name(info).unwrap_or_default();
     let tokens = espeak::read_tokens(&std::fs::read_to_string(format!("{model_dir}\\tokens.txt")).unwrap_or_default());
     let sentences = espeak::phonemize("Hello, world.", &voice);
     let phonemes: Vec<String> = sentences.iter().map(|s| s.iter().collect()).collect();
     let ids: usize = sentences.iter().filter_map(|s| espeak::ids(s, &tokens)).map(|v| v.len()).sum();
-    log::write(&format!("exact timing check: {ort}; espeak ({voice}) \"Hello, world.\" -> {phonemes:?}, {ids} ids"));
+    log::write(&format!("MV-Speech check: {ort}; espeak ({voice}) \"Hello, world.\" -> {phonemes:?}, {ids} ids"));
     let Voicing::Own(own) = &model.tts else { return };
     let said = Instant::now();
     let made = {
@@ -574,11 +574,11 @@ fn exact_timing_check(info: &str, model_dir: &str, model: &Model) {
         Some(made) => {
             let frames: Vec<u32> = made.sentences.iter().map(|s| s.frames.iter().sum()).collect();
             let raw: Vec<usize> = made.sentences.iter().map(|s| s.raw_len).collect();
-            log::write(&format!("exact timing check: own model run ok ({}-bit): \"Hello, world.\" in {:?}: \
+            log::write(&format!("MV-Speech check: own model run ok ({}-bit): \"Hello, world.\" in {:?}: \
                 {} samples at {} Hz, {} sentence(s), frames {frames:?} (x{} = {raw:?} before ScaleSilence)",
                 usize::BITS, said.elapsed(), made.samples.len(), own.sample_rate, made.sentences.len(), piper::FRAME));
         }
-        None => log::write("exact timing check: own model run: nothing made for \"Hello, world.\""),
+        None => log::write("MV-Speech check: own model run: nothing made for \"Hello, world.\""),
     }
 }
 

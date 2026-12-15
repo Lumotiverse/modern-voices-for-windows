@@ -85,7 +85,7 @@ This program is a thin layer over years of work by people who actually know how 
 - **Piper** (Michael Hansen and contributors) for the voices and the way of making them.
 - **eSpeak NG** (Jonathan Duddington, Reece H. Dunn and contributors) for pronunciation.
 - **ONNX Runtime** (Microsoft) for running the voices, and **sherpa-onnx** (the k2-fsa project), which
-  supplies it and eSpeak NG ready built for Windows (and runs the voices when exact timing is switched off).
+  supplies it and eSpeak NG ready built for Windows (and runs the voices when legacy voice generation is chosen in Settings).
 - **Claude** (Anthropic) translated the parts written in other languages: each voice's preview text,
   the installer's note and the note on where to start.
 - **[PdfPig](https://github.com/UglyToad/PdfPig)** (UglyToad and contributors) for reading the
@@ -200,7 +200,10 @@ Think of it as an adapter between Windows and a modern AI voice.
    60 MB, that produces the sound wave. The engine runs it itself, following Piper's own steps, with
    [ONNX Runtime](https://github.com/microsoft/onnxruntime), which comes ready built inside
    [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Running it itself tells the engine exactly when
-   each sound starts, so pauses go in exactly the right place and word highlighting is exact.
+   each sound starts, so pauses go in exactly the right place and word highlighting is exact. We call
+   this way of running the voices **MV-Speech**. The older way, where sherpa-onnx runs the voices, is
+   still there as "Use legacy voice generation" in Config's Settings, for a voice that sounds strange
+   or won't speak with MV-Speech.
 5. **The audio goes back to Windows**, with your speed, pauses and volume applied, along with which
    word is being spoken, so that programs can follow along.
 

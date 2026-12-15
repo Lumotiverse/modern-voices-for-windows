@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.24.3.0")]
+[assembly: System.Reflection.AssemblyVersion("0.24.4.0")]
 
 namespace ModernVoicesReader
 {
@@ -1409,7 +1409,7 @@ namespace ModernVoicesReader
         Button playButton, stopButton, startButton;
         Button clipboardButton, clearButton, fileButton, audioButton, undoButton, redoButton;
         // Undo: the texts the box held before each of its last changes (newest last), and those undone (for redo).
-        const int UndoSteps = 10;
+        const int UndoSteps = 25;       // (0.24.4, his ask: was 10)
         class Held { public string Text; public int Caret; }
         readonly List<Held> undone = new List<Held>(), before = new List<Held>();
         string heldText = "";            // the box's text after its last change
@@ -3382,6 +3382,26 @@ namespace ModernVoicesReader
             Play();
         }
 
+        // (0.24.4) The settings Config's Settings page can change, read again from the file and shown.
+        public void ReloadSettings()
+        {
+            State now = new Store(store.Folder).State;
+            State s = store.State;
+            s.CloseToTray = now.CloseToTray; s.TrayNoticeOff = now.TrayNoticeOff; s.ScreenWarningOff = now.ScreenWarningOff;
+            s.AutoRead = now.AutoRead; s.Tidy = now.Tidy; s.SaveOnClose = now.SaveOnClose;
+            s.SaveText = Array.IndexOf(SaveTextModes, now.SaveText) >= 0 ? now.SaveText : (now.SaveOnClose ? "Ask" : "Never");
+            bool was = loading;
+            loading = true;
+            try
+            {
+                autoBox.Checked = s.AutoRead;
+                tidyBox.Checked = s.Tidy;
+                saveChoice.SelectedIndex = Array.IndexOf(SaveTextModes, s.SaveText);
+                if (trayKeep != null) { trayKeep.Checked = s.CloseToTray; }
+            }
+            finally { loading = was; }
+        }
+
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
@@ -3389,6 +3409,7 @@ namespace ModernVoicesReader
             // (0.21.0) The signals from a second start and the installer, also when this Reader runs as
             // administrator and they don't (1: MSGFLT_ALLOW).
             try { ChangeWindowMessageFilterEx(Handle, Program.ShowMessage, 1, IntPtr.Zero); ChangeWindowMessageFilterEx(Handle, Program.QuitMessage, 1, IntPtr.Zero); } catch (Exception) { }
+            try { ChangeWindowMessageFilterEx(Handle, Program.SettingsMessage, 1, IntPtr.Zero); } catch (Exception) { }
             shownTheme = null; FollowTheme();
         }
 
@@ -3397,6 +3418,8 @@ namespace ModernVoicesReader
             if (m.Msg == WM_CLIPBOARDUPDATE && autoBox != null && autoBox.Checked && !ContainsFocus) { ReadClipboard(true); }
             // (0.21.0) A second start (or Config's Open Reader) found this one hidden: shown again.
             if (Program.ShowMessage != 0 && m.Msg == (int)Program.ShowMessage) { Wake(); return; }
+            // (0.24.4) Config's Settings page changed the settings file: its values taken, so that they aren't saved over.
+            if (Program.SettingsMessage != 0 && m.Msg == (int)Program.SettingsMessage) { ReloadSettings(); return; }
             // --quit (the installer, before an update or uninstall): ends with nothing asked.
             if (Program.QuitMessage != 0 && m.Msg == (int)Program.QuitMessage)
             {
@@ -3527,6 +3550,7 @@ namespace ModernVoicesReader
         public string PlayLabel { get { string shape; return shapes.TryGetValue(playButton, out shape) ? (shape == "pause" ? "\uE769" : "\uE768") : playButton.Text; } }
         public string ShapeOf(string which) { Button b = which == "start" ? startButton : which == "stop" ? stopButton : playButton; string shape; return shapes.TryGetValue(b, out shape) ? shape : b.Text; }
         public void TestTidy(bool on) { tidyBox.Checked = on; }
+        public bool TidyTicked { get { return tidyBox.Checked; } }
         public bool TestChooseOurs()
         {
             for (int i = 0; i < voiceBox.Items.Count; i++) { if (((VoiceChoice)voiceBox.Items[i]).Ours) { voiceBox.SelectedIndex = i; return true; } }
@@ -3704,6 +3728,7 @@ namespace ModernVoicesReader
         // (0.21.0) The signals between Readers: sent to every window (HWND_BROADCAST reaches hidden ones too).
         public static readonly uint ShowMessage = RegisterWindowMessage("ModernVoicesReader.Show");
         public static readonly uint QuitMessage = RegisterWindowMessage("ModernVoicesReader.Quit");
+        public static readonly uint SettingsMessage = RegisterWindowMessage("ModernVoicesReader.Settings");     // (0.24.4, from Config)
 
         static void Broadcast(uint message)
         {
@@ -4302,7 +4327,7 @@ namespace ModernVoicesReader
                     form.OpenFile(word);
                     form.OpenFile(plainFile);
                     Check(form.Position == 5, "a file opened again goes on from where it was left (" + form.Position + ")");
-                    // Undo and redo: each change of the text a step, ten kept.
+                    // Undo and redo: each change of the text a step, 25 kept (0.24.4; ten before).
                     form.TestLoad("one", 0);
                     form.TestLoad("two", 0);
                     form.TestType(" three");
@@ -4315,10 +4340,10 @@ namespace ModernVoicesReader
                     form.TestLoad("", 0);
                     form.Undo();
                     Check(form.BoxText == "two three", "Clear is undone");
-                    for (int i = 0; i < 14; i++) { form.TestLoad("text " + i, 0); }
+                    for (int i = 0; i < 30; i++) { form.TestLoad("text " + i, 0); }
                     int steps = 0;
-                    while (form.CanUndo && steps < 30) { form.Undo(); steps++; }
-                    Check(steps == 10 && form.BoxText == "text 3", "ten changes can be undone (" + steps + ", back to '" + form.BoxText + "')");
+                    while (form.CanUndo && steps < 40) { form.Undo(); steps++; }
+                    Check(steps == 25 && form.BoxText == "text 4", "25 changes can be undone (" + steps + ", back to '" + form.BoxText + "')");
                     form.TestType("x");
                     Check(!form.CanRedo, "a new change after undoing: nothing left to redo");
                     form.TestLoad(text, paused);
@@ -4466,6 +4491,22 @@ namespace ModernVoicesReader
                     afterNever.Close(); Application.DoEvents();
                     Check(afterNever.IsDisposed, "and it has ended");
                     Check(!new Store(data).State.CloseToTray, "the setting is kept");
+                    // (0.24.4) Config's Settings page changes the file while a Reader runs: the signal, and the
+                    // Reader shows the new values and doesn't save its old ones over them.
+                    string stateFile = Path.Combine(data, "state.json");
+                    string stateBefore = File.Exists(stateFile) ? File.ReadAllText(stateFile, Encoding.UTF8) : null;
+                    MainForm told = new MainForm(new Store(data), true);
+                    Store elsewhere = new Store(data);
+                    elsewhere.State.CloseToTray = true; elsewhere.State.Tidy = false; elsewhere.State.SaveText = "Always"; elsewhere.State.TrayNoticeOff = true;
+                    elsewhere.Save();
+                    told.TestSignal(Program.SettingsMessage); Application.DoEvents();
+                    bool takenUp = told.CloseToTray && !told.TidyTicked && told.SaveTextMode == "Always";
+                    told.TestTidy(true);
+                    State afterTold = new Store(data).State;
+                    Check(takenUp && afterTold.CloseToTray && afterTold.SaveText == "Always" && afterTold.TrayNoticeOff && afterTold.Tidy,
+                        "Config's Settings page: a running Reader takes the changed settings and keeps them when it saves");
+                    told.Dispose();
+                    if (stateBefore != null) { File.WriteAllText(stateFile, stateBefore, Encoding.UTF8); } else { File.Delete(stateFile); }
                     CheckBox noticeAgain;
                     using (Form notice = Program.TrayNoticeWindow(out noticeAgain))
                     {
