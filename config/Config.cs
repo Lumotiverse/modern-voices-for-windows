@@ -7842,6 +7842,8 @@ namespace ModernVoicesConfig
                     }
                     Check(realOk, "a double click with real mouse messages puts each slider exactly on its default: " + realClicks);
                     foreach (string partBack in Store.Parts) { ui.ResetOwnVariation(partBack); }      // (no Rhythm or Expression of its own left behind)
+                    ui.Pages[0].AutoScrollPosition = new Point(0, 0);      // (clicking the lower sliders scrolled the page: back to its top)
+                    ui.InstalledList.Focus();
                     ui.SaveSettings(); ui.StopTimers();
                     boostBar.Value = boostWas;
                     Settle(300);
