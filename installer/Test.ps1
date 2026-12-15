@@ -163,8 +163,10 @@ if ($Measure) {
     Register-ObjectEvent -InputObject $synth -EventName BookmarkReached -SourceIdentifier $marks | Out-Null
     $synth.SetOutputToWaveFile($wav, $format)
     if ($text.Contains('[[')) {
-        # (0.25.6) Text and bookmarks, in order: the split keeps each [[NAME]]'s NAME at the odd places.
-        $prompt = New-Object System.Speech.Synthesis.PromptBuilder
+        # (0.25.6) Text and bookmarks, in order: the split keeps each [[NAME]]'s NAME at the odd places. The prompt in
+        # the selected voice's own language: a PromptBuilder made without one is in Windows' (en-US on the build
+        # machine), and System.Speech then quietly switches to a voice of that language (a Microsoft one).
+        $prompt = New-Object System.Speech.Synthesis.PromptBuilder -ArgumentList $synth.Voice.Culture
         $pieces = [regex]::Split($text, '\[\[(.*?)\]\]')
         for ($k = 0; $k -lt $pieces.Count; $k++) {
             if ($k % 2 -eq 1) { $prompt.AppendBookmark($pieces[$k]) } elseif ($pieces[$k]) { $prompt.AppendText($pieces[$k]) }

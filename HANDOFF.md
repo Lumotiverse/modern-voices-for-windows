@@ -120,6 +120,10 @@ Code: text.rs `VoiceTag` + `voice_tag()` (tests `voice_tags`); lib.rs `speak()` 
 PromptBuilder.AppendBookmark (as the Reader will), and it now reports `peak` and the bookmarks reached (`marks`).
 Test-Kit (Pauses step, after the pitch check): speed 200 shorter, pitch 6 higher at the same length, volume 50 about half
 the peak, `mv:` alone as normal, mv: bookmarks never reported, a tag mid-text beside bookmark '7': 9 word events in order.
+FINDING (run 49620836898, its first build): a PromptBuilder made WITHOUT a culture is in Windows' language (en-US on the
+build machine); for an en-GB voice System.Speech then silently speaks with a Microsoft en-US voice instead (all tagged
+measurements identical, bookmarks reported by Microsoft's engine). Make it with the selected voice's culture:
+`new PromptBuilder(synth.Voice.Culture)`. STAGE 3 (the Reader) MUST DO THE SAME.
 
 ## 0.25.5 (15 Dec 2026, main): registry keys and Start menu folder named "Modern Voices" (Opus 5.5)
 
