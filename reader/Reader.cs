@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.25.6.0")]
+[assembly: System.Reflection.AssemblyVersion("0.25.7.0")]
 
 namespace ModernVoicesReader
 {
@@ -280,6 +280,224 @@ namespace ModernVoicesReader
             int start = i + 1;
             while (start < text.Length && start < position && char.IsWhiteSpace(text[start])) { start++; }
             return start;
+        }
+    }
+
+    // ---------------------------------------------------------------- voice tags and script lines (0.25.7, stage 1)
+
+    // (0.25.7, voice tags stage 1: worked out here, not used yet.) What a text in the Reader's box asks for: which voice
+    // says each stretch of it, at what speed, pitch and volume, and which characters are not read at all (the tags and
+    // the "name:" at the start of script lines).
+    //   {alba}  {storyteller pitch 2}  {aru 05 speed 120 volume 80}  {pitch -1}   a tag, anywhere; never across a line
+    //   alba: Hello.  storyteller: Hi.                                           a script line: a name and a colon
+    //                                                                           at the start of a line
+    // A name is a voice's name as the Reader lists it without the accent ("Aru 05 (British)": aru 05), or its nickname,
+    // ignoring case; the longest that fits is taken (names can have spaces and digits). Settings: speed 25-200 (%, in
+    // place of the voice's Dictation speed), pitch -6 to 6 (semitones), volume 1-100 (% of the voice's own); clamped.
+    // A voice tag or script line gives that voice at its normal settings, then its own; a tag of settings only changes
+    // those, keeping the voice and the rest. What is set stays until something else changes it. Anything else in
+    // braces, or before a colon, is ordinary text, read as it is.
+    public class ScriptName
+    {
+        public string Name;     // as typed in a tag or before a colon (compared ignoring case)
+        public int Voice;       // which voice: its place in the list the names were made from
+        public bool Nickname;   // a nickname (script lines by nickname have their own switch)
+    }
+
+    public class ScriptPiece
+    {
+        public int Start, End;  // where it is in the box's text (End not included)
+        public int Voice = -1;  // the voice's place in the list; -1: the voice chosen in the Reader
+        public int? Speed, Pitch, Volume;   // null: as the voice is set
+
+        public bool SameSettings(ScriptPiece other)
+        {
+            return Voice == other.Voice && Speed == other.Speed && Pitch == other.Pitch && Volume == other.Volume;
+        }
+
+        // The engine's bookmark for these settings (see the engine's voice_tag): "mv:" alone is the voice as normal.
+        public string Bookmark()
+        {
+            List<string> set = new List<string>();
+            if (Speed.HasValue) { set.Add("speed=" + Speed.Value.ToString(CultureInfo.InvariantCulture)); }
+            if (Pitch.HasValue) { set.Add("pitch=" + Pitch.Value.ToString(CultureInfo.InvariantCulture)); }
+            if (Volume.HasValue) { set.Add("volume=" + Volume.Value.ToString(CultureInfo.InvariantCulture)); }
+            return "mv:" + string.Join(";", set.ToArray());
+        }
+    }
+
+    public class ScriptText
+    {
+        public List<ScriptPiece> Pieces = new List<ScriptPiece>();   // the text read, in order, each with its voice
+        public List<int[]> Hidden = new List<int[]>();               // { start, length } of each tag and "name:"
+
+        // What is in force at a place in the box's text (reading from there): the piece there, else the last before it.
+        public ScriptPiece At(int position)
+        {
+            // In a tag or "name:" (or at its start): what it asks for.
+            foreach (int[] h in Hidden) { if (position >= h[0] && position < h[0] + h[1]) { position = h[0] + h[1]; } }
+            ScriptPiece found = null;
+            foreach (ScriptPiece p in Pieces)
+            {
+                if (p.Start > position) { break; }
+                found = p;
+            }
+            return found ?? new ScriptPiece();
+        }
+
+        public bool IsHidden(int position)
+        {
+            foreach (int[] h in Hidden) { if (position >= h[0] && position < h[0] + h[1]) { return true; } }
+            return false;
+        }
+    }
+
+    public static class Script
+    {
+        public const int SpeedLow = 25, SpeedHigh = 200, PitchLow = -6, PitchHigh = 6, VolumeLow = 1, VolumeHigh = 100;
+
+        // The names a voice in the Reader's list goes by. A Modern Voice's Windows name ends with its accent, or with
+        // its nickname in place of it ("Alba (British)", "Alba (Storyteller)"): its name is what comes before that,
+        // and the nickname, when it is one, a name too. Another program's voice: its whole name, less any brackets
+        // at the end.
+        public static List<ScriptName> NamesOf(string windowsName, int voice, bool ours, ICollection<string> nicknames)
+        {
+            List<ScriptName> names = new List<ScriptName>();
+            Match m = Regex.Match(windowsName ?? "", @"^(.*?)\s*\(([^()]+)\)\s*$");
+            string name = (m.Success ? m.Groups[1].Value : windowsName ?? "").Trim();
+            if (name.Length > 0) { names.Add(new ScriptName { Name = name, Voice = voice }); }
+            if (ours && m.Success && nicknames != null && nicknames.Contains(m.Groups[2].Value.Trim()))
+            {
+                names.Add(new ScriptName { Name = m.Groups[2].Value.Trim(), Voice = voice, Nickname = true });
+            }
+            return names;
+        }
+
+        public static ScriptText Parse(string text, IList<ScriptName> names, bool linesByName, bool linesByNickname)
+        {
+            text = text ?? "";
+            // Longest first, so that "aru 05" is found before "aru".
+            List<ScriptName> byLength = new List<ScriptName>(names ?? new ScriptName[0]);
+            byLength.RemoveAll(delegate(ScriptName n) { return n == null || string.IsNullOrEmpty(n.Name) || n.Name.Trim().Length == 0; });
+            byLength.Sort(delegate(ScriptName a, ScriptName b) { return b.Name.Length.CompareTo(a.Name.Length); });
+
+            ScriptText result = new ScriptText();
+            ScriptPiece now = new ScriptPiece();
+            int from = 0;   // where the text since the last change starts
+            int i = 0;
+            bool lineStart = true;
+            while (i < text.Length)
+            {
+                char ch = text[i];
+                if (lineStart)
+                {
+                    // A script line: spaces, a name, spaces, a colon (and the spaces after it are not read either).
+                    int at = i;
+                    while (at < text.Length && (text[at] == ' ' || text[at] == '\t')) { at++; }
+                    ScriptName who = NameAt(text, at, byLength, linesByName, linesByNickname);
+                    if (who != null)
+                    {
+                        int end = at + who.Name.Length;
+                        while (end < text.Length && (text[end] == ' ' || text[end] == '\t')) { end++; }
+                        if (end < text.Length && text[end] == ':')
+                        {
+                            end++;
+                            while (end < text.Length && (text[end] == ' ' || text[end] == '\t')) { end++; }
+                            ScriptPiece next = new ScriptPiece { Voice = who.Voice };
+                            Change(result, ref now, next, ref from, i, end);
+                            i = end;
+                            lineStart = false;
+                            continue;
+                        }
+                    }
+                    lineStart = false;
+                }
+                if (ch == '\n') { lineStart = true; i++; continue; }
+                if (ch == '{')
+                {
+                    int close = text.IndexOf('}', i + 1);
+                    int newline = text.IndexOf('\n', i + 1);
+                    if (close > i && (newline < 0 || close < newline))
+                    {
+                        ScriptPiece next = ReadTag(text.Substring(i + 1, close - i - 1), byLength, now);
+                        if (next != null)
+                        {
+                            Change(result, ref now, next, ref from, i, close + 1);
+                            i = close + 1;
+                            continue;
+                        }
+                    }
+                }
+                i++;
+            }
+            Close(result, now, from, text.Length);
+            return result;
+        }
+
+        // The voice's name starting at a place in the text, ending there (not in the middle of a word); null if none.
+        static ScriptName NameAt(string text, int at, List<ScriptName> byLength, bool byName, bool byNickname)
+        {
+            foreach (ScriptName n in byLength)
+            {
+                if (n.Nickname ? !byNickname : !byName) { continue; }
+                if (at + n.Name.Length > text.Length) { continue; }
+                if (string.Compare(text, at, n.Name, 0, n.Name.Length, StringComparison.OrdinalIgnoreCase) != 0) { continue; }
+                int after = at + n.Name.Length;
+                if (after < text.Length && char.IsLetterOrDigit(text[after]) && char.IsLetterOrDigit(n.Name[n.Name.Length - 1])) { continue; }
+                return n;
+            }
+            return null;
+        }
+
+        // What a tag's inside asks for, from what is in force before it; null when it is not a tag (read as text).
+        static ScriptPiece ReadTag(string inside, List<ScriptName> byLength, ScriptPiece now)
+        {
+            string rest = inside.Trim();
+            if (rest.Length == 0) { return null; }
+            ScriptPiece next;
+            ScriptName who = NameAt(rest, 0, byLength, true, true);
+            if (who != null)
+            {
+                next = new ScriptPiece { Voice = who.Voice };
+                rest = rest.Substring(who.Name.Length);
+                if (rest.Length > 0 && !char.IsWhiteSpace(rest[0])) { return null; }
+            }
+            else
+            {
+                next = new ScriptPiece { Voice = now.Voice, Speed = now.Speed, Pitch = now.Pitch, Volume = now.Volume };
+            }
+            string[] words = rest.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (who == null && words.Length == 0) { return null; }
+            if (words.Length % 2 != 0) { return null; }
+            for (int k = 0; k < words.Length; k += 2)
+            {
+                int value;
+                if (!Regex.IsMatch(words[k + 1], @"^[+-]?\d{1,6}$") ||
+                    !int.TryParse(words[k + 1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value)) { return null; }
+                switch (words[k].ToLowerInvariant())
+                {
+                    case "speed": next.Speed = Math.Max(SpeedLow, Math.Min(SpeedHigh, value)); break;
+                    case "pitch": next.Pitch = Math.Max(PitchLow, Math.Min(PitchHigh, value)); break;
+                    case "volume": next.Volume = Math.Max(VolumeLow, Math.Min(VolumeHigh, value)); break;
+                    default: return null;
+                }
+            }
+            return next;
+        }
+
+        // The text up to a tag or "name:" goes with what was in force; what it asks for is in force after it.
+        static void Change(ScriptText result, ref ScriptPiece now, ScriptPiece next, ref int from, int hideStart, int hideEnd)
+        {
+            Close(result, now, from, hideStart);
+            result.Hidden.Add(new int[] { hideStart, hideEnd - hideStart });
+            now = next;
+            from = hideEnd;
+        }
+
+        static void Close(ScriptText result, ScriptPiece now, int from, int to)
+        {
+            if (to <= from) { return; }
+            result.Pieces.Add(new ScriptPiece { Start = from, End = to, Voice = now.Voice, Speed = now.Speed, Pitch = now.Pitch, Volume = now.Volume });
         }
     }
 
@@ -4020,6 +4238,81 @@ namespace ModernVoicesReader
             return !busy();
         }
 
+        // (0.25.7, voice tags stage 1) Tags and script lines worked out (not used in reading yet).
+        static string Said(string text, ScriptText s)
+        {
+            StringBuilder said = new StringBuilder();
+            foreach (ScriptPiece p in s.Pieces)
+            {
+                said.Append("[").Append(p.Voice).Append(p.Speed.HasValue ? " s" + p.Speed : "").Append(p.Pitch.HasValue ? " p" + p.Pitch : "")
+                    .Append(p.Volume.HasValue ? " v" + p.Volume : "").Append("]").Append(text.Substring(p.Start, p.End - p.Start));
+            }
+            return said.ToString();
+        }
+
+        static void ScriptChecks()
+        {
+            List<string> nicknames = new List<string> { "Storyteller" };
+            List<ScriptName> names = new List<ScriptName>();
+            string[] voices = { "Alba (British)", "Aru 05 (British)", "Aru (British)", "Northern English Male (Storyteller)", "Microsoft Zira Desktop" };
+            for (int v = 0; v < voices.Length; v++) { names.AddRange(Script.NamesOf(voices[v], v, v < 4, nicknames)); }
+            string known = string.Join(", ", names.ConvertAll(delegate(ScriptName n) { return n.Name + (n.Nickname ? "*" : "") + "=" + n.Voice; }).ToArray());
+            log.AppendLine("script names: " + known);
+            Check(known == "Alba=0, Aru 05=1, Aru=2, Northern English Male=3, Storyteller*=3, Microsoft Zira Desktop=4",
+                "script names: a voice's name without its accent, and its nickname");
+
+            string[][] cases = {
+                // text, expected (each piece as [voice settings]text)
+                new string[] { "Hello there.", "[-1]Hello there." },
+                new string[] { "{alba}Hello.", "[0]Hello." },
+                new string[] { "Hi. {ALBA pitch 1}Hello.", "[-1]Hi. [0 p1]Hello." },
+                new string[] { "{alba pitch -2 speed 120}A.{alba speed 120 pitch 3}B.", "[0 s120 p-2]A.[0 s120 p3]B." },
+                new string[] { "{aru 05 pitch 9}x", "[1 p6]x" },
+                new string[] { "{aru 05 speed 300 volume 0}x{aru speed 10 volume 150 pitch -9}y", "[1 s200 v1]x[2 s25 p-6 v100]y" },
+                new string[] { "{aru 5}x", "[-1]{aru 5}x" },
+                new string[] { "{storyteller}a {alba}b", "[3]a [0]b" },
+                new string[] { "{alba speed 150}a {pitch 2}b {alba}c", "[0 s150]a [0 s150 p2]b [0]c" },
+                new string[] { "{pitch 2}a", "[-1 p2]a" },
+                new string[] { "{whatever} a<b {} {alba rhythm 50} {alba pitch} {alba pitch x} {albas}", "[-1]{whatever} a<b {} {alba rhythm 50} {alba pitch} {alba pitch x} {albas}" },
+                new string[] { "{alba\n}x", "[-1]{alba\n}x" },
+                new string[] { "Note: x", "[-1]Note: x" },
+                new string[] { "alba: Hello.\nAru 05 : Hi.\n  storyteller:Hey.", "[0]Hello.\n[1]Hi.\n[3]Hey." },
+                new string[] { "Hello alba: no.", "[-1]Hello alba: no." },
+                new string[] { "alba: one\nstill her\n{pitch 1}up", "[0]one\nstill her\n[0 p1]up" },
+                new string[] { "alba pitch: x", "[-1]alba pitch: x" },
+                new string[] { "albanian: x", "[-1]albanian: x" },
+                new string[] { "microsoft zira desktop: x", "[4]x" },
+            };
+            int wrong = 0;
+            foreach (string[] c in cases)
+            {
+                string got = Said(c[0], Script.Parse(c[0], names, true, true));
+                if (got != c[1]) { wrong++; log.AppendLine("  script: " + c[0].Replace("\n", "/") + " -> " + got.Replace("\n", "/") + " (wanted " + c[1].Replace("\n", "/") + ")"); }
+            }
+            Check(wrong == 0, "tags and script lines: " + cases.Length + " texts worked out as wanted (" + wrong + " not)");
+
+            // Script lines by name and by nickname each switchable; tags always.
+            string lines = "alba: a\nstoryteller: b\n{storyteller}c";
+            Check(Said(lines, Script.Parse(lines, names, false, true)) == "[-1]alba: a\n[3]b\n[3]c" &&
+                  Said(lines, Script.Parse(lines, names, true, false)) == "[0]a\nstoryteller: b\n[3]c" &&
+                  Said(lines, Script.Parse(lines, names, false, false)) == "[-1]alba: a\nstoryteller: b\n[3]c",
+                "script lines by name and by nickname each switch off on their own; tags still work");
+
+            // What is hidden (not read, not highlighted), and what applies when reading from a place.
+            string text = "Hi. {alba pitch 2}Hello.\nstoryteller: Bye.";
+            ScriptText s = Script.Parse(text, names, true, true);
+            int tag = text.IndexOf('{'), line = text.IndexOf("storyteller", StringComparison.Ordinal);
+            Check(s.Hidden.Count == 2 && s.Hidden[0][0] == tag && s.Hidden[0][1] == "{alba pitch 2}".Length &&
+                  s.Hidden[1][0] == line && s.Hidden[1][1] == "storyteller: ".Length && s.IsHidden(tag + 3) && !s.IsHidden(0),
+                "the tags and the 'name: ' of script lines are found to be left unread");
+            Check(s.At(1).Voice == -1 && s.At(tag).Voice == 0 && s.At(tag).Pitch == 2 && s.At(text.IndexOf("Hello", StringComparison.Ordinal) + 2).Pitch == 2 &&
+                  s.At(line).Voice == 3 && s.At(text.Length - 1).Voice == 3 && !s.At(text.Length - 1).Pitch.HasValue,
+                "reading from a place: the last tag or script line before it applies (from a tag itself: that tag)");
+            Check(s.At(tag).Bookmark() == "mv:pitch=2" && new ScriptPiece().Bookmark() == "mv:" &&
+                  new ScriptPiece { Speed = 120, Pitch = -2, Volume = 80 }.Bookmark() == "mv:speed=120;pitch=-2;volume=80",
+                "each piece's bookmark for the engine (mv:speed=...;pitch=...;volume=...)");
+        }
+
         public static int Run(string folder)
         {
             Directory.CreateDirectory(folder);
@@ -4041,6 +4334,7 @@ namespace ModernVoicesReader
                 Check(Cleaner.SentenceStart(two, 30) == 21 && Cleaner.SentenceStart(two, 5) == 0 && Cleaner.SentenceStart(two, 21) == 21,
                     "a sentence's start is found from a place in it");
                 Check(MainForm.Clock(75) == "1:15" && MainForm.Clock(3725) == "1:02:05", "times are shown as m:ss and h:mm:ss");
+                ScriptChecks();
 
                 // Files: plain text however it is stored, a Word document, a web page.
                 string made = Path.Combine(folder, "files");
