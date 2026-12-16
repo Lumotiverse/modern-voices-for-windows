@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.7.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.8.0")]
 
 namespace ModernVoicesReader
 {
@@ -1346,7 +1346,7 @@ namespace ModernVoicesReader
         public bool Preload = true;          // (0.26.2) voices a text's tags name are loaded in the background before they speak
         public bool ScriptNames = true;      // (0.26.5) "alba: text" (a voice's name and a colon) reads the line in that voice
         public bool ScriptNicknames = true;  // (0.26.5) the same with a nickname
-        public string TagColour = "green";   // (0.26.6) voice tags' colour in the box: "green" (as the progress bar), "grey" or "#rrggbb"
+        public string TagColour = "green";   // (0.26.6) voice tags' colour in the box: "green" (#03F20F since 0.26.8), "grey" or "#rrggbb"
     }
 
     // (0.26.5) The voice list: also says when a name in it was chosen though it was already the one chosen (Windows sends
@@ -1479,7 +1479,7 @@ namespace ModernVoicesReader
         // box's background, so the lines and wrapping are exactly Windows'. Letters selected are left as they are (the
         // selection's colours show). Drawn after each paint, and again after typing (which Windows draws without one).
         public List<int[]> Tags = new List<int[]>();
-        public Color TagColour = Color.FromArgb(6, 176, 37);
+        public Color TagColour = Color.FromArgb(3, 242, 15);
         public int TagLettersDrawn;      // (for the build's test) letters drawn the last time
         public void PaintTags()
         {
@@ -2022,7 +2022,7 @@ namespace ModernVoicesReader
 
         // ---- solid play, pause, stop and "from the start" (0.19.3: drawn, filled, in place of the font's outlines)
         Dictionary<Button, string> shapes = new Dictionary<Button, string>();
-        public static readonly Color PlayGreen = Color.FromArgb(6, 176, 37), StopRed = Color.FromArgb(232, 17, 35);
+        public static readonly Color PlayGreen = Color.FromArgb(6, 176, 37), StopRed = Color.FromArgb(224, 0, 0);       // (0.26.8, his values: stop #E00000)
         void Solid(Button b, string shape)
         {
             if (!symbols) { return; }      // (words, where Windows has no symbol font: as before)
@@ -3127,8 +3127,33 @@ namespace ModernVoicesReader
         Timer statusTimer;
         DateTime statusAt;
         const double StatusSeconds = 5.0, StatusFade = 0.6;
+        // (0.26.8, his ask) While reading, the bottom line names the voice speaking, changing as each voice takes over; it
+        // stays (no fading) until the reading ends. Another message meanwhile shows for its five seconds, then the voice again.
+        string speakingName;
+        bool statusShowsVoice;
+        public List<string> VoicesNamed = new List<string>();     // (for the build's test) each "Speaking: ..." shown
+        void ShowSpeaking(string name)
+        {
+            speakingName = name;
+            if (statusShowsVoice || statusLabel.Text.Length == 0) { PutSpeaking(); }
+        }
+        void PutSpeaking()
+        {
+            Palette p = Theme.Get(Theme.IsDark());
+            statusLabel.ForeColor = p.Muted;
+            statusLabel.Text = "Speaking: " + speakingName;
+            statusShowsVoice = true;
+            if (VoicesNamed.Count == 0 || VoicesNamed[VoicesNamed.Count - 1] != statusLabel.Text) { VoicesNamed.Add(statusLabel.Text); }
+            if (statusTimer != null) { statusTimer.Stop(); }
+        }
+        void SpeakingEnded()
+        {
+            speakingName = null;
+            if (statusShowsVoice) { statusLabel.Text = ""; statusShowsVoice = false; }
+        }
         void Status(string text)
         {
+            statusShowsVoice = false;
             Palette p = Theme.Get(Theme.IsDark());
             statusLabel.ForeColor = p.Muted;
             statusLabel.Text = text;
@@ -3151,6 +3176,7 @@ namespace ModernVoicesReader
             {
                 statusLabel.Text = ""; statusLabel.ForeColor = p.Muted;
                 if (statusTimer != null) { statusTimer.Stop(); }
+                if (speakingName != null && mode != Mode.Stopped) { PutSpeaking(); }
                 return;
             }
             statusLabel.ForeColor = Color.FromArgb(
@@ -3280,6 +3306,7 @@ namespace ModernVoicesReader
             string heard;
             currentPrompt = SayPiece(synth, prepared, s, 100, out heard);
             VoicesHeard.Add(heard);
+            ShowSpeaking(s.Voice.Name);
         }
 
         // (0.26.4, stage 4) One piece said by this speech object (the Reader's, or Save as audio's): its voice, the Reader's
@@ -3343,8 +3370,9 @@ namespace ModernVoicesReader
             if (v == "grey" || v == "gray") { return Theme.Get(dark).Muted; }
             Color custom;
             if (TryColour(v, out custom)) { return custom; }
-            return Color.FromArgb(6, 176, 37);
+            return TagGreen;
         }
+        public static readonly Color TagGreen = Color.FromArgb(3, 242, 15);      // (0.26.8, his value: #03F20F)
         public static bool TryColour(string text, out Color colour)
         {
             colour = Color.Empty;
@@ -3458,6 +3486,7 @@ namespace ModernVoicesReader
             catch (Exception) { }
             mode = Mode.Stopped;
             box.ReadOnly = false;
+            SpeakingEnded();
             UpdateButtons();
         }
 
@@ -3510,6 +3539,7 @@ namespace ModernVoicesReader
             }
             // The end of the text: next time from its start.
             mode = Mode.Stopped;
+            SpeakingEnded();
             box.ReadOnly = false;
             position = 0;
             finished = problem == null;      // (the bar stays empty until reading starts again or the text changes)
@@ -5078,9 +5108,15 @@ namespace ModernVoicesReader
                         form.TestHeard();
                         form.TestPreloaded();
                         form.Misplaced = 0; form.Refound = 0;
+                        form.TestStatus("");
+                        form.VoicesNamed.Clear();
                         form.Play();
                         WaitWhile(delegate { return form.Reading; }, 120);
                         string heard = form.TestHeard();
+                        // (0.26.8, his ask) The bottom line named each voice as it took over; "Finished." at the end.
+                        string named = string.Join(" | ", form.VoicesNamed.ToArray());
+                        Check(named == "Speaking: " + form.TestVoiceName(0) + " | Speaking: " + form.TestVoiceName(1) + " | Speaking: " + form.TestVoiceName(0) && form.StatusText == "Finished.",
+                            "while reading, the bottom line names the voice speaking, changing with each voice (" + named + "), then says Finished");
                         log.AppendLine("two voices, heard: " + heard + "; words found by looking: " + form.Refound);
                         Check(heard == form.TestVoiceName(0) + " | " + form.TestVoiceName(1) + " mv:speed=150;pitch=-2;pause=sentence | " + form.TestVoiceName(0) + " mv:pause=sentence" &&
                               form.FirstWord == "The" && form.LastWord.StartsWith("first", StringComparison.Ordinal) && form.Misplaced == 0 && !form.Reading,
@@ -5186,10 +5222,10 @@ namespace ModernVoicesReader
                         string badShown = form.TestTagsShown("nonsense");
                         log.AppendLine("tags shown: " + greenShown + " / " + greyShown + " / " + whiteShown + " / " + shortHex + " / " + badShown);
                         string tagsAt = "0+" + tagOpen.Length + " " + colouredText.IndexOf(a + ":", StringComparison.Ordinal) + "+";
-                        Check(greenShown.StartsWith(tagsAt, StringComparison.Ordinal) && greenShown.Contains("; #06B025; ") && !greenShown.EndsWith("; 0 letters", StringComparison.Ordinal),
+                        Check(greenShown.StartsWith(tagsAt, StringComparison.Ordinal) && greenShown.Contains("; #03F20F; ") && !greenShown.EndsWith("; 0 letters", StringComparison.Ordinal),
                             "voice tags and script lines' names are drawn in green in the box (" + greenShown + ")");
                         Check(greyShown.Contains("; " + ColorTranslator.ToHtml(Theme.Get(Theme.IsDark()).Muted) + "; ") && whiteShown.Contains("; #FFFFFF; ") &&
-                              shortHex.Contains("; #AABBCC; ") && badShown.Contains("; #06B025; "),
+                              shortHex.Contains("; #AABBCC; ") && badShown.Contains("; #03F20F; "),
                             "the tags' colour: grey, a #colour of your own (#ffffff, #abc), anything else green");
                         form.TestCopied(colouredText);
                         string copiedTags = form.TestTagsShown("green");

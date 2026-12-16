@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.7.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.8.0")]
 
 namespace ModernVoicesConfig
 {
@@ -2268,6 +2268,8 @@ namespace ModernVoicesConfig
 
     public class ConfigForm : Form
     {
+        // (0.26.8, his ask) Play and stop as the Reader has them: the Voice Modifier's Play/Stop button, and the selected row's.
+        public static readonly Color PlayGreen = Color.FromArgb(6, 176, 37), StopRed = Color.FromArgb(224, 0, 0);
         // What the window knows.
         public List<Entry> CatalogueList;
         public Dictionary<string, Entry> ByKey = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
@@ -2809,7 +2811,8 @@ namespace ModernVoicesConfig
             // The Voice manager's list larger still (0.18.16), and its speakers (Segoe MDL2 Assets, as Windows 10 has it).
             voiceListFont = new Font("Segoe UI", 12f);
             symbolFont = new Font("Segoe MDL2 Assets", 11f);
-            HeadingFont = new Font("Segoe UI", 12f, FontStyle.Bold);      // (the sections' headings, 0.18.22)
+            HeadingFont = new Font("Segoe UI", 12f, FontStyle.Bold);
+            SectionFont = new Font("Segoe UI", 11f, FontStyle.Bold);       // (0.26.8) Settings' Voices and Reader      // (the sections' headings, 0.18.22)
             StatusFont = new Font("Segoe UI", 11f);                       // (the message at the bottom: 11 pt since 0.18.22; 12 in 0.19.5 only)
             tips.AutoPopDelay = 20000;
 
@@ -3638,6 +3641,12 @@ namespace ModernVoicesConfig
             PreviewButtons.Controls.Add(PreviewUp); PreviewButtons.Controls.Add(PreviewPlay); PreviewButtons.Controls.Add(PreviewDown);
             PreviewUp.Click += delegate { StepInstalled(-1); };
             PreviewPlay.Click += delegate { PlayOrStopPreview(); };
+            // (0.26.8, his ask) Drawn as the Reader's: a green triangle, a red square while it speaks.
+            if (PreviewPlay.Tag == null)
+            {
+                PreviewPlay.Text = "";
+                PreviewPlay.Paint += delegate(object sender, PaintEventArgs e) { DrawSpeaker(e.Graphics, PreviewPlay.ClientRectangle, PreviewTalking, PreviewTalking ? StopRed : PlayGreen); };
+            }
             PreviewDown.Click += delegate { StepInstalled(1); };
             PreviewRow.Controls.Add(PreviewBox, 0, 0); PreviewRow.Controls.Add(PreviewButtons, 1, 0);
             EventHandler placeButtons = delegate { PlacePreviewButtons(); };
@@ -4888,19 +4897,34 @@ namespace ModernVoicesConfig
         public TextBox TagHexBox;
         public ComboBox SaveTextBox;
         public Button ResetNoticesButton, LogFolderButton;
+        Font SectionFont;
+        public Label ResetNoticesNote;
         public Label SettingsTitle;
         bool settingsReady, settingsFilling;
 
-        CheckBox SettingBox(TableLayoutPanel frame, string text, string note)
+        // (0.26.8, his ask) More room between settings (a tick's top margin 16, was 8). With `side`: that button at the right
+        // of the tick and its note, on their rows (vertically centred).
+        CheckBox SettingBox(TableLayoutPanel frame, string text, string note, Button side = null)
         {
             CheckBox box = new CheckBox();
             box.Text = text; box.AutoSize = true; box.Anchor = AnchorStyles.Left;
-            box.Margin = new Padding(3, Px(8), 3, 0);
-            Row(frame, box);
-            if (note != null) { SettingNote(frame, note); }
+            box.Margin = new Padding(3, Px(16), 3, 0);
+            TableLayoutPanel into = frame;
+            if (side != null)
+            {
+                TableLayoutPanel line = Line("fill", "auto");
+                TableLayoutPanel stack = new TableLayoutPanel();
+                stack.ColumnCount = 1; stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+                stack.AutoSize = true; stack.AutoSizeMode = AutoSizeMode.GrowAndShrink; stack.Dock = DockStyle.Fill; stack.Margin = new Padding(0);
+                side.Anchor = AnchorStyles.Right; side.Margin = new Padding(Px(12), Px(16), 3, 0);
+                line.Controls.Add(stack, 0, 0); line.Controls.Add(side, 1, 0);
+                Row(frame, line);
+                into = stack;
+            }
+            Row(into, box);
+            if (note != null) { SettingNote(into, note); }
             return box;
         }
-        // A grey note under a setting, its words starting where the setting's own words do.
         void SettingNote(TableLayoutPanel frame, string note)
         {
             Label words = Words(note, true);
@@ -4912,6 +4936,7 @@ namespace ModernVoicesConfig
             TableLayoutPanel frame = Frame();
             frame.Margin = new Padding(frame.Margin.Left, Px(10), frame.Margin.Right, frame.Margin.Bottom);
             Label heading = Words(title, false, true);
+            heading.Font = SectionFont;      // (0.26.8, his ask: larger)
             Row(frame, heading);
             Row(page, frame);
             return frame;
@@ -4928,11 +4953,9 @@ namespace ModernVoicesConfig
             LegacyBox = SettingBox(voices, "Use legacy voice generation",
                 "Use sherpa-onnx if voices sound strange or won't speak with MV-Speech. Programs that are already open, this one " +
                 "included, change over when they are next started.");
-            VerboseBox = SettingBox(voices, "Detailed engine log",
-                "Writes every line spoken into the engine's log, to help track down a problem. Leave it off normally: the log grows quickly.");
             LogFolderButton = Btn("Open log folder");
-            LogFolderButton.Margin = new Padding(Px(20), Px(6), 3, Px(2));
-            Row(voices, LogFolderButton);
+            VerboseBox = SettingBox(voices, "Detailed engine log",
+                "Writes every line spoken into the engine's log, to help track down a problem. Leave it off normally: the log grows quickly.", LogFolderButton);
 
             TableLayoutPanel reader = SettingsSection(page, "Reader");
             CloseToTrayBox = SettingBox(reader, "Close to tray",
@@ -4949,13 +4972,14 @@ namespace ModernVoicesConfig
             // (0.26.6, his ask) The colour tags and script lines' names are shown in: green (as the Reader's progress bar),
             // grey, or a colour of your own (#rrggbb).
             TableLayoutPanel tagLine = Line("auto", "auto", "auto", "fill");
-            tagLine.Margin = new Padding(0, Px(10), 0, 0);
+            tagLine.Margin = new Padding(0, Px(16), 0, 0);
             TagColourBox = new ComboBox();
             TagColourBox.DropDownStyle = ComboBoxStyle.DropDownList; TagColourBox.Anchor = AnchorStyles.Left;
             TagColourBox.Items.AddRange(new object[] { "Green", "Grey", "Custom" });
             TagColourBox.Width = TextRenderer.MeasureText("Custom", Font).Width + SystemInformation.VerticalScrollBarWidth + Px(18);
             TagHexBox = new TextBox();
             TagHexBox.Width = TextRenderer.MeasureText("#DDDDDDD", Font).Width; TagHexBox.Anchor = AnchorStyles.Left; TagHexBox.MaxLength = 7;
+            TagHexBox.Text = "#";
             tagLine.Controls.Add(Beside("Colour of voice tags"), 0, 0); tagLine.Controls.Add(TagColourBox, 1, 0); tagLine.Controls.Add(TagHexBox, 2, 0);
             Row(reader, tagLine);
             SettingNote(reader, "Voice tags and the names starting script lines show in this colour in the Reader, as they aren't read out. " +
@@ -4966,7 +4990,7 @@ namespace ModernVoicesConfig
                 "Turn it off if speech stutters on a slow PC.");
             ScreenWarningBox = SettingBox(reader, "Show the warning before Read screen", null);
             TableLayoutPanel saveLine = Line("auto", "auto", "fill");
-            saveLine.Margin = new Padding(0, Px(10), 0, 0);
+            saveLine.Margin = new Padding(0, Px(16), 0, 0);
             SaveTextBox = new ComboBox();
             SaveTextBox.DropDownStyle = ComboBoxStyle.DropDownList; SaveTextBox.Anchor = AnchorStyles.Left;
             SaveTextBox.Items.AddRange(ReaderSettings.SaveWords);
@@ -4976,10 +5000,15 @@ namespace ModernVoicesConfig
             saveLine.Controls.Add(Beside("When the Reader closes with text in it"), 0, 0); saveLine.Controls.Add(SaveTextBox, 1, 0);
             Row(reader, saveLine);
             SettingNote(reader, "Ask: asks whether to keep the text for next time. Always: keeps it without asking. Never: doesn't keep it.");
+            // (0.26.8, his ask) Its note at the left (where the ticks start), the button at the right, on one row.
             ResetNoticesButton = Btn("Reset all notifications");
-            ResetNoticesButton.Margin = new Padding(3, Px(12), 3, 0);
-            Row(reader, ResetNoticesButton);
-            SettingNote(reader, "Shows again every message you chose not to see again (\"Don't show this again\").");
+            ResetNoticesButton.Anchor = AnchorStyles.Right; ResetNoticesButton.Margin = new Padding(Px(12), 0, 3, 0);
+            ResetNoticesNote = Words("Shows again every message you chose not to see again (\"Don't show this again\").", true);
+            ResetNoticesNote.Dock = DockStyle.None; ResetNoticesNote.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            TableLayoutPanel resetLine = Line("fill", "auto");
+            resetLine.Margin = new Padding(0, Px(16), 0, 0);
+            resetLine.Controls.Add(ResetNoticesNote, 0, 0); resetLine.Controls.Add(ResetNoticesButton, 1, 0);
+            Row(reader, resetLine);
 
             LegacyBox.CheckedChanged += delegate
             {
@@ -5013,14 +5042,44 @@ namespace ModernVoicesConfig
                 if (TagColourBox.SelectedIndex < 2) { SettingSaved(ReaderSettings.Set("TagColour", TagColourBox.SelectedIndex == 0 ? "green" : "grey"), null); return; }
                 string hex = ReaderSettings.HexColour(TagHexBox.Text);
                 if (hex != null) { SettingSaved(ReaderSettings.Set("TagColour", hex), null); }
-                else { TagHexBox.Focus(); StatusLabel.Text = "Type a colour such as #ffffff in the box beside Custom."; }
+                else
+                {
+                    if (TagHexBox.Text.Length == 0) { TagHexBox.Text = "#"; }
+                    TagHexBox.Focus(); TagHexBox.SelectionStart = TagHexBox.TextLength;
+                    StatusLabel.Text = "Type a colour such as #ffffff in the box beside Custom.";
+                }
             };
             TagHexBox.TextChanged += delegate
             {
-                if (settingsFilling || TagColourBox.SelectedIndex != 2) { return; }
+                // (0.26.8, his ask) The '#' always there, then up to six digits or letters a-f.
+                if (!hexTidying)
+                {
+                    string typed = TagHexBox.Text, kept = "";
+                    foreach (char c in typed) { if (Uri.IsHexDigit(c) && kept.Length < 6) { kept += c; } }
+                    string tidy = "#" + kept;
+                    if (tidy != typed)
+                    {
+                        int caret = 1, upTo = Math.Min(typed.Length, TagHexBox.SelectionStart);
+                        for (int k = 0, n = 0; k < upTo; k++) { if (Uri.IsHexDigit(typed[k]) && n < 6) { n++; caret = n + 1; } }
+                        hexTidying = true;
+                        TagHexBox.Text = tidy;
+                        TagHexBox.SelectionStart = Math.Min(tidy.Length, Math.Max(1, caret));
+                        hexTidying = false;
+                    }
+                }
+                if (hexTidying || settingsFilling || TagColourBox.SelectedIndex != 2) { return; }
                 string hex = ReaderSettings.HexColour(TagHexBox.Text);
                 if (hex != null) { SettingSaved(ReaderSettings.Set("TagColour", hex), null); }
             };
+            // (0.26.8, his ask) Enter, or a click anywhere else, leaves the box; leaving it applies what was typed (a colour
+            // not finished: the one saved comes back).
+            TagHexBox.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; ActiveControl = null; }
+            };
+            TagHexBox.Leave += delegate { ApplyTagHex(); };
+            tab.MouseDown += delegate { if (TagHexBox.Focused) { ActiveControl = null; } };
+            LeaveHexOnClick(tab);
             ReaderFlag(ScreenWarningBox, "ScreenWarningOff", true);
             SaveTextBox.SelectedIndexChanged += delegate
             {
@@ -5039,6 +5098,34 @@ namespace ModernVoicesConfig
             UpdateSettings();
         }
 
+        bool hexTidying;
+        // (0.26.8) The custom colour as typed, applied (saved) or, if it isn't a whole colour, put back as saved.
+        public void ApplyTagHex()
+        {
+            if (settingsFilling || TagColourBox.SelectedIndex != 2) { return; }
+            string hex = ReaderSettings.HexColour(TagHexBox.Text);
+            if (hex != null)
+            {
+                SettingSaved(ReaderSettings.Set("TagColour", hex), "Voice tags are shown in " + hex + ".");
+                if (TagHexBox.Text != hex) { hexTidying = true; TagHexBox.Text = hex; hexTidying = false; }
+                return;
+            }
+            string saved = ReaderSettings.HexColour(ReaderSettings.Text("TagColour", "green"));
+            StatusLabel.Text = "That colour isn't complete: type # and six digits or letters a-f, such as #ffffff.";
+            hexTidying = true; TagHexBox.Text = saved ?? "#"; hexTidying = false;
+            if (saved == null) { TagColourBox.SelectedIndex = ReaderSettings.Text("TagColour", "green") == "grey" ? 1 : 0; }
+        }
+        // A click on the page's background, its words or frames (things that can't take the focus) while typing a colour:
+        // the box is left, as a click on anything else leaves it.
+        void LeaveHexOnClick(Control under)
+        {
+            foreach (Control c in under.Controls)
+            {
+                if (c is TextBoxBase || c is ComboBox || c is ButtonBase || c is ListView || c is ScrollBar || c is TrackBar) { continue; }
+                c.MouseDown += delegate { if (TagHexBox.Focused) { ActiveControl = null; } };
+                LeaveHexOnClick(c);
+            }
+        }
         // A tick box for one of the Reader's true/false settings (turnedOff: ticked means the setting is false,
         // as "Show the message" is TrayNoticeOff false).
         void ReaderFlag(CheckBox box, string name, bool turnedOff)
@@ -5176,7 +5263,12 @@ namespace ModernVoicesConfig
             if (view == InstalledList && e.Item.Tag is InstalledRow)
             {
                 InstalledRow row = (InstalledRow)e.Item.Tag;
-                if (e.ColumnIndex == IconColumn) { DrawSpeaker(e.Graphics, cell, RowSpeaking(row), fore); return; }
+                if (e.ColumnIndex == IconColumn)
+                {
+                    bool says = RowSpeaking(row);
+                    DrawSpeaker(e.Graphics, cell, says, e.Item.Selected ? (says ? StopRed : PlayGreen) : fore);
+                    return;
+                }
                 if (e.ColumnIndex == DefaultColumn) { DrawDot(e.Graphics, cell, row.IsDefault, fore); return; }
                 if (e.ColumnIndex == NickColumn && e.SubItem.Text.Length == 0 && row.Entry != null)
                 {
@@ -6204,7 +6296,7 @@ namespace ModernVoicesConfig
             HearButton.Text = on && talking != null && talking.StartsWith("hear:", StringComparison.Ordinal) ? "Stop" : "Hear it";
             if (PreviewPlay != null)
             {
-                if (PreviewPlay.Tag == null) { PreviewPlay.Text = on ? "\uE71A" : "\uE768"; } else { PreviewPlay.Text = on ? "Stop" : "Play"; }
+                if (PreviewPlay.Tag == null) { PreviewPlay.Invalidate(); } else { PreviewPlay.Text = on ? "Stop" : "Play"; }
                 tips.SetToolTip(PreviewPlay, on ? "Stop the preview" : "Play the preview with the selected voice (press again to stop)");
             }
             UpdateStepButtons();
@@ -8088,6 +8180,19 @@ namespace ModernVoicesConfig
                         ui.ScriptNamesBox.Checked == ReaderSettings.Flag("ScriptNames", true) && ui.ScriptNicknamesBox.Checked == ReaderSettings.Flag("ScriptNicknames", true) &&
                         ui.TagColourBox.SelectedIndex == (ReaderSettings.HexColour(ReaderSettings.Text("TagColour", "green")) != null ? 2 : ReaderSettings.Text("TagColour", "green") == "grey" ? 1 : 0) &&
                         ReaderSettings.HexColour("#FFF") == "#ffffff" && ReaderSettings.HexColour("12ab34") == "#12ab34" && ReaderSettings.HexColour("#12345") == null && ReaderSettings.HexColour("#gggggg") == null;
+                    // (0.26.8, his asks) Open log folder at the right of Detailed engine log; Reset all notifications at the right of
+                    // its note, which starts where the ticks do; the colour box keeps its '#' and only a colour's letters.
+                    Rectangle logTick = ui.VerboseBox.RectangleToScreen(ui.VerboseBox.ClientRectangle), logButton = ui.LogFolderButton.RectangleToScreen(ui.LogFolderButton.ClientRectangle);
+                    Rectangle resetNote = ui.ResetNoticesNote.RectangleToScreen(ui.ResetNoticesNote.ClientRectangle), resetButton = ui.ResetNoticesButton.RectangleToScreen(ui.ResetNoticesButton.ClientRectangle);
+                    int tickLeft = ui.CloseToTrayBox.PointToScreen(Point.Empty).X;
+                    bool logBeside = logButton.Left > logTick.Right && logButton.Top < logTick.Bottom + ui.VerboseBox.Height * 3 && logButton.Bottom > logTick.Top;
+                    bool resetBeside = resetButton.Left >= resetNote.Right && resetButton.Top < resetNote.Bottom && resetButton.Bottom > resetNote.Top && Math.Abs(resetNote.Left - tickLeft) <= 3;
+                    string hexWas = ui.TagHexBox.Text;
+                    ui.TagHexBox.Text = "ab12cd"; string hexA = ui.TagHexBox.Text;
+                    ui.TagHexBox.Text = "zz#1g2"; string hexB = ui.TagHexBox.Text;
+                    ui.TagHexBox.Text = hexWas;
+                    Check(logBeside && resetBeside && hexA == "#ab12cd" && hexB == "#12", "Settings: Open log folder at the right of Detailed engine log (" + logBeside + "); Reset all notifications at the right of its note, " +
+                        "the note where the ticks start (" + resetBeside + "); the colour box keeps its # (" + hexA + ", " + hexB + ")");
                     ui.SettingsButton.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(ui.SettingsButton, new object[] { EventArgs.Empty });
                     Settle(50);
                     Check(opened && noTabLit && filled && ui.PageIndex == settingsFrom, "the cog opens Settings (no tab lit, its values read from the files) and goes back to the tab that was open");
