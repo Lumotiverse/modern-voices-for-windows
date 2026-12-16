@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.26.18
+Modern Voices (for Windows) 0.26.19
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -188,7 +188,9 @@ On the Speed & Pauses tab, for every voice:
                   whole sentence in one go where it pauses cleanly at each comma, and puts the pause
                   there; where it doesn't, it says each part separately, which can make the
                   intonation a little more broken up. An ellipsis (... or …) pauses three times
-                  as long as a comma (600 ms at the default) and does not end the sentence.
+                  as long as a comma (600 ms at the default) and does not end the sentence. A ? or !
+                  with no space after it ("Who did this?Come on") keeps its intonation but gets the
+                  comma's pause, not a sentence's.
 
 Advanced settings, at the bottom of the tab: Rhythm and Expression (one "Voice variation" before
 0.22.0; an old setting carries over to both). The voices are made fresh each time they speak, with a

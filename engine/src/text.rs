@@ -500,6 +500,18 @@ pub fn clauses(text: &[u16], from: usize, to: usize) -> Vec<(usize, usize)> {
             }
             i = j;
             continue;
+        } else if matches!(c, '?' | '!') && i > from && char_of(text[i - 1]).is_alphabetic() {
+            // (0.26.18, his ask) A ? or ! with no space after it, straight on to a word ("who did this?Come on"): said
+            // with its own intonation, but with the comma's pause after it, not a sentence's (with a space, it ends the
+            // sentence as before: `sentences`).
+            let mut j = i + 1;
+            while j < to && (matches!(char_of(text[j]), '?' | '!') || is_closing(text[j])) { j += 1; }
+            if j < to && char_of(text[j]).is_alphabetic() && text[start..j].iter().any(|&u| is_wordy(u)) {
+                found.push((start, j));
+                start = j;
+            }
+            i = j;
+            continue;
         } else if matches!(c, '.' | '\u{2026}') && ellipsis_at(text, i) > 0 {
             // (0.22.1) After an ellipsis (and its closing quotes), when more follows: "Wait... what", "wait...what".
             let mut j = (i + ellipsis_at(text, i)).min(to);
@@ -1940,6 +1952,12 @@ mod tests {
         let s = "He said \"no,\"";
         let t = utf16(s);
         assert_eq!(clauses(&t, 0, t.len()).len(), 1);
+        // (0.26.18) With a space after it, ? still ends the sentence; with none, it doesn't (a clause does instead).
+        let q = "Who did this? Come on. Who did this?Come on.";
+        let w = utf16(q);
+        assert_eq!(texts(q, &sentences(&w)), ["Who did this?", "Come on.", "Who did this?Come on."]);
+        let (a, b) = sentences(&w)[2];
+        assert_eq!(texts(q, &clauses(&w, a, b)), ["Who did this?", "Come on."]);
     }
 
     #[test]
@@ -1954,6 +1972,11 @@ mod tests {
         assert_eq!(go("\"Yes, sir,\""), ("\"Yes, sir.\"".to_string(), vec![Break::Comma]));
         assert_eq!(go("Wait... what... no."), ("Wait, what, no.".to_string(), vec![Break::Ellipsis, Break::Ellipsis]));
         assert_eq!(go("No breaks here."), ("No breaks here.".to_string(), vec![]));
+        // (0.26.18, his ask) ? or ! straight on to a word: its own intonation, the comma's pause.
+        assert_eq!(go("Who did this?Come on, admit it."), ("Who did this? Come on, admit it.".to_string(), vec![Break::Comma, Break::Comma]));
+        assert_eq!(go("Stop!\"No,\" he said."), ("Stop!\" No,\" he said.".to_string(), vec![Break::Comma, Break::Comma]));
+        assert_eq!(go("Really?!Yes."), ("Really?! Yes.".to_string(), vec![Break::Comma]));
+        assert_eq!(go("Who? 5?3 a?"), ("Who? 5?3 a?".to_string(), vec![]));
     }
 
     #[test]
