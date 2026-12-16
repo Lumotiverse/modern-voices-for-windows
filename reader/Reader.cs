@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.13.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.14.0")]
 
 namespace ModernVoicesReader
 {
@@ -3177,12 +3177,13 @@ namespace ModernVoicesReader
         string speakingName;
         bool statusShowsVoice;
         // (0.26.13, his ask) Until a piece's first word is heard (the voice loading, the model's first run), the line says
-        // "Generating voice..." instead: at once when reading starts; for a later voice only if its wait goes on (so quick
-        // changes of voice don't flicker).
+        // "Generating voice..." instead, only once the wait goes on (0.26.14, his note: a voice not yet loaded, e.g. the
+        // Reader opened with saved text starting with a tag): after 250 ms for the first piece (the line empty until then),
+        // 500 ms for a later voice (the last voice stays named meanwhile), so a quick start doesn't flicker.
         public const string GeneratingText = "Generating voice...";
         bool voiceWaiting, wordHeard;
         Timer waitTimer;
-        const int LaterWaitMs = 500;
+        const int FirstWaitMs = 250, LaterWaitMs = 500;
         public List<string> VoicesNamed = new List<string>();     // (for the build's test) each "Speaking: ..." shown
         void ShowSpeaking(string name)
         {
@@ -3205,7 +3206,6 @@ namespace ModernVoicesReader
             if (waitTimer == null)
             {
                 waitTimer = new Timer();
-                waitTimer.Interval = LaterWaitMs;
                 waitTimer.Tick += delegate
                 {
                     waitTimer.Stop();
@@ -3213,16 +3213,10 @@ namespace ModernVoicesReader
                 };
             }
             waitTimer.Stop();
-            if (first)
-            {
-                voiceWaiting = true;
-                ShowSpeaking(name);
-            }
-            else
-            {
-                speakingName = speakingName ?? name;      // (the last voice stays named until the new one speaks)
-                waitTimer.Start();
-            }
+            if (first) { speakingName = name; }
+            else { speakingName = speakingName ?? name; }      // (the last voice stays named until the new one speaks)
+            waitTimer.Interval = first ? FirstWaitMs : LaterWaitMs;
+            waitTimer.Start();
             nextVoiceName = name;
         }
         string nextVoiceName;
@@ -5238,8 +5232,8 @@ namespace ModernVoicesReader
                         string heard = form.TestHeard();
                         // (0.26.8, his ask) The bottom line named each voice as it took over; "Finished." at the end.
                         string named = string.Join(" | ", form.VoicesNamed.ToArray());
-                        // (0.26.13) Until the first word: "Generating voice..." (a quick start may already name the voice).
-                        Check((lineAtStart == MainForm.GeneratingText || lineAtStart == "Speaking: " + form.TestVoiceName(0)) &&
+                        // (0.26.14) Just after Play: empty, "Generating voice..." (a long wait) or already the voice's name.
+                        Check((lineAtStart == "" || lineAtStart == MainForm.GeneratingText || lineAtStart == "Speaking: " + form.TestVoiceName(0)) &&
                               named == "Speaking: " + form.TestVoiceName(0) + " | Speaking: " + form.TestVoiceName(1) + " | Speaking: " + form.TestVoiceName(0) && form.StatusText == "Finished.",
                             "while reading, the bottom line says Generating voice... then names the voice speaking ('" + lineAtStart + "'), changing with each voice (" + named + "), then says Finished");
                         log.AppendLine("two voices, heard: " + heard + "; words found by looking: " + form.Refound);

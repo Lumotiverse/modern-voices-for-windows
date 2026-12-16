@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.13.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.14.0")]
 
 namespace ModernVoicesConfig
 {
