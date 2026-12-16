@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.14.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.15.0")]
 
 namespace ModernVoicesReader
 {
@@ -3182,6 +3182,12 @@ namespace ModernVoicesReader
         // 500 ms for a later voice (the last voice stays named meanwhile), so a quick start doesn't flicker.
         public const string GeneratingText = "Generating voice...";
         bool voiceWaiting, wordHeard;
+        // (0.26.15, his find) A voice not yet loaded in this Reader is loaded by SelectVoice on this (the window's) thread, so
+        // the window can't redraw meanwhile and the timer above never got its turn: for such a voice the message is drawn
+        // at once, before the load. Loaded: the voices this Reader has spoken with or loaded ahead.
+        readonly HashSet<string> loadedVoices = new HashSet<string>();
+        bool IsLoaded(string spoken) { lock (loadedVoices) { return loadedVoices.Contains(spoken); } }
+        void MarkLoaded(string spoken) { lock (loadedVoices) { loadedVoices.Add(spoken); } }
         Timer waitTimer;
         const int FirstWaitMs = 250, LaterWaitMs = 500;
         public List<string> VoicesNamed = new List<string>();     // (for the build's test) each "Speaking: ..." shown
@@ -3353,7 +3359,7 @@ namespace ModernVoicesReader
                         foreach (string name in names)
                         {
                             if (run != preloadRun) { break; }
-                            try { warm.SelectVoice(name); warm.Speak("Hi."); lock (Preloaded) { Preloaded.Add(name); } }
+                            try { warm.SelectVoice(name); warm.Speak("Hi."); MarkLoaded(name); lock (Preloaded) { Preloaded.Add(name); } }
                             catch (Exception) { }
                         }
                     }
@@ -3389,7 +3395,14 @@ namespace ModernVoicesReader
             Segment s = segments[segmentAt];
             spokenFrom = s.From;
             string heard;
+            if (s.Voice.Ours && !IsLoaded(s.Voice.Spoken))
+            {
+                voiceWaiting = true;
+                if (speakingName == null) { speakingName = s.Voice.Name; }
+                if (statusShowsVoice || statusLabel.Text.Length == 0) { PutSpeaking(); statusLabel.Refresh(); }
+            }
             currentPrompt = SayPiece(synth, prepared, s, 100, out heard);
+            MarkLoaded(s.Voice.Spoken);
             VoicesHeard.Add(heard);
             AwaitVoice(s.Voice.Name, first);
         }
