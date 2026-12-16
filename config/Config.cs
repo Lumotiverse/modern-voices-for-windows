@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.8.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.9.0")]
 
 namespace ModernVoicesConfig
 {
@@ -184,6 +184,18 @@ namespace ModernVoicesConfig
         {
             object value;
             return Load().TryGetValue(name, out value) && value is bool ? (bool)value : otherwise;
+        }
+
+        // (0.26.9) A setting that is a list of texts (none when it isn't set).
+        public static List<string> Texts(string name)
+        {
+            List<string> all = new List<string>();
+            object value;
+            if (Load().TryGetValue(name, out value) && value is System.Collections.IEnumerable && !(value is string))
+            {
+                foreach (object o in (System.Collections.IEnumerable)value) { if (o is string) { all.Add((string)o); } }
+            }
+            return all;
         }
 
         // (0.26.6) A setting that is text (otherwise when it isn't set).
@@ -4895,6 +4907,7 @@ namespace ModernVoicesConfig
         public CheckBox LegacyBox, VerboseBox, CloseToTrayBox, TrayNoticeBox, ScreenWarningBox, AutoReadBox, TidyBox, PreloadBox, ScriptNamesBox, ScriptNicknamesBox;
         public ComboBox TagColourBox;
         public TextBox TagHexBox;
+        public Button TagAddButton, TagRemoveButton;        // (0.26.9) + and - for the custom colours kept
         public ComboBox SaveTextBox;
         public Button ResetNoticesButton, LogFolderButton;
         Font SectionFont;
@@ -4975,15 +4988,30 @@ namespace ModernVoicesConfig
             tagLine.Margin = new Padding(0, Px(16), 0, 0);
             TagColourBox = new ComboBox();
             TagColourBox.DropDownStyle = ComboBoxStyle.DropDownList; TagColourBox.Anchor = AnchorStyles.Left;
-            TagColourBox.Items.AddRange(new object[] { "Green", "Grey", "Custom" });
-            TagColourBox.Width = TextRenderer.MeasureText("Custom", Font).Width + SystemInformation.VerticalScrollBarWidth + Px(18);
+            // (0.26.9, his ask) Green, Grey, then each colour of his own kept (added with +, removed with -).
+            TagColourBox.Items.AddRange(new object[] { "Green", "Grey" });
+            TagColourBox.Width = TextRenderer.MeasureText("#DDDDDD", Font).Width + SystemInformation.VerticalScrollBarWidth + Px(18);
             TagHexBox = new TextBox();
             TagHexBox.Width = TextRenderer.MeasureText("#DDDDDDD", Font).Width; TagHexBox.Anchor = AnchorStyles.Left; TagHexBox.MaxLength = 7;
             TagHexBox.Text = "#";
+            TagAddButton = Btn("+"); TagRemoveButton = Btn("\u2212");
+            foreach (Button b in new Button[] { TagAddButton, TagRemoveButton })
+            {
+                b.AutoSize = false; b.Size = new Size(Px(30), TagHexBox.PreferredHeight + Px(4)); b.Anchor = AnchorStyles.Left; b.Margin = new Padding(Px(4), 0, 0, 0);
+            }
+            tips.SetToolTip(TagAddButton, "Keep the colour typed in the box as one of yours");
+            tips.SetToolTip(TagRemoveButton, "Remove the colour chosen (Green and Grey can't be removed)");
+            tagLine.ColumnCount = 6; tagLine.ColumnStyles.Clear();
+            foreach (string kind in new string[] { "auto", "auto", "auto", "auto", "auto", "fill" })
+            {
+                tagLine.ColumnStyles.Add(kind == "fill" ? new ColumnStyle(SizeType.Percent, 100f) : new ColumnStyle(SizeType.AutoSize));
+            }
             tagLine.Controls.Add(Beside("Colour of voice tags"), 0, 0); tagLine.Controls.Add(TagColourBox, 1, 0); tagLine.Controls.Add(TagHexBox, 2, 0);
+            tagLine.Controls.Add(TagAddButton, 3, 0); tagLine.Controls.Add(TagRemoveButton, 4, 0);
             Row(reader, tagLine);
             SettingNote(reader, "Voice tags and the names starting script lines show in this colour in the Reader, as they aren't read out. " +
-                "Custom: type a colour as # and six digits or letters, such as #ffffff (white).");
+                "To add your own: type it after the # as six digits or letters a-f (such as ffffff, white) and press +. " +
+                "Choose one of yours and press \u2212 to remove it.");
             // (0.26.2, his ask) The Reader's loading ahead can be switched off. (0.26.3, his wording.)
             PreloadBox = SettingBox(reader, "Preload voices into reader buffer",
                 "When a text changes voices, gets the next voices ready in the background so each starts without a wait. " +
@@ -5038,17 +5066,12 @@ namespace ModernVoicesConfig
             TagColourBox.SelectedIndexChanged += delegate
             {
                 if (settingsFilling || TagColourBox.SelectedIndex < 0) { return; }
-                TagHexBox.Enabled = TagColourBox.SelectedIndex == 2;
-                if (TagColourBox.SelectedIndex < 2) { SettingSaved(ReaderSettings.Set("TagColour", TagColourBox.SelectedIndex == 0 ? "green" : "grey"), null); return; }
-                string hex = ReaderSettings.HexColour(TagHexBox.Text);
-                if (hex != null) { SettingSaved(ReaderSettings.Set("TagColour", hex), null); }
-                else
-                {
-                    if (TagHexBox.Text.Length == 0) { TagHexBox.Text = "#"; }
-                    TagHexBox.Focus(); TagHexBox.SelectionStart = TagHexBox.TextLength;
-                    StatusLabel.Text = "Type a colour such as #ffffff in the box beside Custom.";
-                }
+                string chosen = TagChoice();
+                SettingSaved(ReaderSettings.Set("TagColour", chosen), null);
+                ShowTagChoice();
             };
+            TagAddButton.Click += delegate { AddTagColour(); };
+            TagRemoveButton.Click += delegate { RemoveTagColour(); };
             TagHexBox.TextChanged += delegate
             {
                 // (0.26.8, his ask) The '#' always there, then up to six digits or letters a-f.
@@ -5067,9 +5090,6 @@ namespace ModernVoicesConfig
                         hexTidying = false;
                     }
                 }
-                if (hexTidying || settingsFilling || TagColourBox.SelectedIndex != 2) { return; }
-                string hex = ReaderSettings.HexColour(TagHexBox.Text);
-                if (hex != null) { SettingSaved(ReaderSettings.Set("TagColour", hex), null); }
             };
             // (0.26.8, his ask) Enter, or a click anywhere else, leaves the box; leaving it applies what was typed (a colour
             // not finished: the one saved comes back).
@@ -5077,7 +5097,12 @@ namespace ModernVoicesConfig
             {
                 if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; ActiveControl = null; }
             };
-            TagHexBox.Leave += delegate { ApplyTagHex(); };
+            TagHexBox.Leave += delegate
+            {
+                // (Left by pressing +: + itself keeps what was typed as a new colour, not in place of the one chosen.)
+                if (Control.MouseButtons == MouseButtons.Left && TagAddButton.ClientRectangle.Contains(TagAddButton.PointToClient(Cursor.Position))) { return; }
+                ApplyTagHex();
+            };
             tab.MouseDown += delegate { if (TagHexBox.Focused) { ActiveControl = null; } };
             LeaveHexOnClick(tab);
             ReaderFlag(ScreenWarningBox, "ScreenWarningOff", true);
@@ -5099,21 +5124,82 @@ namespace ModernVoicesConfig
         }
 
         bool hexTidying;
-        // (0.26.8) The custom colour as typed, applied (saved) or, if it isn't a whole colour, put back as saved.
-        public void ApplyTagHex()
+        // (0.26.9) The setting the dropdown's choice stands for: "green", "grey" or a kept "#rrggbb".
+        string TagChoice()
         {
-            if (settingsFilling || TagColourBox.SelectedIndex != 2) { return; }
+            int at = TagColourBox.SelectedIndex;
+            return at <= 0 ? "green" : at == 1 ? "grey" : (string)TagColourBox.Items[at];
+        }
+        // The box shows the colour chosen (just "#" for Green and Grey); - is greyed for Green and Grey.
+        void ShowTagChoice()
+        {
+            int at = TagColourBox.SelectedIndex;
+            hexTidying = true; TagHexBox.Text = at >= 2 ? (string)TagColourBox.Items[at] : "#"; hexTidying = false;
+            TagRemoveButton.Enabled = at >= 2;
+        }
+        List<string> KeptTagColours()
+        {
+            List<string> kept = new List<string>();
+            for (int k = 2; k < TagColourBox.Items.Count; k++) { kept.Add((string)TagColourBox.Items[k]); }
+            return kept;
+        }
+        // Saves the colours kept and the one chosen, and shows them.
+        void SaveTagColours(List<string> kept, string chosen)
+        {
+            Dictionary<string, object> both = new Dictionary<string, object>();
+            both["TagColours"] = kept.ToArray(); both["TagColour"] = chosen;
+            string failed = ReaderSettings.Set(both);
+            UpdateSettings();
+            SettingSaved(failed, null);
+        }
+        // (0.26.9) +: the colour typed kept (if it isn't already) and chosen.
+        public void AddTagColour()
+        {
             string hex = ReaderSettings.HexColour(TagHexBox.Text);
-            if (hex != null)
+            if (hex == null)
             {
-                SettingSaved(ReaderSettings.Set("TagColour", hex), "Voice tags are shown in " + hex + ".");
-                if (TagHexBox.Text != hex) { hexTidying = true; TagHexBox.Text = hex; hexTidying = false; }
+                StatusLabel.Text = "Type a colour after the # first: six digits or letters a-f, such as ffffff.";
+                TagHexBox.Focus(); TagHexBox.SelectionStart = TagHexBox.TextLength;
                 return;
             }
-            string saved = ReaderSettings.HexColour(ReaderSettings.Text("TagColour", "green"));
-            StatusLabel.Text = "That colour isn't complete: type # and six digits or letters a-f, such as #ffffff.";
-            hexTidying = true; TagHexBox.Text = saved ?? "#"; hexTidying = false;
-            if (saved == null) { TagColourBox.SelectedIndex = ReaderSettings.Text("TagColour", "green") == "grey" ? 1 : 0; }
+            List<string> kept = KeptTagColours();
+            if (!kept.Contains(hex)) { kept.Add(hex); }
+            SaveTagColours(kept, hex);
+            StatusLabel.Text = "Voice tags are shown in " + hex + ".";
+        }
+        // (0.26.9) -: the kept colour chosen removed; Green chosen in its place.
+        public void RemoveTagColour()
+        {
+            if (TagColourBox.SelectedIndex < 2) { return; }
+            List<string> kept = KeptTagColours();
+            string gone = (string)TagColourBox.SelectedItem;
+            kept.Remove(gone);
+            SaveTagColours(kept, "green");
+            StatusLabel.Text = gone + " removed; voice tags are green.";
+        }
+        // (0.26.8) Leaving the box (Enter, Escape, a click elsewhere) applies what was typed: (0.26.9) with one of his colours
+        // chosen, that colour is changed to it; with Green or Grey, it is kept as a new one (as + does). A colour not
+        // finished: the box shows the chosen one again.
+        public void ApplyTagHex()
+        {
+            if (settingsFilling) { return; }
+            string typed = TagHexBox.Text.Trim();
+            if (typed == "#" || typed.Length == 0) { ShowTagChoice(); return; }
+            string hex = ReaderSettings.HexColour(typed);
+            int at = TagColourBox.SelectedIndex;
+            if (hex == null)
+            {
+                StatusLabel.Text = "That colour isn't complete: type six digits or letters a-f after the #, such as ffffff.";
+                ShowTagChoice();
+                return;
+            }
+            if (at >= 2 && (string)TagColourBox.Items[at] == hex) { ShowTagChoice(); return; }
+            List<string> kept = KeptTagColours();
+            if (at >= 2) { kept[at - 2] = hex; } else if (!kept.Contains(hex)) { kept.Add(hex); }
+            List<string> once = new List<string>();
+            foreach (string k in kept) { if (!once.Contains(k)) { once.Add(k); } }
+            SaveTagColours(once, hex);
+            StatusLabel.Text = "Voice tags are shown in " + hex + ".";
         }
         // A click on the page's background, its words or frames (things that can't take the focus) while typing a colour:
         // the box is left, as a click on anything else leaves it.
@@ -5161,9 +5247,17 @@ namespace ModernVoicesConfig
                 ScriptNicknamesBox.Checked = ReaderSettings.Flag("ScriptNicknames", true);
                 string tagColour = ReaderSettings.Text("TagColour", "green");
                 string tagHex = ReaderSettings.HexColour(tagColour);
-                TagColourBox.SelectedIndex = tagHex != null ? 2 : tagColour == "grey" ? 1 : 0;
-                if (tagHex != null) { TagHexBox.Text = tagHex; }
-                TagHexBox.Enabled = tagHex != null;
+                TagColourBox.BeginUpdate();
+                while (TagColourBox.Items.Count > 2) { TagColourBox.Items.RemoveAt(2); }
+                foreach (string kept in ReaderSettings.Texts("TagColours"))
+                {
+                    string k = ReaderSettings.HexColour(kept);
+                    if (k != null && !TagColourBox.Items.Contains(k)) { TagColourBox.Items.Add(k); }
+                }
+                if (tagHex != null && !TagColourBox.Items.Contains(tagHex)) { TagColourBox.Items.Add(tagHex); }
+                TagColourBox.EndUpdate();
+                TagColourBox.SelectedIndex = tagHex != null ? TagColourBox.Items.IndexOf(tagHex) : tagColour == "grey" ? 1 : 0;
+                ShowTagChoice();
                 ScreenWarningBox.Checked = !ReaderSettings.Flag("ScreenWarningOff", false);
                 SaveTextBox.SelectedIndex = Array.IndexOf(ReaderSettings.SaveModes, ReaderSettings.SaveMode);
             }
@@ -8178,7 +8272,8 @@ namespace ModernVoicesConfig
                         ui.CloseToTrayBox.Checked == ReaderSettings.Flag("CloseToTray", true) && ui.SaveTextBox.SelectedIndex >= 0 &&
                         ui.PreloadBox.Checked == ReaderSettings.Flag("Preload", true) &&
                         ui.ScriptNamesBox.Checked == ReaderSettings.Flag("ScriptNames", true) && ui.ScriptNicknamesBox.Checked == ReaderSettings.Flag("ScriptNicknames", true) &&
-                        ui.TagColourBox.SelectedIndex == (ReaderSettings.HexColour(ReaderSettings.Text("TagColour", "green")) != null ? 2 : ReaderSettings.Text("TagColour", "green") == "grey" ? 1 : 0) &&
+                        ui.TagColourBox.SelectedIndex == (ReaderSettings.HexColour(ReaderSettings.Text("TagColour", "green")) != null ?
+                            ui.TagColourBox.Items.IndexOf(ReaderSettings.HexColour(ReaderSettings.Text("TagColour", "green"))) : ReaderSettings.Text("TagColour", "green") == "grey" ? 1 : 0) &&
                         ReaderSettings.HexColour("#FFF") == "#ffffff" && ReaderSettings.HexColour("12ab34") == "#12ab34" && ReaderSettings.HexColour("#12345") == null && ReaderSettings.HexColour("#gggggg") == null;
                     // (0.26.8, his asks) Open log folder at the right of Detailed engine log; Reset all notifications at the right of
                     // its note, which starts where the ticks do; the colour box keeps its '#' and only a colour's letters.
@@ -8191,6 +8286,21 @@ namespace ModernVoicesConfig
                     ui.TagHexBox.Text = "ab12cd"; string hexA = ui.TagHexBox.Text;
                     ui.TagHexBox.Text = "zz#1g2"; string hexB = ui.TagHexBox.Text;
                     ui.TagHexBox.Text = hexWas;
+                    // (0.26.9) + keeps a colour typed (chosen, saved); - removes it (Green chosen); - greyed for Green and Grey.
+                    string tagWas = ReaderSettings.Text("TagColour", "green");
+                    List<string> keptWas = ReaderSettings.Texts("TagColours");
+                    ui.TagHexBox.Text = "123456";
+                    ui.AddTagColour();
+                    bool added = ui.TagColourBox.SelectedItem as string == "#123456" && ReaderSettings.Text("TagColour", "") == "#123456" &&
+                        ReaderSettings.Texts("TagColours").Contains("#123456") && ui.TagRemoveButton.Enabled && ui.TagHexBox.Text == "#123456";
+                    ui.RemoveTagColour();
+                    bool removed = ui.TagColourBox.SelectedIndex == 0 && ReaderSettings.Text("TagColour", "") == "green" && !ReaderSettings.Texts("TagColours").Contains("#123456") &&
+                        !ui.TagColourBox.Items.Contains("#123456") && !ui.TagRemoveButton.Enabled && ui.TagHexBox.Text == "#";
+                    Dictionary<string, object> putBack = new Dictionary<string, object>();
+                    putBack["TagColour"] = tagWas; putBack["TagColours"] = keptWas.ToArray();
+                    ReaderSettings.Set(putBack);
+                    ui.UpdateSettings();
+                    Check(added && removed, "custom tag colours: + keeps the colour typed and chooses it (" + added + "); - removes it, Green chosen, - greyed (" + removed + ")");
                     Check(logBeside && resetBeside && hexA == "#ab12cd" && hexB == "#12", "Settings: Open log folder at the right of Detailed engine log (" + logBeside + "); Reset all notifications at the right of its note, " +
                         "the note where the ticks start (" + resetBeside + "); the colour box keeps its # (" + hexA + ", " + hexB + ")");
                     ui.SettingsButton.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(ui.SettingsButton, new object[] { EventArgs.Empty });

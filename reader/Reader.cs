@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.8.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.9.0")]
 
 namespace ModernVoicesReader
 {
@@ -170,6 +170,9 @@ namespace ModernVoicesReader
     {
         public string Text;
         public int[] Map;
+        // (0.26.9) { start, length } in the original of what tidying leaves out or says otherwise (links, code, the marks
+        // of formatted text): shown red in the box. Not the voice tags (those are names, not left out as unwanted).
+        public List<int[]> Ignored = new List<int[]>();
 
         public int Original(int index)
         {
@@ -194,7 +197,7 @@ namespace ModernVoicesReader
 
     public static class Cleaner
     {
-        class Edit { public int Start, Length; public string With; }
+        class Edit { public int Start, Length; public string With; public bool Tidied; }
 
         static void Find(List<Edit> edits, string text, string pattern, string with, int keepGroup)
         {
@@ -230,6 +233,7 @@ namespace ModernVoicesReader
                     edits.Add(new Edit { Start = h[0], Length = h[1], With = joins ? " " : "" });
                 }
             }
+            int fromHidden = edits.Count;
             if (tidy)
             {
                 Find(edits, text, @"^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*\r?$", " Code left out. ", 0);   // blocks of code
@@ -244,7 +248,9 @@ namespace ModernVoicesReader
                 Find(edits, text, @"(?<![\w*])[*_](?=\S)|(?<=\S)[*_](?![\w*])", "", 0);                           // *slanted*
                 Find(edits, text, @"[ \t]*\|[ \t]*", ", ", 0);                                                    // table columns
             }
+            for (int k = fromHidden; k < edits.Count; k++) { edits[k].Tidied = true; }
             edits.Sort(delegate(Edit a, Edit b) { return a.Start != b.Start ? a.Start.CompareTo(b.Start) : b.Length.CompareTo(a.Length); });
+            List<int[]> ignored = new List<int[]>();
             StringBuilder made = new StringBuilder(text.Length);
             List<int> map = new List<int>(text.Length);
             int at = 0;
@@ -253,12 +259,14 @@ namespace ModernVoicesReader
                 if (e.Start < at) { continue; }   // inside one already made
                 for (int i = at; i < e.Start; i++) { made.Append(text[i]); map.Add(i); }
                 if (e.With != null) { foreach (char ch in e.With) { made.Append(ch); map.Add(e.Start); } }
+                if (e.Tidied && e.Length > 0) { ignored.Add(new int[] { e.Start, e.Length }); }
                 at = e.Start + e.Length;
             }
             for (int i = at; i < text.Length; i++) { made.Append(text[i]); map.Add(i); }
             Prepared p = new Prepared();
             p.Text = made.ToString();
             p.Map = map.ToArray();
+            p.Ignored = ignored;
             return p;
         }
 
@@ -437,10 +445,11 @@ namespace ModernVoicesReader
                     // A script line: spaces, a name, spaces, a colon (and the spaces after it are not read either).
                     int at = i;
                     while (at < text.Length && (text[at] == ' ' || text[at] == '\t')) { at++; }
-                    ScriptName who = NameAt(text, at, byLength, linesByName, linesByNickname);
+                    int whoLength;
+                    ScriptName who = NameAt(text, at, byLength, linesByName, linesByNickname, out whoLength);
                     if (who != null)
                     {
-                        int end = at + who.Name.Length;
+                        int end = at + whoLength;
                         while (end < text.Length && (text[end] == ' ' || text[end] == '\t')) { end++; }
                         if (end < text.Length && text[end] == ':')
                         {
@@ -478,15 +487,31 @@ namespace ModernVoicesReader
         }
 
         // The voice's name starting at a place in the text, ending there (not in the middle of a word); null if none.
-        static ScriptName NameAt(string text, int at, List<ScriptName> byLength, bool byName, bool byNickname)
+        // `length`: how much of the text it took. (0.26.9, his ask) The spaces inside a name may be left out or doubled:
+        // "aru12" and "aru  12" are "Aru 12" too (but not "aru 5" for "Aru 05").
+        static ScriptName NameAt(string text, int at, List<ScriptName> byLength, bool byName, bool byNickname, out int length)
         {
+            length = 0;
             foreach (ScriptName n in byLength)
             {
                 if (n.Nickname ? !byNickname : !byName) { continue; }
-                if (at + n.Name.Length > text.Length) { continue; }
-                if (string.Compare(text, at, n.Name, 0, n.Name.Length, StringComparison.OrdinalIgnoreCase) != 0) { continue; }
-                int after = at + n.Name.Length;
-                if (after < text.Length && char.IsLetterOrDigit(text[after]) && char.IsLetterOrDigit(n.Name[n.Name.Length - 1])) { continue; }
+                int t = at;
+                bool fits = true;
+                for (int k = 0; k < n.Name.Length && fits; k++)
+                {
+                    char c = n.Name[k];
+                    if (char.IsWhiteSpace(c))
+                    {
+                        while (k + 1 < n.Name.Length && char.IsWhiteSpace(n.Name[k + 1])) { k++; }
+                        while (t < text.Length && (text[t] == ' ' || text[t] == '\t')) { t++; }
+                        continue;
+                    }
+                    if (t >= text.Length || char.ToUpperInvariant(text[t]) != char.ToUpperInvariant(c)) { fits = false; break; }
+                    t++;
+                }
+                if (!fits || t == at) { continue; }
+                if (t < text.Length && char.IsLetterOrDigit(text[t]) && char.IsLetterOrDigit(n.Name[n.Name.Length - 1])) { continue; }
+                length = t - at;
                 return n;
             }
             return null;
@@ -498,11 +523,12 @@ namespace ModernVoicesReader
             string rest = inside.Trim();
             if (rest.Length == 0) { return null; }
             ScriptPiece next;
-            ScriptName who = NameAt(rest, 0, byLength, true, true);
+            int whoLength;
+            ScriptName who = NameAt(rest, 0, byLength, true, true, out whoLength);
             if (who != null)
             {
                 next = new ScriptPiece { Voice = who.Voice };
-                rest = rest.Substring(who.Name.Length);
+                rest = rest.Substring(whoLength);
                 if (rest.Length > 0 && !char.IsWhiteSpace(rest[0])) { return null; }
             }
             else
@@ -1346,6 +1372,8 @@ namespace ModernVoicesReader
         public bool Preload = true;          // (0.26.2) voices a text's tags name are loaded in the background before they speak
         public bool ScriptNames = true;      // (0.26.5) "alba: text" (a voice's name and a colon) reads the line in that voice
         public bool ScriptNicknames = true;  // (0.26.5) the same with a nickname
+        public List<string> TagColours = new List<string>();   // (0.26.9) the colours of his own kept in Config (+ / -); kept here so
+                                                                // that the Reader, saving its state, doesn't lose them
         public string TagColour = "green";   // (0.26.6) voice tags' colour in the box: "green" (#03F20F since 0.26.8), "grey" or "#rrggbb"
     }
 
@@ -1384,6 +1412,7 @@ namespace ModernVoicesReader
             if (State.Places == null) { State.Places = new Dictionary<string, Place>(); }
             if (State.Bounds == null) { State.Bounds = new int[0]; }
             if (State.OpenedFile == null) { State.OpenedFile = ""; }
+            if (State.TagColours == null) { State.TagColours = new List<string>(); }
         }
 
         public void Save()
@@ -1480,48 +1509,61 @@ namespace ModernVoicesReader
         // selection's colours show). Drawn after each paint, and again after typing (which Windows draws without one).
         public List<int[]> Tags = new List<int[]>();
         public Color TagColour = Color.FromArgb(3, 242, 15);
-        public int TagLettersDrawn;      // (for the build's test) letters drawn the last time
+        // (0.26.9, his ask) What the Reader leaves out (tidying's links, code, marks), drawn red first; the tags after it,
+        // in their own colour, as a name is more than something left out.
+        public List<int[]> Ignored = new List<int[]>();
+        public Color IgnoredColour = Color.FromArgb(224, 0, 0);
+        public int TagLettersDrawn, IgnoredLettersDrawn;      // (for the build's test) letters drawn the last time
         public void PaintTags()
         {
-            TagLettersDrawn = 0;
-            if (Tags.Count == 0 || !IsHandleCreated || TextLength == 0) { return; }
+            TagLettersDrawn = 0; IgnoredLettersDrawn = 0;
+            if ((Tags.Count == 0 && Ignored.Count == 0) || !IsHandleCreated || TextLength == 0) { return; }
             string text = Text;
             Rectangle client = ClientRectangle;
             int first = GetCharIndexFromPosition(new Point(0, 0)), last = GetCharIndexFromPosition(new Point(client.Right - 1, client.Bottom - 1));
-            int selFrom = SelectionStart, selTo = SelectionStart + SelectionLength;
-            int lineHeight = TextRenderer.MeasureText("Ag", Font, Size.Empty, TextFormatFlags.NoPadding).Height;
-            TextFormatFlags how = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
             try
             {
                 using (Graphics g = Graphics.FromHwnd(Handle))
-                using (SolidBrush back = new SolidBrush(BackColor))
                 {
-                    foreach (int[] tag in Tags)
-                    {
-                        int end = Math.Min(text.Length, tag[0] + tag[1]);
-                        if (end <= first || tag[0] > last + 1) { continue; }
-                        for (int i = Math.Max(0, tag[0]); i < end; i++)
-                        {
-                            char c = text[i];
-                            if (char.IsWhiteSpace(c) || (i >= selFrom && i < selTo)) { continue; }
-                            Point at = GetPositionFromCharIndex(i);
-                            if (at.Y >= client.Bottom || at.Y + lineHeight <= 0) { continue; }
-                            string letter = char.IsHighSurrogate(c) && i + 1 < end ? text.Substring(i, 2) : c.ToString();
-                            int width = TextRenderer.MeasureText(g, letter, Font, Size.Empty, how).Width;
-                            if (i + letter.Length < text.Length)
-                            {
-                                Point next = GetPositionFromCharIndex(i + letter.Length);
-                                if (next.Y == at.Y && next.X > at.X) { width = next.X - at.X; }
-                            }
-                            g.FillRectangle(back, at.X, at.Y, width, lineHeight);
-                            TextRenderer.DrawText(g, letter, Font, at, TagColour, BackColor, how);
-                            TagLettersDrawn++;
-                            i += letter.Length - 1;
-                        }
-                    }
+                    IgnoredLettersDrawn = PaintRanges(g, text, Ignored, IgnoredColour, first, last);
+                    TagLettersDrawn = PaintRanges(g, text, Tags, TagColour, first, last);
                 }
             }
             catch (Exception) { }
+        }
+        int PaintRanges(Graphics g, string text, List<int[]> ranges, Color colour, int first, int last)
+        {
+            int drawn = 0;
+            Rectangle client = ClientRectangle;
+            int selFrom = SelectionStart, selTo = SelectionStart + SelectionLength;
+            int lineHeight = TextRenderer.MeasureText("Ag", Font, Size.Empty, TextFormatFlags.NoPadding).Height;
+            TextFormatFlags how = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            using (SolidBrush back = new SolidBrush(BackColor))
+            {
+                foreach (int[] range in ranges)
+                {
+                    int end = Math.Min(text.Length, Math.Min(range[0] + range[1], last + 2));
+                    for (int i = Math.Max(0, Math.Max(range[0], first)); i < end; i++)
+                    {
+                        char c = text[i];
+                        if (char.IsWhiteSpace(c) || (i >= selFrom && i < selTo)) { continue; }
+                        Point at = GetPositionFromCharIndex(i);
+                        if (at.Y >= client.Bottom || at.Y + lineHeight <= 0) { continue; }
+                        string letter = char.IsHighSurrogate(c) && i + 1 < text.Length ? text.Substring(i, 2) : c.ToString();
+                        int width = TextRenderer.MeasureText(g, letter, Font, Size.Empty, how).Width;
+                        if (i + letter.Length < text.Length)
+                        {
+                            Point next = GetPositionFromCharIndex(i + letter.Length);
+                            if (next.Y == at.Y && next.X > at.X) { width = next.X - at.X; }
+                        }
+                        g.FillRectangle(back, at.X, at.Y, width, lineHeight);
+                        TextRenderer.DrawText(g, letter, Font, at, colour, BackColor, how);
+                        drawn++;
+                        i += letter.Length - 1;
+                    }
+                }
+            }
+            return drawn;
         }
     }
 
@@ -2825,7 +2867,7 @@ namespace ModernVoicesReader
             tidyBox = new CheckBox();
             tidyBox.Text = "Don't read links"; tidyBox.AutoSize = true; tidyBox.Anchor = AnchorStyles.Left; tidyBox.Font = lineFont;
             tidyBox.Margin = new Padding(Px(4), 3, 0, 3);
-            tidyBox.CheckedChanged += delegate { if (!loading) { store.State.Tidy = tidyBox.Checked; store.Save(); } };
+            tidyBox.CheckedChanged += delegate { if (!loading) { store.State.Tidy = tidyBox.Checked; store.Save(); } ShowTags(); };
             // Saving the text on close (under Undo; no room for a label too, so the choices say it): Ask (to
             // begin with): closing with text in the box asks "Save text for next time?"; Always: keeps it
             // without asking; Never: closes without asking, and does not keep it.
@@ -3384,12 +3426,16 @@ namespace ModernVoicesReader
             return true;
         }
 
-        // The box's tags found (none in text from "Instantly read on copy") and drawn in their colour.
+        // The box's tags found (none in text from "Instantly read on copy") and drawn in their colour; (0.26.9) what tidying
+        // leaves out, red.
         void ShowTags()
         {
             if (box == null) { return; }
             box.TagColour = TagColourOf(store.State.TagColour, Theme.IsDark());
-            box.Tags = box.TextLength == 0 ? new List<int[]>() : ScriptOf(box.Text).Hidden;
+            box.IgnoredColour = StopRed;
+            string text = box.Text;
+            box.Tags = text.Length == 0 ? new List<int[]>() : ScriptOf(text).Hidden;
+            box.Ignored = text.Length == 0 || tidyBox == null ? new List<int[]>() : Cleaner.Prepare(text, tidyBox.Checked, box.Tags).Ignored;
             box.Invalidate();
         }
 
@@ -4037,6 +4083,7 @@ namespace ModernVoicesReader
             s.AutoRead = now.AutoRead; s.Tidy = now.Tidy; s.Preload = now.Preload;
             s.ScriptNames = now.ScriptNames; s.ScriptNicknames = now.ScriptNicknames;
             s.TagColour = now.TagColour ?? "green";
+            s.TagColours = now.TagColours ?? new List<string>();
             ShowTags();
             s.SaveText = Array.IndexOf(SaveTextModes, now.SaveText) >= 0 ? now.SaveText : "Ask";
             bool was = loading;
@@ -4200,6 +4247,15 @@ namespace ModernVoicesReader
         public void TestPreload(bool on) { store.State.Preload = on; }
         public void TestScriptLines(bool byName, bool byNickname) { store.State.ScriptNames = byName; store.State.ScriptNicknames = byNickname; }
         // (0.26.6) The tags shown now (as "start+length"), their colour, and how many letters were drawn in it.
+        public string TestIgnoredShown()
+        {
+            ShowTags();
+            Application.DoEvents();
+            box.Update();
+            List<string> all = new List<string>();
+            foreach (int[] t in box.Ignored) { all.Add(t[0] + "+" + t[1]); }
+            return string.Join(" ", all.ToArray()) + "; " + box.IgnoredLettersDrawn + " red, " + box.TagLettersDrawn + " tag letters";
+        }
         public string TestTagsShown(string colour)
         {
             store.State.TagColour = colour;
@@ -4760,6 +4816,11 @@ namespace ModernVoicesReader
                 new string[] { "alba pitch: x", "[-1]alba pitch: x" },
                 new string[] { "albanian: x", "[-1]albanian: x" },
                 new string[] { "microsoft zira desktop: x", "[4]x" },
+                // (0.26.9, his ask) The spaces inside a name may be left out.
+                new string[] { "{aru05}x", "[1]x" },
+                new string[] { "{aru05 pitch 2}x\naru05: y\nAru  05: z", "[1 p2]x\n[1]y\n[1]z" },
+                new string[] { "{northernenglishmale}x", "[3]x" },
+                new string[] { "{aru5}x {aru0}y", "[-1]{aru5}x {aru0}y" },
             };
             int wrong = 0;
             foreach (string[] c in cases)
@@ -5231,6 +5292,22 @@ namespace ModernVoicesReader
                         string copiedTags = form.TestTagsShown("green");
                         Check(copiedTags.StartsWith(";", StringComparison.Ordinal), "text from \"Instantly read on copy\": no tags coloured (" + copiedTags + ")");
                         form.TestTagsShown("green");
+                        // (0.26.9, his ask) What the Reader leaves out (with "Don't read links": links, marks) red; a tag is a name,
+                        // in its own colour, not red.
+                        string leftOut = "{" + a.ToLowerInvariant() + "}See https://example.com/x and **bold** now.";
+                        bool tidyWas = form.TidyTicked;
+                        form.TestTidy(true);
+                        form.TestLoad(leftOut, 0);
+                        string redShown = form.TestIgnoredShown();
+                        int urlAt = leftOut.IndexOf("https", StringComparison.Ordinal), boldAt = leftOut.IndexOf("**", StringComparison.Ordinal);
+                        string redWanted = urlAt + "+" + "https://example.com/x".Length + " " + boldAt + "+2 " + (boldAt + 6) + "+2; ";
+                        form.TestTidy(false);
+                        string redOff = form.TestIgnoredShown();
+                        form.TestTidy(tidyWas);
+                        log.AppendLine("left out, shown red: " + redShown + " / with Don't read links off: " + redOff);
+                        Check(redShown.StartsWith(redWanted, StringComparison.Ordinal) && !redShown.Contains("; 0 red") && !redShown.EndsWith(", 0 tag letters", StringComparison.Ordinal) &&
+                              redOff.StartsWith(";", StringComparison.Ordinal),
+                            "what the Reader leaves out is red (" + redShown + "); the tag in its own colour; nothing red with \"Don't read links\" off");
                     }
                     else { log.AppendLine("(fewer than two Modern Voices: two voices taking turns not checked)"); }
 

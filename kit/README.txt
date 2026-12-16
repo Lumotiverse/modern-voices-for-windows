@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.26.8
+Modern Voices (for Windows) 0.26.9
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -335,8 +335,8 @@ Modern Voices: Reader (Start menu > Modern Voices > Modern Voices Reader) reads 
     the voice's sound is made first and then packed: "making the MP3" shows while it is.
   * Voice tags and script lines: write a conversation and have each part read by its own voice.
     A voice's name in curly brackets switches to that voice: {alba} or {aru 05}, written as the
-    Voice list shows the name, without the accent in brackets (capitals don't matter), or a
-    nickname. Settings can go in the same tag, in any order: {alba speed 120 pitch -2 volume 80}.
+    Voice list shows the name, without the accent in brackets (capitals and the spaces inside it
+    don't matter: {aru05} works too), or a nickname. Settings can go in the same tag, in any order: {alba speed 120 pitch -2 volume 80}.
       speed   25 to 200    (percent of normal speed; the Reader's Speed is applied on top)
       pitch   -6 to 6      (semitones up or down from the voice's normal pitch)
       volume  1 to 100     (percent; it can only make the voice quieter, never louder)
@@ -356,8 +356,9 @@ Modern Voices: Reader (Start menu > Modern Voices > Modern Voices Reader) reads 
     in Modern Voices Config (the cog, then Reader); tags are always on.
     In the text box, tags and the names starting script lines show in green, so you can see what
     won't be read out. Settings in Config (the cog, then Reader, "Colour of voice tags") can make them
-    grey, or a colour of your own: choose Custom and type it after the # (such as ffffff), then press
-    Enter or click elsewhere. While reading, the line at the bottom of the Reader names the voice
+    grey, or colours of your own: type one after the # (such as ffffff) and press + to keep it; choose
+    one and press the minus button to remove it. Anything else the Reader will leave out (with "Don't
+    read links": links, code, the marks of formatted text) shows in red. While reading, the line at the bottom of the Reader names the voice
     speaking, and changes as each voice takes over.
   * Undo (Ctrl+Z) and redo (Ctrl+Y), or the two arrow buttons beside Clear, take back and put
     back the last ten changes to the text: typing, a paste, a file opened, Clear.
