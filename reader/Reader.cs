@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.6.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.7.0")]
 
 namespace ModernVoicesReader
 {
@@ -2022,6 +2022,7 @@ namespace ModernVoicesReader
 
         // ---- solid play, pause, stop and "from the start" (0.19.3: drawn, filled, in place of the font's outlines)
         Dictionary<Button, string> shapes = new Dictionary<Button, string>();
+        public static readonly Color PlayGreen = Color.FromArgb(6, 176, 37), StopRed = Color.FromArgb(232, 17, 35);
         void Solid(Button b, string shape)
         {
             if (!symbols) { return; }      // (words, where Windows has no symbol font: as before)
@@ -2045,7 +2046,8 @@ namespace ModernVoicesReader
             Button b = (Button)sender;
             string shape;
             if (!shapes.TryGetValue(b, out shape)) { return; }
-            Color ink = b.ForeColor;
+            // (0.26.7, his ask) Play in the progress bar's green, Stop red; Pause and From the start in the text's colour.
+            Color ink = shape == "play" ? PlayGreen : shape == "stop" ? StopRed : b.ForeColor;
             if (!b.Enabled) { Color back = b.BackColor; ink = Color.FromArgb((ink.R + back.R * 2) / 3, (ink.G + back.G * 2) / 3, (ink.B + back.B * 2) / 3); }
             Graphics g = e.Graphics;
             System.Drawing.Drawing2D.SmoothingMode was = g.SmoothingMode;
