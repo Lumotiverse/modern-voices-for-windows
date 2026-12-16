@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.10.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.11.0")]
 
 namespace ModernVoicesReader
 {
@@ -3479,6 +3479,9 @@ namespace ModernVoicesReader
                 ApplyVolume();      // (the slider sets the Reader's sound as a whole)
                 stopping = false;
                 finished = false;
+                // (0.26.11, his find) The old message cleared BEFORE the first piece starts: cleared after it, it wiped the
+                // "Speaking: ..." line the piece had just put there.
+                Status("");
                 SpeakSegment();
             }
             catch (Exception e)
@@ -3488,7 +3491,6 @@ namespace ModernVoicesReader
             }
             mode = Mode.Playing;
             box.ReadOnly = true;
-            Status("");
             UpdateButtons();
         }
 
@@ -5183,12 +5185,15 @@ namespace ModernVoicesReader
                         form.TestStatus("");
                         form.VoicesNamed.Clear();
                         form.Play();
+                        Application.DoEvents();
+                        string lineAtStart = form.StatusText;
                         WaitWhile(delegate { return form.Reading; }, 120);
                         string heard = form.TestHeard();
                         // (0.26.8, his ask) The bottom line named each voice as it took over; "Finished." at the end.
                         string named = string.Join(" | ", form.VoicesNamed.ToArray());
-                        Check(named == "Speaking: " + form.TestVoiceName(0) + " | Speaking: " + form.TestVoiceName(1) + " | Speaking: " + form.TestVoiceName(0) && form.StatusText == "Finished.",
-                            "while reading, the bottom line names the voice speaking, changing with each voice (" + named + "), then says Finished");
+                        Check(lineAtStart == "Speaking: " + form.TestVoiceName(0) &&
+                              named == "Speaking: " + form.TestVoiceName(0) + " | Speaking: " + form.TestVoiceName(1) + " | Speaking: " + form.TestVoiceName(0) && form.StatusText == "Finished.",
+                            "while reading, the bottom line names the voice speaking from the start ('" + lineAtStart + "'), changing with each voice (" + named + "), then says Finished");
                         log.AppendLine("two voices, heard: " + heard + "; words found by looking: " + form.Refound);
                         Check(heard == form.TestVoiceName(0) + " | " + form.TestVoiceName(1) + " mv:speed=150;pitch=-2;pause=sentence | " + form.TestVoiceName(0) + " mv:pause=sentence" &&
                               form.FirstWord == "The" && form.LastWord.StartsWith("first", StringComparison.Ordinal) && form.Misplaced == 0 && !form.Reading,
