@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.26.5
+Modern Voices (for Windows) 0.26.6
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -353,6 +353,9 @@ Modern Voices: Reader (Start menu > Modern Voices > Modern Voices Reader) reads 
     one voice hands over to another there is a sentence's pause. Text copied with "Instantly read on
     copy" is never looked at for tags. Script lines by name and by nickname can each be turned off
     in Modern Voices Config (the cog, then Reader); tags are always on.
+    In the text box, tags and the names starting script lines show in green (as the progress bar),
+    so you can see what won't be read out. Settings in Config (the cog, then Reader, "Colour of voice
+    tags") can make them grey, or a colour of your own typed as #ffffff.
   * Undo (Ctrl+Z) and redo (Ctrl+Y), or the two arrow buttons beside Clear, take back and put
     back the last ten changes to the text: typing, a paste, a file opened, Clear.
   * Closed with text in the box, the Reader asks "Save text for next time?": Yes and the text is

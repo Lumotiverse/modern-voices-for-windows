@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.5.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.6.0")]
 
 namespace ModernVoicesConfig
 {
@@ -184,6 +184,24 @@ namespace ModernVoicesConfig
         {
             object value;
             return Load().TryGetValue(name, out value) && value is bool ? (bool)value : otherwise;
+        }
+
+        // (0.26.6) A setting that is text (otherwise when it isn't set).
+        public static string Text(string name, string otherwise)
+        {
+            object value;
+            string text = Load().TryGetValue(name, out value) ? value as string : null;
+            return string.IsNullOrEmpty(text) ? otherwise : text;
+        }
+
+        // (0.26.6) A colour typed as #rrggbb (or #rgb, or without the #), as "#rrggbb" in small letters; null if it isn't one.
+        public static string HexColour(string typed)
+        {
+            string h = (typed ?? "").Trim().TrimStart('#').ToLowerInvariant();
+            if (h.Length == 3) { h = new string(new char[] { h[0], h[0], h[1], h[1], h[2], h[2] }); }
+            if (h.Length != 6) { return null; }
+            foreach (char c in h) { if (!Uri.IsHexDigit(c)) { return null; } }
+            return "#" + h;
         }
 
         // "Ask", "Always" or "Never" (Ask unless set).
@@ -4867,6 +4885,8 @@ namespace ModernVoicesConfig
         // log), and the Reader's own options (its state.json; a running Reader takes them at once).
 
         public CheckBox LegacyBox, VerboseBox, CloseToTrayBox, TrayNoticeBox, ScreenWarningBox, AutoReadBox, TidyBox, PreloadBox, ScriptNamesBox, ScriptNicknamesBox;
+        public ComboBox TagColourBox;
+        public TextBox TagHexBox;
         public ComboBox SaveTextBox;
         public Button ResetNoticesButton, LogFolderButton;
         public Label SettingsTitle;
@@ -4927,6 +4947,20 @@ namespace ModernVoicesConfig
                 "and the name isn't read out. Turn it off if your texts start lines with names that should be read.");
             ScriptNicknamesBox = SettingBox(reader, "Script lines with nicknames",
                 "The same for a line starting with a voice's nickname and a colon.");
+            // (0.26.6, his ask) The colour tags and script lines' names are shown in: green (as the Reader's progress bar),
+            // grey, or a colour of your own (#rrggbb).
+            TableLayoutPanel tagLine = Line("auto", "auto", "auto", "fill");
+            tagLine.Margin = new Padding(0, Px(10), 0, 0);
+            TagColourBox = new ComboBox();
+            TagColourBox.DropDownStyle = ComboBoxStyle.DropDownList; TagColourBox.Anchor = AnchorStyles.Left;
+            TagColourBox.Items.AddRange(new object[] { "Green", "Grey", "Custom" });
+            TagColourBox.Width = TextRenderer.MeasureText("Custom", Font).Width + SystemInformation.VerticalScrollBarWidth + Px(18);
+            TagHexBox = new TextBox();
+            TagHexBox.Width = TextRenderer.MeasureText("#DDDDDDD", Font).Width; TagHexBox.Anchor = AnchorStyles.Left; TagHexBox.MaxLength = 7;
+            tagLine.Controls.Add(Beside("Colour of voice tags"), 0, 0); tagLine.Controls.Add(TagColourBox, 1, 0); tagLine.Controls.Add(TagHexBox, 2, 0);
+            Row(reader, tagLine);
+            SettingNote(reader, "Voice tags and the names starting script lines show in this colour in the Reader, as they aren't read out. " +
+                "Custom: type a colour as # and six digits or letters, such as #ffffff (white).");
             // (0.26.2, his ask) The Reader's loading ahead can be switched off. (0.26.3, his wording.)
             PreloadBox = SettingBox(reader, "Preload voices into reader buffer",
                 "When a text changes voices, gets the next voices ready in the background so each starts without a wait. " +
@@ -4973,6 +5007,21 @@ namespace ModernVoicesConfig
             ReaderFlag(PreloadBox, "Preload", false);
             ReaderFlag(ScriptNamesBox, "ScriptNames", false);
             ReaderFlag(ScriptNicknamesBox, "ScriptNicknames", false);
+            TagColourBox.SelectedIndexChanged += delegate
+            {
+                if (settingsFilling || TagColourBox.SelectedIndex < 0) { return; }
+                TagHexBox.Enabled = TagColourBox.SelectedIndex == 2;
+                if (TagColourBox.SelectedIndex < 2) { SettingSaved(ReaderSettings.Set("TagColour", TagColourBox.SelectedIndex == 0 ? "green" : "grey"), null); return; }
+                string hex = ReaderSettings.HexColour(TagHexBox.Text);
+                if (hex != null) { SettingSaved(ReaderSettings.Set("TagColour", hex), null); }
+                else { TagHexBox.Focus(); StatusLabel.Text = "Type a colour such as #ffffff in the box beside Custom."; }
+            };
+            TagHexBox.TextChanged += delegate
+            {
+                if (settingsFilling || TagColourBox.SelectedIndex != 2) { return; }
+                string hex = ReaderSettings.HexColour(TagHexBox.Text);
+                if (hex != null) { SettingSaved(ReaderSettings.Set("TagColour", hex), null); }
+            };
             ReaderFlag(ScreenWarningBox, "ScreenWarningOff", true);
             SaveTextBox.SelectedIndexChanged += delegate
             {
@@ -5024,6 +5073,11 @@ namespace ModernVoicesConfig
                 PreloadBox.Checked = ReaderSettings.Flag("Preload", true);
                 ScriptNamesBox.Checked = ReaderSettings.Flag("ScriptNames", true);
                 ScriptNicknamesBox.Checked = ReaderSettings.Flag("ScriptNicknames", true);
+                string tagColour = ReaderSettings.Text("TagColour", "green");
+                string tagHex = ReaderSettings.HexColour(tagColour);
+                TagColourBox.SelectedIndex = tagHex != null ? 2 : tagColour == "grey" ? 1 : 0;
+                if (tagHex != null) { TagHexBox.Text = tagHex; }
+                TagHexBox.Enabled = tagHex != null;
                 ScreenWarningBox.Checked = !ReaderSettings.Flag("ScreenWarningOff", false);
                 SaveTextBox.SelectedIndex = Array.IndexOf(ReaderSettings.SaveModes, ReaderSettings.SaveMode);
             }
@@ -8083,7 +8137,9 @@ namespace ModernVoicesConfig
                     bool filled = ui.LegacyBox.Checked == EngineSwitches.IsOn(EngineSwitches.Legacy) && ui.VerboseBox.Checked == EngineSwitches.IsOn(EngineSwitches.Verbose) &&
                         ui.CloseToTrayBox.Checked == ReaderSettings.Flag("CloseToTray", true) && ui.SaveTextBox.SelectedIndex >= 0 &&
                         ui.PreloadBox.Checked == ReaderSettings.Flag("Preload", true) &&
-                        ui.ScriptNamesBox.Checked == ReaderSettings.Flag("ScriptNames", true) && ui.ScriptNicknamesBox.Checked == ReaderSettings.Flag("ScriptNicknames", true);
+                        ui.ScriptNamesBox.Checked == ReaderSettings.Flag("ScriptNames", true) && ui.ScriptNicknamesBox.Checked == ReaderSettings.Flag("ScriptNicknames", true) &&
+                        ui.TagColourBox.SelectedIndex == (ReaderSettings.HexColour(ReaderSettings.Text("TagColour", "green")) != null ? 2 : ReaderSettings.Text("TagColour", "green") == "grey" ? 1 : 0) &&
+                        ReaderSettings.HexColour("#FFF") == "#ffffff" && ReaderSettings.HexColour("12ab34") == "#12ab34" && ReaderSettings.HexColour("#12345") == null && ReaderSettings.HexColour("#gggggg") == null;
                     ui.SettingsButton.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(ui.SettingsButton, new object[] { EventArgs.Empty });
                     Settle(50);
                     Check(opened && noTabLit && filled && ui.PageIndex == settingsFrom, "the cog opens Settings (no tab lit, its values read from the files) and goes back to the tab that was open");

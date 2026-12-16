@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.5.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.6.0")]
 
 namespace ModernVoicesReader
 {
@@ -1346,6 +1346,7 @@ namespace ModernVoicesReader
         public bool Preload = true;          // (0.26.2) voices a text's tags name are loaded in the background before they speak
         public bool ScriptNames = true;      // (0.26.5) "alba: text" (a voice's name and a colon) reads the line in that voice
         public bool ScriptNicknames = true;  // (0.26.5) the same with a nickname
+        public string TagColour = "green";   // (0.26.6) voice tags' colour in the box: "green" (as the progress bar), "grey" or "#rrggbb"
     }
 
     // (0.26.5) The voice list: also says when a name in it was chosen though it was already the one chosen (Windows sends
@@ -1470,6 +1471,57 @@ namespace ModernVoicesReader
                 return;
             }
             base.WndProc(ref m);
+            if (m.Msg == 0x000F) { PaintTags(); }                       // WM_PAINT: the tags coloured over what Windows drew
+        }
+
+        // (0.26.6, his ask) Voice tags and script lines' names, { start, length } in the text, drawn in TagColour over the
+        // text Windows draws (a plain text box can't colour parts of its text itself): each letter at its own place, on the
+        // box's background, so the lines and wrapping are exactly Windows'. Letters selected are left as they are (the
+        // selection's colours show). Drawn after each paint, and again after typing (which Windows draws without one).
+        public List<int[]> Tags = new List<int[]>();
+        public Color TagColour = Color.FromArgb(6, 176, 37);
+        public int TagLettersDrawn;      // (for the build's test) letters drawn the last time
+        public void PaintTags()
+        {
+            TagLettersDrawn = 0;
+            if (Tags.Count == 0 || !IsHandleCreated || TextLength == 0) { return; }
+            string text = Text;
+            Rectangle client = ClientRectangle;
+            int first = GetCharIndexFromPosition(new Point(0, 0)), last = GetCharIndexFromPosition(new Point(client.Right - 1, client.Bottom - 1));
+            int selFrom = SelectionStart, selTo = SelectionStart + SelectionLength;
+            int lineHeight = TextRenderer.MeasureText("Ag", Font, Size.Empty, TextFormatFlags.NoPadding).Height;
+            TextFormatFlags how = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            try
+            {
+                using (Graphics g = Graphics.FromHwnd(Handle))
+                using (SolidBrush back = new SolidBrush(BackColor))
+                {
+                    foreach (int[] tag in Tags)
+                    {
+                        int end = Math.Min(text.Length, tag[0] + tag[1]);
+                        if (end <= first || tag[0] > last + 1) { continue; }
+                        for (int i = Math.Max(0, tag[0]); i < end; i++)
+                        {
+                            char c = text[i];
+                            if (char.IsWhiteSpace(c) || (i >= selFrom && i < selTo)) { continue; }
+                            Point at = GetPositionFromCharIndex(i);
+                            if (at.Y >= client.Bottom || at.Y + lineHeight <= 0) { continue; }
+                            string letter = char.IsHighSurrogate(c) && i + 1 < end ? text.Substring(i, 2) : c.ToString();
+                            int width = TextRenderer.MeasureText(g, letter, Font, Size.Empty, how).Width;
+                            if (i + letter.Length < text.Length)
+                            {
+                                Point next = GetPositionFromCharIndex(i + letter.Length);
+                                if (next.Y == at.Y && next.X > at.X) { width = next.X - at.X; }
+                            }
+                            g.FillRectangle(back, at.X, at.Y, width, lineHeight);
+                            TextRenderer.DrawText(g, letter, Font, at, TagColour, BackColor, how);
+                            TagLettersDrawn++;
+                            i += letter.Length - 1;
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
         }
     }
 
@@ -1635,6 +1687,7 @@ namespace ModernVoicesReader
         int voiceIndex = -1;             // the voice read with (the list's row)
         DateTime listClosedAt = DateTime.MinValue, voiceKeyAt = DateTime.MinValue, voiceChosenAt = DateTime.MinValue;
         public int PickedAgain;          // (0.26.5, for the build's test) the voice already chosen, chosen again
+        Timer tagTimer;
         string voicesSeen = "";          // Windows' voices and their names, as last listed
         [DllImport("user32.dll")]
         static extern bool GetWindowRect(IntPtr hwnd, out DotList.DotRect r);
@@ -2507,6 +2560,7 @@ namespace ModernVoicesReader
             shownTheme = choice;
             Theme.Apply(this, Theme.IsDark());
             AlignLine();
+            ShowTags();
         }
 
         // Modern Voices Config (the settings window, a program beside this one), as its Start menu entry opens it.
@@ -2663,7 +2717,13 @@ namespace ModernVoicesReader
             box.Pasting = ClipboardText;
             box.UndoAsked = Undo; box.RedoAsked = Redo;
             box.CanUndoAsked = delegate { return before.Count > 0; };
-            box.TextChanged += delegate { if (!loading) { NoteChange(false); TextEdited(); } };
+            box.TextChanged += delegate { if (!loading) { NoteChange(false); TextEdited(); } tagTimer.Stop(); tagTimer.Start(); };
+            // (0.26.6) The tags found again and coloured a moment after the text changes (not at every letter typed).
+            tagTimer = new Timer();
+            tagTimer.Interval = 120;
+            tagTimer.Tick += delegate { tagTimer.Stop(); ShowTags(); };
+            box.MouseUp += delegate { box.PaintTags(); };
+            box.KeyUp += delegate { box.PaintTags(); };
             // (A click is a press and release at the same character; a drag selects text, as ever.)
             box.MouseDown += delegate(object sender, MouseEventArgs e) { pressedAt = e.Button == MouseButtons.Left ? box.GetCharIndexFromPosition(e.Location) : -1; };
             box.MouseUp += delegate(object sender, MouseEventArgs e)
@@ -3271,6 +3331,36 @@ namespace ModernVoicesReader
             if (found >= 0) { Refound++; return found; }
             Misplaced++;
             return at;
+        }
+
+        // (0.26.6, his ask) The colour voice tags are shown in: green as the progress bar, grey (the window's dimmed text),
+        // or a colour of his own as #rrggbb (also #rgb, or without the #). Anything else: green.
+        public static Color TagColourOf(string setting, bool dark)
+        {
+            string v = (setting ?? "").Trim().ToLowerInvariant();
+            if (v == "grey" || v == "gray") { return Theme.Get(dark).Muted; }
+            Color custom;
+            if (TryColour(v, out custom)) { return custom; }
+            return Color.FromArgb(6, 176, 37);
+        }
+        public static bool TryColour(string text, out Color colour)
+        {
+            colour = Color.Empty;
+            string h = (text ?? "").Trim().TrimStart('#');
+            if (h.Length == 3) { h = new string(new char[] { h[0], h[0], h[1], h[1], h[2], h[2] }); }
+            int n;
+            if (h.Length != 6 || !int.TryParse(h, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out n)) { return false; }
+            colour = Color.FromArgb((n >> 16) & 255, (n >> 8) & 255, n & 255);
+            return true;
+        }
+
+        // The box's tags found (none in text from "Instantly read on copy") and drawn in their colour.
+        void ShowTags()
+        {
+            if (box == null) { return; }
+            box.TagColour = TagColourOf(store.State.TagColour, Theme.IsDark());
+            box.Tags = box.TextLength == 0 ? new List<int[]>() : ScriptOf(box.Text).Hidden;
+            box.Invalidate();
         }
 
         ScriptText ScriptOf(string text)
@@ -3914,6 +4004,8 @@ namespace ModernVoicesReader
             s.CloseToTray = now.CloseToTray; s.TrayNoticeOff = now.TrayNoticeOff; s.ScreenWarningOff = now.ScreenWarningOff;
             s.AutoRead = now.AutoRead; s.Tidy = now.Tidy; s.Preload = now.Preload;
             s.ScriptNames = now.ScriptNames; s.ScriptNicknames = now.ScriptNicknames;
+            s.TagColour = now.TagColour ?? "green";
+            ShowTags();
             s.SaveText = Array.IndexOf(SaveTextModes, now.SaveText) >= 0 ? now.SaveText : "Ask";
             bool was = loading;
             loading = true;
@@ -4075,6 +4167,17 @@ namespace ModernVoicesReader
         public void TestPickSameAgain() { SendMessage(voiceBox.Handle, PickBox.ReflectedCommand, (IntPtr)(PickBox.SelEndOk << 16), voiceBox.Handle); Application.DoEvents(); }
         public void TestPreload(bool on) { store.State.Preload = on; }
         public void TestScriptLines(bool byName, bool byNickname) { store.State.ScriptNames = byName; store.State.ScriptNicknames = byNickname; }
+        // (0.26.6) The tags shown now (as "start+length"), their colour, and how many letters were drawn in it.
+        public string TestTagsShown(string colour)
+        {
+            store.State.TagColour = colour;
+            ShowTags();
+            Application.DoEvents();
+            box.Update();
+            List<string> all = new List<string>();
+            foreach (int[] t in box.Tags) { all.Add(t[0] + "+" + t[1]); }
+            return string.Join(" ", all.ToArray()) + "; " + ColorTranslator.ToHtml(box.TagColour) + "; " + box.TagLettersDrawn + " letters";
+        }
         public int PreloadedCount { get { lock (Preloaded) { return Preloaded.Count; } } }
         public string TestPreloaded() { lock (Preloaded) { string all = string.Join(" | ", Preloaded.ToArray()); Preloaded.Clear(); return all; } }
         public string TestVoiceName(int i) { return ((VoiceChoice)voiceBox.Items[i]).Name; }
@@ -5069,6 +5172,27 @@ namespace ModernVoicesReader
                         form.TestLoad(a + ": Hello.", 0);
                         string scriptLine = form.TestPrepared(0);
                         Check(plainLine == a + ": Hello." && scriptLine == "Hello.", "script lines switched off: the name is read as text ('" + plainLine + "'); on: not read ('" + scriptLine + "')");
+                        // (0.26.6, his ask) Tags and script lines' names shown in colour: green (as the progress bar) to begin with,
+                        // grey, or his own #colour; none in text from "Instantly read on copy".
+                        string tagOpen = "{" + a.ToLowerInvariant() + " pitch 2}";
+                        string colouredText = tagOpen + "Hi there.\r\n" + a + ": Bye now.";
+                        form.TestLoad(colouredText, 0);
+                        string greenShown = form.TestTagsShown("green");
+                        string greyShown = form.TestTagsShown("grey");
+                        string whiteShown = form.TestTagsShown("#ffffff");
+                        string shortHex = form.TestTagsShown("#abc");
+                        string badShown = form.TestTagsShown("nonsense");
+                        log.AppendLine("tags shown: " + greenShown + " / " + greyShown + " / " + whiteShown + " / " + shortHex + " / " + badShown);
+                        string tagsAt = "0+" + tagOpen.Length + " " + colouredText.IndexOf(a + ":", StringComparison.Ordinal) + "+";
+                        Check(greenShown.StartsWith(tagsAt, StringComparison.Ordinal) && greenShown.Contains("; #06B025; ") && !greenShown.EndsWith("; 0 letters", StringComparison.Ordinal),
+                            "voice tags and script lines' names are drawn in green in the box (" + greenShown + ")");
+                        Check(greyShown.Contains("; " + ColorTranslator.ToHtml(Theme.Get(Theme.IsDark()).Muted) + "; ") && whiteShown.Contains("; #FFFFFF; ") &&
+                              shortHex.Contains("; #AABBCC; ") && badShown.Contains("; #06B025; "),
+                            "the tags' colour: grey, a #colour of your own (#ffffff, #abc), anything else green");
+                        form.TestCopied(colouredText);
+                        string copiedTags = form.TestTagsShown("green");
+                        Check(copiedTags.StartsWith(";", StringComparison.Ordinal), "text from \"Instantly read on copy\": no tags coloured (" + copiedTags + ")");
+                        form.TestTagsShown("green");
                     }
                     else { log.AppendLine("(fewer than two Modern Voices: two voices taking turns not checked)"); }
 
