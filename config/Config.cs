@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.11.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.12.0")]
 
 namespace ModernVoicesConfig
 {
@@ -4908,6 +4908,8 @@ namespace ModernVoicesConfig
         public ComboBox TagColourBox;
         public TextBox TagHexBox;
         public Button TagAddButton, TagRemoveButton;        // (0.26.9) + and - for the custom colours kept
+        public Label TagColourLabel, SaveTextLabel;
+        public int NoteIndent { get { return Px(20); } }     // (where the settings' notes, and the ticks' words, start)
         public ComboBox SaveTextBox;
         public Button ResetNoticesButton, LogFolderButton;
         Font SectionFont;
@@ -4994,11 +4996,16 @@ namespace ModernVoicesConfig
             TagHexBox = new TextBox();
             TagHexBox.Width = TextRenderer.MeasureText("#DDDDDDD", Font).Width; TagHexBox.Anchor = AnchorStyles.Left; TagHexBox.MaxLength = 7;
             TagHexBox.Text = "#";
-            TagAddButton = Btn("+"); TagRemoveButton = Btn("\u2212");
+            TagAddButton = Btn(""); TagRemoveButton = Btn("");
+            TagAddButton.AccessibleName = "Add colour"; TagRemoveButton.AccessibleName = "Remove colour";
             foreach (Button b in new Button[] { TagAddButton, TagRemoveButton })
             {
                 b.AutoSize = false; b.Size = new Size(Px(30), TagHexBox.PreferredHeight + Px(4)); b.Anchor = AnchorStyles.Left; b.Margin = new Padding(Px(4), 0, 0, 0);
+                b.Padding = new Padding(0);
             }
+            // (0.26.12, his ask) + and - drawn, bold and centred (the font's signs sat low and thin).
+            TagAddButton.Paint += delegate(object sender, PaintEventArgs e) { DrawPlusMinus(e.Graphics, TagAddButton, true); };
+            TagRemoveButton.Paint += delegate(object sender, PaintEventArgs e) { DrawPlusMinus(e.Graphics, TagRemoveButton, false); };
             tips.SetToolTip(TagAddButton, "Keep the colour typed in the box as one of yours");
             tips.SetToolTip(TagRemoveButton, "Remove the colour chosen (Green and Grey can't be removed)");
             tagLine.ColumnCount = 6; tagLine.ColumnStyles.Clear();
@@ -5006,7 +5013,11 @@ namespace ModernVoicesConfig
             {
                 tagLine.ColumnStyles.Add(kind == "fill" ? new ColumnStyle(SizeType.Percent, 100f) : new ColumnStyle(SizeType.AutoSize));
             }
-            tagLine.Controls.Add(Beside("Colour of voice tags"), 0, 0); tagLine.Controls.Add(TagColourBox, 1, 0); tagLine.Controls.Add(TagHexBox, 2, 0);
+            // (0.26.12, his ask) The label starts where the ticks' words do (as their notes do), the rest of the row after it.
+            Label tagLabel = Beside("Colour of voice tags");
+            tagLabel.Margin = new Padding(Px(20), tagLabel.Margin.Top, tagLabel.Margin.Right, tagLabel.Margin.Bottom);
+            TagColourLabel = tagLabel;
+            tagLine.Controls.Add(tagLabel, 0, 0); tagLine.Controls.Add(TagColourBox, 1, 0); tagLine.Controls.Add(TagHexBox, 2, 0);
             tagLine.Controls.Add(TagAddButton, 3, 0); tagLine.Controls.Add(TagRemoveButton, 4, 0);
             Row(reader, tagLine);
             SettingNote(reader, "Voice tags and the names starting script lines show in this colour in the Reader, as they aren't read out. " +
@@ -5025,7 +5036,10 @@ namespace ModernVoicesConfig
             int widest = 0;
             foreach (string words in ReaderSettings.SaveWords) { widest = Math.Max(widest, TextRenderer.MeasureText(words, Font).Width); }
             SaveTextBox.Width = widest + SystemInformation.VerticalScrollBarWidth + Px(14);
-            saveLine.Controls.Add(Beside("When the Reader closes with text in it"), 0, 0); saveLine.Controls.Add(SaveTextBox, 1, 0);
+            Label saveLabel = Beside("When the Reader closes with text in it");
+            saveLabel.Margin = new Padding(Px(20), saveLabel.Margin.Top, saveLabel.Margin.Right, saveLabel.Margin.Bottom);
+            SaveTextLabel = saveLabel;
+            saveLine.Controls.Add(saveLabel, 0, 0); saveLine.Controls.Add(SaveTextBox, 1, 0);
             Row(reader, saveLine);
             SettingNote(reader, "Ask: asks whether to keep the text for next time. Always: keeps it without asking. Never: doesn't keep it.");
             // (0.26.8, his ask) Its note at the left (where the ticks start), the button at the right, on one row.
@@ -5124,6 +5138,20 @@ namespace ModernVoicesConfig
         }
 
         bool hexTidying;
+        // (0.26.12) A bold + or -, centred in its button; dimmed when the button is greyed.
+        void DrawPlusMinus(Graphics g, Button b, bool plus)
+        {
+            Color ink = b.Enabled ? b.ForeColor : (palette != null ? palette.Muted : SystemColors.GrayText);
+            float w = b.ClientSize.Width, h = b.ClientSize.Height;
+            float arm = Math.Min(w, h) * 0.5f, thick = Math.Max(2f, Px(3));
+            float cx = (float)Math.Round(w / 2f), cy = (float)Math.Round(h / 2f);
+            using (SolidBrush fill = new SolidBrush(ink))
+            {
+                g.FillRectangle(fill, cx - arm / 2f, cy - thick / 2f, arm, thick);
+                if (plus) { g.FillRectangle(fill, cx - thick / 2f, cy - arm / 2f, thick, arm); }
+            }
+        }
+
         // (0.26.9) The setting the dropdown's choice stands for: "green", "grey" or a kept "#rrggbb".
         string TagChoice()
         {
@@ -8301,6 +8329,10 @@ namespace ModernVoicesConfig
                     ReaderSettings.Set(putBack);
                     ui.UpdateSettings();
                     Check(added && removed, "custom tag colours: + keeps the colour typed and chooses it (" + added + "); - removes it, Green chosen, - greyed (" + removed + ")");
+                    int scriptWordsLeft = ui.ScriptNamesBox.Parent.PointToScreen(new Point(ui.ScriptNamesBox.Left - ui.ScriptNamesBox.Margin.Left + ui.NoteIndent, 0)).X;
+                    int tagLabelLeft = ui.TagColourLabel.PointToScreen(Point.Empty).X, saveLabelLeft = ui.SaveTextLabel.PointToScreen(Point.Empty).X;
+                    bool labelsIn = Math.Abs(tagLabelLeft - scriptWordsLeft) <= 1 && saveLabelLeft == tagLabelLeft && ui.TagColourBox.PointToScreen(Point.Empty).X > tagLabelLeft + ui.TagColourLabel.Width;
+                    Check(labelsIn, "Settings: \"Colour of voice tags\" and \"When the Reader closes\" start where the ticks' words do (" + tagLabelLeft + ", " + saveLabelLeft + ", " + scriptWordsLeft + "), their controls after them");
                     Check(logBeside && resetBeside && hexA == "#ab12cd" && hexB == "#12", "Settings: Open log folder at the right of Detailed engine log (" + logBeside + "); Reset all notifications at the right of its note, " +
                         "the note where the ticks start (" + resetBeside + "); the colour box keeps its # (" + hexA + ", " + hexB + ")");
                     ui.SettingsButton.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(ui.SettingsButton, new object[] { EventArgs.Empty });
