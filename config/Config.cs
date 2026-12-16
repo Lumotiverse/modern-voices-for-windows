@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.15.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.16.0")]
 
 namespace ModernVoicesConfig
 {
@@ -2955,6 +2955,7 @@ namespace ModernVoicesConfig
             statusFade.Tick += StatusFadeTick;
             StatusLabel.TextChanged += delegate
             {
+                if (!settingPreviewLine) { previewLine = false; }      // (another message takes the line's place)
                 if (clearingStatus) { return; }
                 statusFade.Stop();
                 if (palette != null) { StatusLabel.ForeColor = palette.Muted; }
@@ -3083,7 +3084,7 @@ namespace ModernVoicesConfig
         void StatusFadeTick(object sender, EventArgs e)
         {
             if (palette == null) { statusFade.Stop(); return; }
-            if (Busy) { statusShownAt = DateTime.UtcNow; StatusLabel.ForeColor = palette.Muted; return; }      // (kept while busy)
+            if (Busy || previewLine) { statusShownAt = DateTime.UtcNow; StatusLabel.ForeColor = palette.Muted; return; }      // (kept while busy, or the preview's line)
             double past = (DateTime.UtcNow - statusShownAt).TotalMilliseconds - statusStay;
             if (past < 0) { return; }
             if (past >= StatusFadeMs)
@@ -6382,6 +6383,27 @@ namespace ModernVoicesConfig
             }
         }
 
+        // (0.26.16, his ask) While a preview is starting, the bottom line says "Generating voice..." (the second copy of the
+        // program loads the voice afresh each time), then "Speaking: NAME" from its first word (the copy reports it), until
+        // it ends or is stopped. The line doesn't fade meanwhile; another message takes its place as usual.
+        public const string GeneratingText = "Generating voice...";
+        bool previewLine, settingPreviewLine;
+        void ShowPreviewLine(string text)
+        {
+            settingPreviewLine = true;
+            try { StatusLabel.Text = text; } finally { settingPreviewLine = false; }
+            previewLine = true;
+            statusFade.Stop();
+            if (palette != null) { StatusLabel.ForeColor = palette.Muted; }
+            StatusLabel.Refresh();
+        }
+        void ClearPreviewLine()
+        {
+            if (!previewLine) { return; }
+            previewLine = false;
+            clearingStatus = true;
+            try { StatusLabel.Text = ""; } finally { clearingStatus = false; }
+        }
         public void StopPreview()
         {
             Process p = previewProcess;
@@ -6392,6 +6414,7 @@ namespace ModernVoicesConfig
                 try { if (!p.HasExited) { p.Kill(); } } catch (Exception) { }
                 try { p.Dispose(); } catch (Exception) { }
             }
+            ClearPreviewLine();
             UpdatePreviewButtons();
         }
 
@@ -6504,8 +6527,23 @@ namespace ModernVoicesConfig
             if (text.Length > 6000) { text = text.Substring(0, 6000); }
             try
             {
-                Process started = StartSpeaker(SpeakHow, voiceName, text);
+                ShowPreviewLine(GeneratingText);
+                string name = voiceName;
+                Process started = StartSpeaker(SpeakHow, voiceName, text, true);
                 previewProcess = started;
+                started.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e)
+                {
+                    if (e.Data != "speaking") { return; }
+                    try
+                    {
+                        BeginInvoke((MethodInvoker)delegate
+                        {
+                            if (previewProcess == started && previewLine && StatusLabel.Text == GeneratingText) { ShowPreviewLine("Speaking: " + name); }
+                        });
+                    }
+                    catch (Exception) { }
+                };
+                started.BeginOutputReadLine();
                 // When it has finished speaking, its button reads Preview again.
                 started.EnableRaisingEvents = true;
                 started.Exited += delegate { try { BeginInvoke(new Action<Process>(PreviewEnded), started); } catch (Exception) { } };
@@ -6517,15 +6555,18 @@ namespace ModernVoicesConfig
             if (previewProcess != ended) { return; }
             previewProcess = null;
             talking = null;
+            ClearPreviewLine();
             try { ended.Dispose(); } catch (Exception) { }
             UpdatePreviewButtons();
         }
         // This program started again to speak (--speak), or to speak to nowhere and say whether sound came
         // out (--speak-check: the build's test, on a PC with no sound device).
-        public static Process StartSpeaker(string how, string voiceName, string text)
+        // (0.26.16) `watch`: its output read (it writes "speaking" at its first word).
+        public static Process StartSpeaker(string how, string voiceName, string text, bool watch = false)
         {
             ProcessStartInfo start = new ProcessStartInfo(Application.ExecutablePath, how + " " + B64.To(voiceName) + " " + B64.To(text));
             start.UseShellExecute = false; start.CreateNoWindow = true;
+            start.RedirectStandardOutput = watch;
             return Process.Start(start);
         }
 
@@ -7763,9 +7804,18 @@ namespace ModernVoicesConfig
         }
         static long SpeakNow(string voice, string text, bool toNowhere)
         {
+            // (0.26.16) Its events go to the thread pool (a window's context would hold them until Speak ends).
+            System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Threading.SynchronizationContext());
             using (System.Speech.Synthesis.SpeechSynthesizer synth = new System.Speech.Synthesis.SpeechSynthesizer())
             using (MemoryStream sound = new MemoryStream())
             {
+                // (0.26.16) Its first word: "speaking" written for the window that started it (its bottom line).
+                int told = 0;
+                synth.SpeakProgress += delegate
+                {
+                    if (System.Threading.Interlocked.Exchange(ref told, 1) != 0) { return; }
+                    try { Console.Out.WriteLine("speaking"); Console.Out.Flush(); } catch (Exception) { }
+                };
                 synth.SelectVoice(voice);
                 if (toNowhere) { synth.SetOutputToWaveStream(sound); } else { synth.SetOutputToDefaultAudioDevice(); }
                 synth.Speak(text);
@@ -9348,7 +9398,13 @@ namespace ModernVoicesConfig
                 ui.ClickSpeaker(0);
                 Process speaking = ui.PreviewProcess;
                 bool begun = ui.PreviewTalking && ui.RowSpeaking(0) && ui.InstalledList.Items[0].Selected;
+                // (0.26.16, his ask) The bottom line: "Generating voice..." at once, then "Speaking: NAME" from the first word.
+                string lineFirst = ui.StatusLabel.Text;
+                for (int waited = 0; waited < 60000 && ui.PreviewTalking && !ui.StatusLabel.Text.StartsWith("Speaking: ", StringComparison.Ordinal); waited += 100) { Settle(100); }
+                string lineThen = ui.StatusLabel.Text;
                 ui.ClickSpeaker(0);
+                Check(lineFirst == ConfigForm.GeneratingText && lineThen.StartsWith("Speaking: ", StringComparison.Ordinal) && ui.StatusLabel.Text == "",
+                    "a preview's bottom line: '" + lineFirst + "' at once, then '" + lineThen + "', cleared when stopped ('" + ui.StatusLabel.Text + "')");
                 bool stopped = !ui.PreviewTalking && !ui.RowSpeaking(0) && ui.PreviewProcess == null;
                 Check(speaking != null && begun && stopped, "a row's speaker starts its voice (the row selected, its speaker a stop square: " + begun + "), and clicked again stops it (" + stopped + ")");
                 if (ui.InstalledList.Items.Count > 1)
