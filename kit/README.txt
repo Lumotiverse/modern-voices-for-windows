@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.26.9
+Modern Voices (for Windows) 0.26.10
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -310,7 +310,7 @@ Modern Voices: Reader (Start menu > Modern Voices > Modern Voices Reader) reads 
   * Text size (beside the nickname's tick): the size of the text in the box, kept for next time.
   * "Instantly read on copy": while the Reader is open (minimised is fine), anything copied in
     another program is read straight away.
-  * "Don't read links" (which also leaves out code and symbols): web addresses are read as "link", blocks of code are
+  * "Don't read links" (which also leaves out code and symbols): web addresses are read as "web address", blocks of code are
     skipped, and bullets and the marks of formatted text (#, **, `, table lines) aren't read out.
   * Open a file: plain text (.txt, .md), Word documents (.docx), PDFs, rich text (.rtf) and web
     pages (.html). A file dropped on the text is opened too. A file opened again goes on from where

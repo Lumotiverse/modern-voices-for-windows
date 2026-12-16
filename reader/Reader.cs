@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.9.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.10.0")]
 
 namespace ModernVoicesReader
 {
@@ -238,7 +238,7 @@ namespace ModernVoicesReader
             {
                 Find(edits, text, @"^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*\r?$", " Code left out. ", 0);   // blocks of code
                 Find(edits, text, @"!?\[([^\]\n]+)\]\([^)\s]+\)", null, 1);                                       // [words](address)
-                Find(edits, text, @"\b(?:https?://|www\.)[^\s<>""')\]]+", "link", 0);                             // addresses
+                Find(edits, text, @"\b(?:https?://|www\.)[^\s<>""')\]]+", "web address", 0);     // (0.26.10, his word: was "link")                             // addresses
                 Find(edits, text, @"^[ \t]*(?:[-*_=][ \t]*){3,}$", "", 0);                                        // rules: --- ***
                 Find(edits, text, @"^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*\r?$", "", 0);  // a table's ruled line
                 Find(edits, text, @"^[ \t]{0,3}#{1,6}[ \t]+", "", 0);                                             // # headings
@@ -1500,7 +1500,10 @@ namespace ModernVoicesReader
                 return;
             }
             base.WndProc(ref m);
-            if (m.Msg == 0x000F) { PaintTags(); }                       // WM_PAINT: the tags coloured over what Windows drew
+            // WM_PAINT: the tags coloured over what Windows drew. (0.26.10, his find) And after EM_SETSEL / EM_SCROLLCARET:
+            // Windows redraws the letters whose selection changed straight away, with no WM_PAINT, so as reading moved its
+            // highlight past a tag or a link, that was left in the text's colour (white) until the next whole repaint.
+            if (m.Msg == 0x000F || m.Msg == 0x00B1 || m.Msg == 0x00B7) { PaintTags(); }
         }
 
         // (0.26.6, his ask) Voice tags and script lines' names, { start, length } in the text, drawn in TagColour over the
@@ -4256,6 +4259,14 @@ namespace ModernVoicesReader
             foreach (int[] t in box.Ignored) { all.Add(t[0] + "+" + t[1]); }
             return string.Join(" ", all.ToArray()) + "; " + box.IgnoredLettersDrawn + " red, " + box.TagLettersDrawn + " tag letters";
         }
+        // (0.26.10) The highlight moved as reading moves it: the colours drawn again at once (letters drawn by that alone).
+        public string TestTagsAfterSelect()
+        {
+            box.TagLettersDrawn = 0; box.IgnoredLettersDrawn = 0;
+            box.Select(box.TextLength - 3, 3);
+            box.Select(box.TextLength - 1, 1);
+            return box.IgnoredLettersDrawn + " red, " + box.TagLettersDrawn + " tag letters";
+        }
         public string TestTagsShown(string colour)
         {
             store.State.TagColour = colour;
@@ -4864,7 +4875,7 @@ namespace ModernVoicesReader
                 log.AppendLine("tidied: " + tidy.Text.Replace("\r\n", " / "));
                 Check(!tidy.Text.Contains("#") && !tidy.Text.Contains("*") && !tidy.Text.Contains("http") && !tidy.Text.Contains("code();") && !tidy.Text.Contains("`"),
                     "tidying leaves out the heading mark, the stars, the addresses and the code");
-                Check(tidy.Text.Contains("Some bold words, a link and link here."), "tidying keeps the words (and a link's own)");
+                Check(tidy.Text.Contains("Some bold words, a link and web address here."), "tidying keeps the words (and a link's own); an address is read as \"web address\"");
                 int bold = tidy.Text.IndexOf("bold", StringComparison.Ordinal);
                 Check(marked.Substring(tidy.Original(bold), 4) == "bold", "a tidied place maps back to the original");
                 Prepared plain = Cleaner.Prepare(marked, false);
@@ -5299,6 +5310,7 @@ namespace ModernVoicesReader
                         form.TestTidy(true);
                         form.TestLoad(leftOut, 0);
                         string redShown = form.TestIgnoredShown();
+                        string afterSelect = form.TestTagsAfterSelect();
                         int urlAt = leftOut.IndexOf("https", StringComparison.Ordinal), boldAt = leftOut.IndexOf("**", StringComparison.Ordinal);
                         string redWanted = urlAt + "+" + "https://example.com/x".Length + " " + boldAt + "+2 " + (boldAt + 6) + "+2; ";
                         form.TestTidy(false);
@@ -5306,8 +5318,9 @@ namespace ModernVoicesReader
                         form.TestTidy(tidyWas);
                         log.AppendLine("left out, shown red: " + redShown + " / with Don't read links off: " + redOff);
                         Check(redShown.StartsWith(redWanted, StringComparison.Ordinal) && !redShown.Contains("; 0 red") && !redShown.EndsWith(", 0 tag letters", StringComparison.Ordinal) &&
-                              redOff.StartsWith(";", StringComparison.Ordinal),
-                            "what the Reader leaves out is red (" + redShown + "); the tag in its own colour; nothing red with \"Don't read links\" off");
+                              redOff.StartsWith(";", StringComparison.Ordinal) && afterSelect.EndsWith(" tag letters", StringComparison.Ordinal) && !afterSelect.Contains(", 0 tag letters") && !afterSelect.StartsWith("0 red"),
+                            "what the Reader leaves out is red (" + redShown + "); the tag in its own colour; nothing red with \"Don't read links\" off; " +
+                            "drawn again when the reading's highlight moves (" + afterSelect + ")");
                     }
                     else { log.AppendLine("(fewer than two Modern Voices: two voices taking turns not checked)"); }
 
