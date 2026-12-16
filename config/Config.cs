@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.16.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.17.0")]
 
 namespace ModernVoicesConfig
 {
@@ -4994,6 +4994,10 @@ namespace ModernVoicesConfig
             // (0.26.9, his ask) Green, Grey, then each colour of his own kept (added with +, removed with -).
             TagColourBox.Items.AddRange(new object[] { "Green", "Grey" });
             TagColourBox.Width = TextRenderer.MeasureText("#DDDDDD", Font).Width + SystemInformation.VerticalScrollBarWidth + Px(18);
+            // (0.26.17, his ask) Each colour's words drawn in that colour (Green the tags' green, Grey the window's dimmed text,
+            // his own as typed), in the list and in the box; the row the mouse is on: a light shade behind it.
+            TagColourBox.DrawMode = DrawMode.OwnerDrawFixed;
+            TagColourBox.DrawItem += DrawTagColourItem;
             TagHexBox = new TextBox();
             TagHexBox.Width = TextRenderer.MeasureText("#DDDDDDD", Font).Width; TagHexBox.Anchor = AnchorStyles.Left; TagHexBox.MaxLength = 7;
             TagHexBox.Text = "#";
@@ -5147,7 +5151,8 @@ namespace ModernVoicesConfig
             float arm = Math.Min(w, h) * 0.5f, thick = Math.Max(2f, Px(3));
             float cx = (float)Math.Round(w / 2f), cy = (float)Math.Round(h / 2f);
             // (0.26.13, his ask) The + looked a little right of and below the centre: nudged left and up.
-            if (plus) { cx -= Math.Max(1, Px(1)); cy -= Math.Max(1, Px(1)); }
+            // (0.26.17, his ask) Then 1 px down again: only the left nudge kept.
+            if (plus) { cx -= Math.Max(1, Px(1)); }
             using (SolidBrush fill = new SolidBrush(ink))
             {
                 g.FillRectangle(fill, cx - arm / 2f, cy - thick / 2f, arm, thick);
@@ -5183,6 +5188,36 @@ namespace ModernVoicesConfig
             UpdateSettings();
             SettingSaved(failed, null);
         }
+        public static readonly Color TagGreen = Color.FromArgb(3, 242, 15);      // (as the Reader's: #03F20F)
+        // A row of the tag colour list: its colour (null: no row).
+        public Color? TagItemColour(int index)
+        {
+            if (index < 0 || index >= TagColourBox.Items.Count) { return null; }
+            if (index == 0) { return TagGreen; }
+            if (index == 1) { return palette != null ? palette.Muted : Color.DimGray; }
+            string hex = ReaderSettings.HexColour(Convert.ToString(TagColourBox.Items[index]));
+            if (hex == null) { return palette != null ? palette.Text : SystemColors.ControlText; }
+            int v = int.Parse(hex.Substring(1), NumberStyles.HexNumber);
+            return Color.FromArgb((v >> 16) & 255, (v >> 8) & 255, v & 255);
+        }
+        void DrawTagColourItem(object sender, DrawItemEventArgs e)
+        {
+            Color back = TagColourBox.BackColor;
+            bool inList = (e.State & DrawItemState.ComboBoxEdit) == 0;
+            if (inList && (e.State & DrawItemState.Selected) != 0)
+            {
+                Color text = palette != null ? palette.Text : SystemColors.ControlText;
+                back = Color.FromArgb((back.R * 4 + text.R) / 5, (back.G * 4 + text.G) / 5, (back.B * 4 + text.B) / 5);
+            }
+            using (SolidBrush fill = new SolidBrush(back)) { e.Graphics.FillRectangle(fill, e.Bounds); }
+            Color? colour = TagItemColour(e.Index);
+            if (colour == null) { return; }
+            Rectangle words = new Rectangle(e.Bounds.X + Px(2), e.Bounds.Y, Math.Max(0, e.Bounds.Width - Px(2)), e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, Convert.ToString(TagColourBox.Items[e.Index]), TagColourBox.Font, words, colour.Value,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            if (!inList && (e.State & DrawItemState.Focus) != 0) { ControlPaint.DrawFocusRectangle(e.Graphics, e.Bounds); }
+        }
+
         // (0.26.9) +: the colour typed kept (if it isn't already) and chosen.
         public void AddTagColour()
         {
@@ -8373,6 +8408,10 @@ namespace ModernVoicesConfig
                     ui.AddTagColour();
                     bool added = ui.TagColourBox.SelectedItem as string == "#123456" && ReaderSettings.Text("TagColour", "") == "#123456" &&
                         ReaderSettings.Texts("TagColours").Contains("#123456") && ui.TagRemoveButton.Enabled && ui.TagHexBox.Text == "#123456";
+                    // (0.26.17) Each row's words in its own colour.
+                    Color? ownColour = ui.TagItemColour(ui.TagColourBox.SelectedIndex);
+                    added = added && ui.TagColourBox.DrawMode == DrawMode.OwnerDrawFixed && ownColour.HasValue && ownColour.Value.ToArgb() == Color.FromArgb(0x12, 0x34, 0x56).ToArgb() &&
+                        ui.TagItemColour(0).Value.ToArgb() == ConfigForm.TagGreen.ToArgb() && ui.TagItemColour(1).Value.ToArgb() == ui.Palette.Muted.ToArgb();
                     ui.RemoveTagColour();
                     bool removed = ui.TagColourBox.SelectedIndex == 0 && ReaderSettings.Text("TagColour", "") == "green" && !ReaderSettings.Texts("TagColours").Contains("#123456") &&
                         !ui.TagColourBox.Items.Contains("#123456") && !ui.TagRemoveButton.Enabled && ui.TagHexBox.Text == "#";
@@ -8380,7 +8419,7 @@ namespace ModernVoicesConfig
                     putBack["TagColour"] = tagWas; putBack["TagColours"] = keptWas.ToArray();
                     ReaderSettings.Set(putBack);
                     ui.UpdateSettings();
-                    Check(added && removed, "custom tag colours: + keeps the colour typed and chooses it (" + added + "); - removes it, Green chosen, - greyed (" + removed + ")");
+                    Check(added && removed, "custom tag colours: + keeps the colour typed and chooses it, each shown in its own colour (" + added + "); - removes it, Green chosen, - greyed (" + removed + ")");
                     int scriptWordsLeft = ui.ScriptNamesBox.Parent.PointToScreen(new Point(ui.ScriptNamesBox.Left - ui.ScriptNamesBox.Margin.Left + ui.NoteIndent, 0)).X;
                     int tagLabelLeft = ui.TagColourLabel.PointToScreen(Point.Empty).X, saveLabelLeft = ui.SaveTextLabel.PointToScreen(Point.Empty).X;
                     bool labelsIn = Math.Abs(tagLabelLeft - scriptWordsLeft) <= 1 && saveLabelLeft == tagLabelLeft && ui.TagColourBox.PointToScreen(Point.Empty).X > tagLabelLeft + ui.TagColourLabel.Width;
