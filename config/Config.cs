@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.12.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.13.0")]
 
 namespace ModernVoicesConfig
 {
@@ -5145,6 +5145,8 @@ namespace ModernVoicesConfig
             float w = b.ClientSize.Width, h = b.ClientSize.Height;
             float arm = Math.Min(w, h) * 0.5f, thick = Math.Max(2f, Px(3));
             float cx = (float)Math.Round(w / 2f), cy = (float)Math.Round(h / 2f);
+            // (0.26.13, his ask) The + looked a little right of and below the centre: nudged left and up.
+            if (plus) { cx -= Math.Max(1, Px(1)); cy -= Math.Max(1, Px(1)); }
             using (SolidBrush fill = new SolidBrush(ink))
             {
                 g.FillRectangle(fill, cx - arm / 2f, cy - thick / 2f, arm, thick);

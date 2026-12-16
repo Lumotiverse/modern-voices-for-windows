@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.12.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.13.0")]
 
 namespace ModernVoicesReader
 {
@@ -3176,6 +3176,13 @@ namespace ModernVoicesReader
         // stays (no fading) until the reading ends. Another message meanwhile shows for its five seconds, then the voice again.
         string speakingName;
         bool statusShowsVoice;
+        // (0.26.13, his ask) Until a piece's first word is heard (the voice loading, the model's first run), the line says
+        // "Generating voice..." instead: at once when reading starts; for a later voice only if its wait goes on (so quick
+        // changes of voice don't flicker).
+        public const string GeneratingText = "Generating voice...";
+        bool voiceWaiting, wordHeard;
+        Timer waitTimer;
+        const int LaterWaitMs = 500;
         public List<string> VoicesNamed = new List<string>();     // (for the build's test) each "Speaking: ..." shown
         void ShowSpeaking(string name)
         {
@@ -3186,13 +3193,52 @@ namespace ModernVoicesReader
         {
             Palette p = Theme.Get(Theme.IsDark());
             statusLabel.ForeColor = p.Muted;
-            statusLabel.Text = "Speaking: " + speakingName;
+            statusLabel.Text = voiceWaiting ? GeneratingText : "Speaking: " + speakingName;
             statusShowsVoice = true;
-            if (VoicesNamed.Count == 0 || VoicesNamed[VoicesNamed.Count - 1] != statusLabel.Text) { VoicesNamed.Add(statusLabel.Text); }
+            if (!voiceWaiting && (VoicesNamed.Count == 0 || VoicesNamed[VoicesNamed.Count - 1] != statusLabel.Text)) { VoicesNamed.Add(statusLabel.Text); }
             if (statusTimer != null) { statusTimer.Stop(); }
+        }
+        // A piece has started: wait for its first word before naming its voice.
+        void AwaitVoice(string name, bool first)
+        {
+            wordHeard = false;
+            if (waitTimer == null)
+            {
+                waitTimer = new Timer();
+                waitTimer.Interval = LaterWaitMs;
+                waitTimer.Tick += delegate
+                {
+                    waitTimer.Stop();
+                    if (!wordHeard && speakingName != null && mode != Mode.Stopped) { voiceWaiting = true; ShowSpeaking(speakingName); }
+                };
+            }
+            waitTimer.Stop();
+            if (first)
+            {
+                voiceWaiting = true;
+                ShowSpeaking(name);
+            }
+            else
+            {
+                speakingName = speakingName ?? name;      // (the last voice stays named until the new one speaks)
+                waitTimer.Start();
+            }
+            nextVoiceName = name;
+        }
+        string nextVoiceName;
+        // Its first word: the voice speaking is named.
+        void VoiceHeard()
+        {
+            if (wordHeard) { return; }
+            wordHeard = true;
+            if (waitTimer != null) { waitTimer.Stop(); }
+            voiceWaiting = false;
+            if (nextVoiceName != null) { ShowSpeaking(nextVoiceName); }
         }
         void SpeakingEnded()
         {
+            if (waitTimer != null) { waitTimer.Stop(); }
+            voiceWaiting = false; wordHeard = false; nextVoiceName = null;
             speakingName = null;
             if (statusShowsVoice) { statusLabel.Text = ""; statusShowsVoice = false; }
         }
@@ -3344,14 +3390,14 @@ namespace ModernVoicesReader
         // (0.26.1) Says the piece `segmentAt`: its voice, the Reader's speed (which multiplies a tag's), and a tag's settings
         // as the engine's bookmark in SSML; a piece with none as plain text, as before. Another program's voice knows no
         // such bookmark: its settings are left out but its volume (Windows' own volume for it).
-        void SpeakSegment()
+        void SpeakSegment(bool first = false)
         {
             Segment s = segments[segmentAt];
             spokenFrom = s.From;
             string heard;
             currentPrompt = SayPiece(synth, prepared, s, 100, out heard);
             VoicesHeard.Add(heard);
-            ShowSpeaking(s.Voice.Name);
+            AwaitVoice(s.Voice.Name, first);
         }
 
         // (0.26.4, stage 4) One piece said by this speech object (the Reader's, or Save as audio's): its voice, the Reader's
@@ -3482,7 +3528,7 @@ namespace ModernVoicesReader
                 // (0.26.11, his find) The old message cleared BEFORE the first piece starts: cleared after it, it wiped the
                 // "Speaking: ..." line the piece had just put there.
                 Status("");
-                SpeakSegment();
+                SpeakSegment(true);
             }
             catch (Exception e)
             {
@@ -3560,6 +3606,7 @@ namespace ModernVoicesReader
             if (InvokeRequired) { BeginInvoke(new EventHandler<SpeakProgressEventArgs>(OnProgress), sender, e); return; }
             if (mode == Mode.Stopped || prepared == null || e.Prompt != currentPrompt) { return; }
             ProgressEvents++;
+            VoiceHeard();
             spokenAt = PlaceOf(e);
             int start = prepared.Original(spokenAt);
             int end = prepared.Original(Math.Min(prepared.Text.Length - 1, spokenAt + Math.Max(1, e.CharacterCount) - 1)) + 1;
@@ -5191,9 +5238,10 @@ namespace ModernVoicesReader
                         string heard = form.TestHeard();
                         // (0.26.8, his ask) The bottom line named each voice as it took over; "Finished." at the end.
                         string named = string.Join(" | ", form.VoicesNamed.ToArray());
-                        Check(lineAtStart == "Speaking: " + form.TestVoiceName(0) &&
+                        // (0.26.13) Until the first word: "Generating voice..." (a quick start may already name the voice).
+                        Check((lineAtStart == MainForm.GeneratingText || lineAtStart == "Speaking: " + form.TestVoiceName(0)) &&
                               named == "Speaking: " + form.TestVoiceName(0) + " | Speaking: " + form.TestVoiceName(1) + " | Speaking: " + form.TestVoiceName(0) && form.StatusText == "Finished.",
-                            "while reading, the bottom line names the voice speaking from the start ('" + lineAtStart + "'), changing with each voice (" + named + "), then says Finished");
+                            "while reading, the bottom line says Generating voice... then names the voice speaking ('" + lineAtStart + "'), changing with each voice (" + named + "), then says Finished");
                         log.AppendLine("two voices, heard: " + heard + "; words found by looking: " + form.Refound);
                         Check(heard == form.TestVoiceName(0) + " | " + form.TestVoiceName(1) + " mv:speed=150;pitch=-2;pause=sentence | " + form.TestVoiceName(0) + " mv:pause=sentence" &&
                               form.FirstWord == "The" && form.LastWord.StartsWith("first", StringComparison.Ordinal) && form.Misplaced == 0 && !form.Reading,
