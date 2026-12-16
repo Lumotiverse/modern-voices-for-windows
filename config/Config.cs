@@ -8184,9 +8184,9 @@ namespace ModernVoicesConfig
                     // its note, which starts where the ticks do; the colour box keeps its '#' and only a colour's letters.
                     Rectangle logTick = ui.VerboseBox.RectangleToScreen(ui.VerboseBox.ClientRectangle), logButton = ui.LogFolderButton.RectangleToScreen(ui.LogFolderButton.ClientRectangle);
                     Rectangle resetNote = ui.ResetNoticesNote.RectangleToScreen(ui.ResetNoticesNote.ClientRectangle), resetButton = ui.ResetNoticesButton.RectangleToScreen(ui.ResetNoticesButton.ClientRectangle);
-                    int tickLeft = ui.CloseToTrayBox.PointToScreen(Point.Empty).X;
+                    int readerTickLeft = ui.CloseToTrayBox.PointToScreen(Point.Empty).X;
                     bool logBeside = logButton.Left > logTick.Right && logButton.Top < logTick.Bottom + ui.VerboseBox.Height * 3 && logButton.Bottom > logTick.Top;
-                    bool resetBeside = resetButton.Left >= resetNote.Right && resetButton.Top < resetNote.Bottom && resetButton.Bottom > resetNote.Top && Math.Abs(resetNote.Left - tickLeft) <= 3;
+                    bool resetBeside = resetButton.Left >= resetNote.Right && resetButton.Top < resetNote.Bottom && resetButton.Bottom > resetNote.Top && Math.Abs(resetNote.Left - readerTickLeft) <= 3;
                     string hexWas = ui.TagHexBox.Text;
                     ui.TagHexBox.Text = "ab12cd"; string hexA = ui.TagHexBox.Text;
                     ui.TagHexBox.Text = "zz#1g2"; string hexB = ui.TagHexBox.Text;
