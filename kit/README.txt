@@ -1,4 +1,4 @@
-Modern Voices (for Windows) 0.26.17
+Modern Voices (for Windows) 0.26.18
 ===============================
 
 Modern, offline neural voices for Windows' speech API (SAPI 5): for programs that speak with
@@ -346,6 +346,9 @@ Modern Voices: Reader (Start menu > Modern Voices > Modern Voices Reader) reads 
     A line starting with a voice's name or nickname and a colon is read in that voice:
       Alba: Hello there.
       Aru 05: Hi, Alba.
+    A voice can also be given by its place in the Voice list, counting from 1: {voice1}, {voice 12},
+    or Voice3: at the start of a line. The list is in alphabetical order, so adding a voice or a
+    nickname can change which voice a number gives.
     The tags and the names before the colons aren't read out. Anything in curly brackets that isn't
     a voice or a setting (and any "Note:" that isn't a voice's name) is read as ordinary text.
     A voice set this way stays until another tag or script line changes it, or until you choose a

@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices Config")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.17.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.18.0")]
 
 namespace ModernVoicesConfig
 {
@@ -5200,17 +5200,35 @@ namespace ModernVoicesConfig
             int v = int.Parse(hex.Substring(1), NumberStyles.HexNumber);
             return Color.FromArgb((v >> 16) & 255, (v >> 8) & 255, v & 255);
         }
+        // How bright a colour looks (0 black to 1 white: WCAG's relative luminance).
+        public static double Lightness(Color c)
+        {
+            Func<int, double> lin = delegate(int v) { double x = v / 255.0; return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); };
+            return 0.2126 * lin(c.R) + 0.7152 * lin(c.G) + 0.0722 * lin(c.B);
+        }
+        // The row's background for a colour's words: the box's own, or where they'd be hard to read on it (a contrast
+        // under 2.5 to 1), a light grey (in the dark) or a dark grey (in the light).
+        public static Color TagRowBack(Color words, Color back)
+        {
+            double a = Lightness(words), b = Lightness(back);
+            double contrast = (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+            if (contrast >= 2.5) { return back; }
+            return a < 0.18 ? Color.FromArgb(225, 225, 225) : Color.FromArgb(45, 45, 45);
+        }
         void DrawTagColourItem(object sender, DrawItemEventArgs e)
         {
             Color back = TagColourBox.BackColor;
             bool inList = (e.State & DrawItemState.ComboBoxEdit) == 0;
+            Color? colour = TagItemColour(e.Index);
+            // (0.26.18, his ask) A colour hard to read on the box's background (dark on dark, light on light): its row gets
+            // the opposite shade behind it, in the list and in the box.
+            if (colour != null) { back = TagRowBack(colour.Value, back); }
             if (inList && (e.State & DrawItemState.Selected) != 0)
             {
-                Color text = palette != null ? palette.Text : SystemColors.ControlText;
+                Color text = Lightness(back) < 0.5 ? Color.White : Color.Black;
                 back = Color.FromArgb((back.R * 4 + text.R) / 5, (back.G * 4 + text.G) / 5, (back.B * 4 + text.B) / 5);
             }
             using (SolidBrush fill = new SolidBrush(back)) { e.Graphics.FillRectangle(fill, e.Bounds); }
-            Color? colour = TagItemColour(e.Index);
             if (colour == null) { return; }
             Rectangle words = new Rectangle(e.Bounds.X + Px(2), e.Bounds.Y, Math.Max(0, e.Bounds.Width - Px(2)), e.Bounds.Height);
             TextRenderer.DrawText(e.Graphics, Convert.ToString(TagColourBox.Items[e.Index]), TagColourBox.Font, words, colour.Value,
@@ -8412,6 +8430,11 @@ namespace ModernVoicesConfig
                     Color? ownColour = ui.TagItemColour(ui.TagColourBox.SelectedIndex);
                     added = added && ui.TagColourBox.DrawMode == DrawMode.OwnerDrawFixed && ownColour.HasValue && ownColour.Value.ToArgb() == Color.FromArgb(0x12, 0x34, 0x56).ToArgb() &&
                         ui.TagItemColour(0).Value.ToArgb() == ConfigForm.TagGreen.ToArgb() && ui.TagItemColour(1).Value.ToArgb() == ui.Palette.Muted.ToArgb();
+                    // (0.26.18) Dark words on a dark box: a light row; light on light: a dark row; readable ones: the box's own.
+                    Color darkBox = Color.FromArgb(32, 32, 32), lightBox = Color.White;
+                    bool shaded = ConfigForm.TagRowBack(Color.FromArgb(0, 0, 1), darkBox).R > 200 && ConfigForm.TagRowBack(Color.FromArgb(250, 250, 250), lightBox).R < 80 &&
+                        ConfigForm.TagRowBack(ConfigForm.TagGreen, darkBox) == darkBox && ConfigForm.TagRowBack(Color.FromArgb(0, 0, 1), lightBox) == lightBox;
+                    added = added && shaded;
                     ui.RemoveTagColour();
                     bool removed = ui.TagColourBox.SelectedIndex == 0 && ReaderSettings.Text("TagColour", "") == "green" && !ReaderSettings.Texts("TagColours").Contains("#123456") &&
                         !ui.TagColourBox.Items.Contains("#123456") && !ui.TagRemoveButton.Enabled && ui.TagHexBox.Text == "#";

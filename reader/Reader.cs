@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Modern Voices: Reader")]
 [assembly: System.Reflection.AssemblyProduct("Modern Voices")]
-[assembly: System.Reflection.AssemblyVersion("0.26.17.0")]
+[assembly: System.Reflection.AssemblyVersion("0.26.18.0")]
 
 namespace ModernVoicesReader
 {
@@ -421,6 +421,16 @@ namespace ModernVoicesReader
             {
                 names.Add(new ScriptName { Name = m.Groups[2].Value.Trim(), Voice = voice, Nickname = true });
             }
+            return names;
+        }
+
+        // (0.26.18, his ask) "Voice 1", "Voice 2" ...: each voice by its place in the Reader's list (from 1), as a voice's name
+        // (so {voice1}, {voice 12}, voice3: work, with script lines by voice name). The list is in alphabetical order, so a
+        // new voice or nickname can change which voice a number gives.
+        public static List<ScriptName> NumberNames(int count)
+        {
+            List<ScriptName> names = new List<ScriptName>();
+            for (int v = 0; v < count; v++) { names.Add(new ScriptName { Name = "Voice " + (v + 1).ToString(CultureInfo.InvariantCulture), Voice = v }); }
             return names;
         }
 
@@ -2974,6 +2984,7 @@ namespace ModernVoicesReader
             scriptNames = new List<ScriptName>(); scriptVoices = new List<VoiceChoice>();
             foreach (VoiceChoice c in ours) { scriptNames.AddRange(Script.NamesOf(c.Name, scriptVoices.Count, true, nicknames)); scriptVoices.Add(c); }
             foreach (VoiceChoice c in others) { scriptNames.AddRange(Script.NamesOf(c.Name, scriptVoices.Count, false, null)); scriptVoices.Add(c); }
+            scriptNames.AddRange(Script.NumberNames(scriptVoices.Count));
             // (The list as wide as its longest name, with its dot.)
             int widest = voiceBox.Width;
             foreach (VoiceChoice c in voiceBox.Items) { widest = Math.Max(widest, TextRenderer.MeasureText(c.Shown, voiceBox.Font).Width + dots.Zone + Px(28)); }
@@ -4857,6 +4868,8 @@ namespace ModernVoicesReader
             List<ScriptName> names = new List<ScriptName>();
             string[] voices = { "Alba (British)", "Aru 05 (British)", "Aru (British)", "Northern English Male (Storyteller)", "Microsoft Zira Desktop" };
             for (int v = 0; v < voices.Length; v++) { names.AddRange(Script.NamesOf(voices[v], v, v < 4, nicknames)); }
+            List<ScriptName> numbered = new List<ScriptName>(names);
+            numbered.AddRange(Script.NumberNames(voices.Length));
             string known = string.Join(", ", names.ConvertAll(delegate(ScriptName n) { return n.Name + (n.Nickname ? "*" : "") + "=" + n.Voice; }).ToArray());
             log.AppendLine("script names: " + known);
             Check(known == "Alba=0, Aru 05=1, Aru=2, Northern English Male=3, Storyteller*=3, Microsoft Zira Desktop=4",
@@ -4896,6 +4909,13 @@ namespace ModernVoicesReader
                 if (got != c[1]) { wrong++; log.AppendLine("  script: " + c[0].Replace("\n", "/") + " -> " + got.Replace("\n", "/") + " (wanted " + c[1].Replace("\n", "/") + ")"); }
             }
             Check(wrong == 0, "tags and script lines: " + cases.Length + " texts worked out as wanted (" + wrong + " not)");
+            // (0.26.18, his ask) Voices by their place in the list: {voice1}, voice 2:, {voice5 pitch 1}; past the list: text.
+            string byNumber = "{voice1}a\nvoice 2: b\nVoice4:c {voice5 pitch 1}d {voice6}e {voice12}f";
+            string numberSaid = Said(byNumber, Script.Parse(byNumber, numbered, true, true));
+            string numberOff = Said("voice1: x", Script.Parse("voice1: x", numbered, false, true));
+            log.AppendLine("  by number: " + numberSaid.Replace("\n", "/") + " | names off: " + numberOff);
+            Check(numberSaid == "[0]a\n[1]b\n[3]c [4 p1]d {voice6}e {voice12}f" && numberOff == "[-1]voice1: x",
+                "voices by their place in the list: {voice1}, voice 2:, {voice5 pitch 1}; a number past the list stays text; voice1: off with script lines by name");
 
             // Script lines by name and by nickname each switchable; tags always.
             string lines = "alba: a\nstoryteller: b\n{storyteller}c";
